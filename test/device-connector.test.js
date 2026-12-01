@@ -91,6 +91,50 @@ test('retrieving an existing forward URL remains a transaction-only response', a
     assert.equal(Any.unpack(message, TransactionDoneMessage).data, URL)
 })
 
+test('failed remote endpoint startup replies immediately instead of timing out', async() => {
+    const {connector, sent} = await createConnector(async() => {
+        throw new Error('Private host details must stay in the provider log')
+    })
+
+    await connector.start('txn_failed')
+
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0][0], 'txn_failed')
+    const {message} = Envelope.fromBinary(sent[0][1])
+    const reply = Any.unpack(message, TransactionDoneMessage)
+    assert.equal(reply.success, false)
+    assert.equal(reply.data, 'Unable to start remote connection')
+    assert.equal(connector.started, false)
+    assert.equal(connector.startPromise, null)
+})
+
+test('concurrent failed starts acknowledge each caller and allow a subsequent retry', async() => {
+    const pending = Promise.withResolvers()
+    let starts = 0
+    const {connector, sent} = await createConnector(async() => {
+        starts += 1
+        if (starts === 1) {
+            await pending.promise
+            throw new Error('Endpoint unavailable')
+        }
+        return URL
+    })
+    const first = connector.start('txn_first_failed')
+    const second = connector.start('txn_second_failed')
+    pending.resolve()
+    await Promise.all([first, second])
+
+    assert.deepEqual(sent.map(([channel]) => channel), ['txn_first_failed', 'txn_second_failed'])
+    for (const [, data] of sent) {
+        const {message} = Envelope.fromBinary(data)
+        assert.equal(Any.unpack(message, TransactionDoneMessage).success, false)
+    }
+
+    assert.equal(await connector.start('txn_retry'), URL)
+    assertStartReply(sent, 'txn_retry')
+    assert.equal(starts, 2)
+})
+
 async function createDeviceRequest({respondToConnect = true} = {}) {
     const deviceChannel = 'test_device_channel'
     const user = {email: 'test@example.invalid', name: 'Test', group: 'test_group', adbKeys: []}

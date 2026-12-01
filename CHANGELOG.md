@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] — 2026-12-01
+
+### Fixed / Düzeltildi
+
+- Preserve iOS swipe coordinates, duration and landscape orientation, including scrolling a selected iPad pane; serialize in-flight gestures.
+- Wait for device ownership before opening interactive screens and recover transient screen connections with bounded retries. Preparing iOS workers are no longer offered as available.
+- Reply immediately when remote connection startup fails; recover unexpectedly terminated workers and avoid duplicate port release during concurrent cleanup.
+- Tolerate brief USB re-enumeration, fall back after experimental USB capture failures, ignore stale capture callbacks and invalidate cached video frames when the codec changes. WDA MJPEG remains the stable default.
+- iOS kaydırmalarında koordinat, süre ve yatay ekran yönü korunur; iPad'de seçilen panel kaydırılır. Bağlantı toparlanması, cihaz hazırlık durumu, worker yeniden başlatma ve görüntü kaynağı geçişleri düzeltildi.
+
 ## [0.11.0] — 2026-11-17
 
 ### Changed / Değiştirildi

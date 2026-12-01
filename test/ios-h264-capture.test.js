@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
+import EventEmitter from 'node:events'
 import test from 'node:test'
 import jpeg from 'jpeg-js'
 import IosH264Capture, {
@@ -135,6 +136,73 @@ test('coalesces concurrent WDA screen-stall recovery and reopens MJPEG', async()
     assert.equal(closeCalls, 1)
     assert.equal(openCalls, 1)
     assert.equal(capture.recovering, false)
+})
+
+test('reports an unexpected successful encoder exit instead of leaving a dead stream', async() => {
+    const child = new EventEmitter()
+    child.stdout = new EventEmitter()
+    child.stderr = new EventEmitter()
+    child.stdin = Object.assign(new EventEmitter(), {writable: true, end() {}})
+    child.kill = () => {}
+    const capture = new IosH264Capture({}, {
+        resolveBinary: async() => '/tmp/fake-ios-encoder',
+        spawn: () => child
+    })
+    capture.openMjpegStream = () => {}
+    const errors = []
+    capture.on('error', error => errors.push(error))
+    await capture.start()
+
+    child.emit('exit', 0, null)
+
+    assert.equal(errors.length, 1)
+    assert.match(errors[0].message, /encoder exited \(0\)/)
+    assert.equal(capture.stopped, true)
+    assert.equal(capture.stallTimer, null)
+})
+
+test('a synchronous WDA recovery error is reported and releases the recovery lock', async() => {
+    const failure = new Error('WDA tunnel is unavailable')
+    const capture = new IosH264Capture({recoverScreenCapture: () => {throw failure}})
+    const errors = []
+    capture.on('error', error => errors.push(error))
+
+    await capture.recoverMjpegStream('stalled source')
+
+    assert.deepEqual(errors, [failure])
+    assert.equal(capture.recovering, false)
+    assert.equal(capture.stopped, true)
+})
+
+test('stopping before queued recovery does not restart WDA or reopen its source', async() => {
+    let recoveryCalls = 0
+    let openCalls = 0
+    const capture = new IosH264Capture({recoverScreenCapture: () => {recoveryCalls += 1}})
+    capture.openMjpegStream = () => {openCalls += 1}
+    const recovery = capture.recoverMjpegStream('stalled source')
+
+    capture.stop()
+    await recovery
+
+    assert.equal(recoveryCalls, 0)
+    assert.equal(openCalls, 0)
+})
+
+test('paused and stopped sources do not accept stale JPEG frames', () => {
+    const capture = new IosH264Capture()
+    let queuedFrames = 0
+    capture.enqueueJpegFrame = () => {queuedFrames += 1}
+    capture.process = {stdin: {writable: true, end() {}}, once() {}, kill() {}}
+    capture.lastSourceFrameAt = 123
+    capture.pause()
+    capture.onJpegFrame(makeJpeg())
+    assert.equal(capture.lastSourceFrameAt, 123)
+    assert.equal(queuedFrames, 0)
+
+    capture.stop()
+    capture.onJpegFrame(makeJpeg())
+    assert.equal(capture.lastSourceFrameAt, 123)
+    assert.equal(queuedFrames, 0)
 })
 
 test('pauses the MJPEG source during WDA actions without stopping the encoder', () => {

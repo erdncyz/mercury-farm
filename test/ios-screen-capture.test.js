@@ -53,6 +53,12 @@ class FakeCapture extends EventEmitter {
 
     async start() {
         this.behaviour.started += 1
+        if (this.behaviour.startupError) {
+            this.emit('error', this.behaviour.startupError)
+        }
+        if (this.behaviour.waitForStart) {
+            await this.behaviour.waitForStart
+        }
         if (this.behaviour.failWith) {
             throw this.behaviour.failWith
         }
@@ -153,6 +159,124 @@ test('explicit avcapture mode surfaces mirroring failures instead of falling bac
 
     await assert.rejects(capture.start(), /camera denied/)
     assert.equal(mjpeg.started, 0)
+})
+
+test('auto mode handles native startup errors without publishing a terminal error', async() => {
+    const failure = new Error('USB disappeared during startup')
+    const {av, mjpeg, captures} = fakes({avFailWith: failure})
+    av.startupError = failure
+    const capture = new IosScreenCapture({serial: 'udid-startup-error', captureMode: 'auto'}, captures)
+    const errors = []
+    capture.on('error', error => errors.push(error))
+
+    await capture.start()
+
+    assert.equal(capture.source, 'mjpeg')
+    assert.equal(mjpeg.started, 1)
+    assert.deepEqual(errors, [])
+    capture.stop()
+})
+
+test('auto mode replaces a failed native stream with MJPEG and cools down USB retries', async() => {
+    const {av, mjpeg, captures} = fakes()
+    const options = {serial: 'udid-runtime-fallback', captureMode: 'auto'}
+    const capture = new IosScreenCapture(options, captures)
+    const packets = []
+    const errors = []
+    capture.on('packet', packet => packets.push(packet))
+    capture.on('error', error => errors.push(error))
+    await capture.start()
+
+    av.instances[0].emit('error', new Error('native frames stopped'))
+    await capture.fallbackPromise
+    assert.equal(av.instances[0].stopped, true)
+    assert.equal(mjpeg.started, 1)
+    assert.equal(capture.source, 'mjpeg')
+    assert.deepEqual(errors, [])
+
+    mjpeg.instances[0].emit('packet', {data: Buffer.from('fallback'), keyframe: true})
+    assert.equal(packets.length, 1)
+    assert.equal(String(packets[0].data), 'fallback')
+
+    const again = new IosScreenCapture(options, captures)
+    await again.start()
+    assert.equal(av.started, 1, 'a new viewer does not immediately restart failed USB mirroring')
+    assert.equal(mjpeg.started, 2)
+    capture.stop()
+    again.stop()
+})
+
+test('a native runtime failure remains terminal in explicit avcapture mode', async() => {
+    const {av, mjpeg, captures} = fakes()
+    const capture = new IosScreenCapture({serial: 'udid-strict-runtime', captureMode: 'avcapture'}, captures)
+    const errors = []
+    capture.on('error', error => errors.push(error))
+    await capture.start()
+    const failure = new Error('native stream failed')
+    av.instances[0].emit('error', failure)
+
+    assert.deepEqual(errors, [failure])
+    assert.equal(mjpeg.started, 0)
+    capture.stop()
+})
+
+test('runtime fallback preserves a paused capture and exposes a failed fallback once', async() => {
+    const {av, mjpeg, captures} = fakes()
+    const capture = new IosScreenCapture({serial: 'udid-paused-fallback', captureMode: 'auto'}, captures)
+    const errors = []
+    capture.on('error', error => errors.push(error))
+    await capture.start()
+    capture.pause()
+    const failure = new Error('WDA source unavailable')
+    mjpeg.failWith = failure
+
+    av.instances[0].emit('error', new Error('USB session ended'))
+    await capture.fallbackPromise
+
+    assert.equal(mjpeg.instances[0].paused, true)
+    assert.equal(mjpeg.instances[0].stopped, true)
+    assert.deepEqual(errors, [failure])
+    capture.stop()
+})
+
+test('stopping during native startup prevents a later fallback from reopening capture', async() => {
+    const {av, mjpeg, captures} = fakes()
+    const startup = Promise.withResolvers()
+    av.waitForStart = startup.promise
+    av.failWith = new Error('late USB startup failure')
+    const capture = new IosScreenCapture({serial: 'udid-stop-startup', captureMode: 'auto'}, captures)
+    const starting = capture.start()
+
+    capture.stop()
+    startup.resolve()
+
+    await assert.rejects(starting, /late USB startup failure/)
+    assert.equal(mjpeg.started, 0)
+    assert.equal(capture.inner, null)
+})
+
+test('a stopped runtime fallback cannot revive the stream or publish a late error', async() => {
+    const {av, mjpeg, captures} = fakes()
+    const startup = Promise.withResolvers()
+    mjpeg.waitForStart = startup.promise
+    const capture = new IosScreenCapture({serial: 'udid-stop-fallback', captureMode: 'auto'}, captures)
+    const packets = []
+    const errors = []
+    capture.on('packet', packet => packets.push(packet))
+    capture.on('error', error => errors.push(error))
+    await capture.start()
+    av.instances[0].emit('error', new Error('native stream exited'))
+    const fallback = capture.fallbackPromise
+    const latePacket = mjpeg.instances[0].listeners('packet')[0]
+
+    capture.stop()
+    latePacket({data: Buffer.from('stale')})
+    startup.resolve()
+    await fallback
+
+    assert.equal(capture.inner, null)
+    assert.deepEqual(packets, [])
+    assert.deepEqual(errors, [])
 })
 
 test('explicit mjpeg mode never spawns the mirroring helper', async() => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import test from 'node:test'
-import {ProcessManager} from '../lib/util/ProcessManager.js'
+import {ProcessManager, ResourcePool} from '../lib/util/ProcessManager.js'
 
 class FakeChild extends EventEmitter {
     exitCode = null
@@ -54,4 +54,123 @@ test('kills the previous live child before spawning a replacement', async() => {
     assert.equal(children.length, 2)
     assert.equal(children[0].killed, true)
     assert.equal(children[1].killed, false)
+    await manager.cleanup()
+})
+
+test('restarts a signalled worker instead of leaving a dead process marked running', async(t) => {
+    t.mock.timers.enable({apis: ['setTimeout']})
+    const children = []
+    const errors = []
+    const manager = new ProcessManager({
+        spawn: () => {
+            const child = new FakeChild()
+            children.push(child)
+            setImmediate(() => child.emit('message', 'ready'))
+            return child
+        },
+        onError: (id, context, error) => errors.push(error)
+    }, {killTimeout: 100})
+
+    await manager.create('iphone', {})
+    await manager.start('iphone')
+    children[0].signalCode = 'SIGKILL'
+    children[0].emit('exit', null, 'SIGKILL')
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.equal(manager.get('iphone').state, 'waiting')
+    assert.equal(errors.length, 1)
+    t.mock.timers.tick(2000)
+    await new Promise(resolve => setImmediate(resolve))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(children.length, 2)
+    assert.equal(manager.get('iphone').state, 'running')
+    await manager.cleanup()
+})
+
+test('does not restart a removed device when its delayed crash retry expires', async(t) => {
+    t.mock.timers.enable({apis: ['setTimeout']})
+    let starts = 0
+    const child = new FakeChild()
+    const manager = new ProcessManager({
+        spawn: () => {
+            starts += 1
+            setImmediate(() => child.emit('message', 'ready'))
+            return child
+        }
+    }, {killTimeout: 100})
+
+    await manager.create('iphone', {})
+    await manager.start('iphone')
+    child.signalCode = 'SIGKILL'
+    child.emit('exit', null, 'SIGKILL')
+    await new Promise(resolve => setImmediate(resolve))
+    await manager.remove('iphone')
+    await manager.create('iphone', {})
+    t.mock.timers.tick(2000)
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.equal(starts, 1)
+    assert.equal(manager.get('iphone').state, 'waiting')
+    await manager.cleanup()
+})
+
+test('waits for a worker to exit before releasing its resources', async() => {
+    const child = new FakeChild()
+    let finishExit
+    child.kill = signal => {
+        child.killed = true
+        finishExit = () => {
+            child.signalCode = signal
+            child.emit('exit', null, signal)
+        }
+        return true
+    }
+    const manager = new ProcessManager({
+        spawn: () => {
+            setImmediate(() => child.emit('message', 'ready'))
+            return child
+        }
+    }, {killTimeout: 1000})
+
+    await manager.create('iphone', {})
+    await manager.start('iphone')
+    const removal = manager.remove('iphone')
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(manager.has('iphone'), true)
+    finishExit()
+    await removal
+    assert.equal(manager.has('iphone'), false)
+})
+
+test('concurrent detach and shutdown release a worker port exactly once', async() => {
+    const pool = new ResourcePool([8101])
+    const child = new FakeChild()
+    let finishExit
+    let cleanups = 0
+    child.kill = signal => {
+        finishExit = () => {
+            child.signalCode = signal
+            child.emit('exit', null, signal)
+        }
+        return true
+    }
+    const manager = new ProcessManager({
+        spawn: () => {
+            setImmediate(() => child.emit('message', 'ready'))
+            return child
+        },
+        onCleanup: () => { cleanups += 1 }
+    }, {killTimeout: 1000, resourcePool: pool})
+
+    await manager.create('iphone', {}, {resourceCount: 1})
+    await manager.start('iphone')
+    const first = manager.remove('iphone')
+    const second = manager.remove('iphone')
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(pool.availableCount, 0)
+    assert.equal(cleanups, 1)
+    finishExit()
+    await Promise.all([first, second])
+    assert.equal(pool.availableCount, 1)
+    assert.equal(manager.has('iphone'), false)
 })
