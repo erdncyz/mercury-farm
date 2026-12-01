@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import net from 'node:net'
 import test from 'node:test'
-import {
+import wdaClientPlugin, {
     buildAppSwitcherGesture,
     buildTapActions,
     createWdaSessionWithRecovery,
-    getDirectionalSwipe,
     hasPhysicalHomeButton,
     isPointerAction,
     nextQueuedGesture,
@@ -13,6 +12,7 @@ import {
     watchWdaMjpeg
 } from '../lib/units/ios-device/plugins/wda/client.js'
 import {resolveInfoSession} from '../lib/units/ios-device/plugins/info/index.js'
+import db from '../lib/db/index.js'
 
 test('device info reuses an active WDA session instead of replacing it', async() => {
     let createCalls = 0
@@ -100,14 +100,154 @@ test('does not loop indefinitely when WDA session recovery fails', async() => {
     assert.equal(restartCalls, 1)
 })
 
-test('uses directional swipes for large axis-aligned scroll gestures', () => {
-    assert.equal(getDirectionalSwipe({fromX: 200, fromY: 700, toX: 205, toY: 250}), 'up')
-    assert.equal(getDirectionalSwipe({fromX: 350, fromY: 400, toX: 100, toY: 390}), 'left')
+async function makeGestureClient(t, extendedInfo = {width: 1640, height: 2360, scale: 2}) {
+    const sockets = []
+    const connect = t.mock.method(net.Socket.prototype, 'connect', function() {
+        sockets.push(this)
+        return this
+    })
+    const connectDb = t.mock.method(db, 'connect', async() => {})
+    let client
+    try {
+        client = await wdaClientPlugin.invoke({
+            serial: 'gesture-test',
+            wdaHost: '127.0.0.1',
+            wdaPort: 8100,
+            mjpegPort: 9100
+        }, {}, {send() {}}, {extendedInfo})
+    }
+    finally {
+        connect.mock.restore()
+        connectDb.mock.restore()
+    }
+    t.after(() => sockets.forEach(socket => {
+        socket.removeAllListeners()
+        socket.destroy()
+    }))
+    client.sessionId = 'gesture-session'
+    client.deviceType = 'iPad'
+    client.orientation = 'PORTRAIT'
+    const requests = []
+    client.handleRequest = async(request) => {
+        requests.push(request)
+        return {value: null}
+    }
+    return {client, requests}
+}
+
+test('keeps the selected iPad pane coordinates and duration for a long vertical swipe', async(t) => {
+    const {client, requests} = await makeGestureClient(t)
+    await client.swipe({fromX: 0.15, fromY: 0.8, toX: 0.15, toY: 0.2, duration: 0.12})
+
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].uri, 'http://127.0.0.1:8100/session/gesture-session/actions')
+    assert.deepEqual(requests[0].body.actions[0].actions, [
+        {type: 'pointerMove', duration: 0, x: 123, y: 944},
+        {type: 'pointerDown', button: 0},
+        {type: 'pause', duration: 40},
+        {type: 'pointerMove', duration: 120, x: 123, y: 236},
+        {type: 'pointerUp'}
+    ])
+    assert.equal(isPointerAction(requests[0].body), true)
 })
 
-test('keeps precise actions for short or diagonal drags', () => {
-    assert.equal(getDirectionalSwipe({fromX: 200, fromY: 300, toX: 210, toY: 350}), null)
-    assert.equal(getDirectionalSwipe({fromX: 100, fromY: 100, toX: 300, toY: 300}), null)
+test('preserves horizontal swipe endpoints rather than replacing them with a direction', async(t) => {
+    const {client, requests} = await makeGestureClient(t)
+    await client.swipe({fromX: 0.9, fromY: 0.5, toX: 0.1, toY: 0.5, duration: 0.4})
+
+    assert.equal(requests[0].uri.endsWith('/actions'), true)
+    assert.deepEqual(requests[0].body.actions[0].actions[0], {
+        type: 'pointerMove', duration: 0, x: 738, y: 590
+    })
+    assert.deepEqual(requests[0].body.actions[0].actions[3], {
+        type: 'pointerMove', duration: 400, x: 82, y: 590
+    })
+})
+
+test('maps swipe coordinates in both landscape orientations regardless of initial screen orientation', async(t) => {
+    for (const extendedInfo of [
+        {width: 1640, height: 2360, scale: 2},
+        {width: 2360, height: 1640, scale: 2}
+    ]) {
+        for (const orientation of ['LANDSCAPE', 'UIA_DEVICE_ORIENTATION_LANDSCAPERIGHT']) {
+            const {client, requests} = await makeGestureClient(t, extendedInfo)
+            client.orientation = orientation
+            await client.swipe({fromX: 0.1, fromY: 0.2, toX: 0.3, toY: 0.4, duration: 0.2})
+
+            assert.deepEqual(requests[0].body.actions[0].actions[0], {
+                type: 'pointerMove', duration: 0, x: 118, y: 164
+            })
+            assert.deepEqual(requests[0].body.actions[0].actions[3], {
+                type: 'pointerMove', duration: 200, x: 354, y: 328
+            })
+        }
+    }
+})
+
+test('waits for an in-flight swipe and replays the latest queued swipe without overlapping requests', async(t) => {
+    const {client} = await makeGestureClient(t)
+    const requests = []
+    let finishFirst
+    client.handleRequest = request => {
+        requests.push(request)
+        return requests.length === 1
+            ? new Promise(resolve => { finishFirst = resolve })
+            : Promise.resolve({value: null})
+    }
+    const firstSwipe = client.swipe({fromX: 0.1, fromY: 0.8, toX: 0.1, toY: 0.2, duration: 0.2})
+    t.after(async() => {
+        finishFirst?.({value: null})
+        await firstSwipe
+    })
+    assert.equal(typeof firstSwipe?.then, 'function')
+
+    // WDA can still be processing an action after 2.5 seconds. Releasing its
+    // client lock early would submit another action to the same XCTest queue.
+    client.swipeStartedAt = Date.now() - 3000
+    client.swipe({fromX: 0.2, fromY: 0.8, toX: 0.2, toY: 0.2, duration: 0.2})
+    client.swipe({fromX: 0.3, fromY: 0.8, toX: 0.3, toY: 0.2, duration: 0.2})
+    assert.equal(requests.length, 1)
+
+    finishFirst({value: null})
+    await firstSwipe
+    assert.equal(requests.length, 2)
+    assert.equal(requests[1].body.actions[0].actions[0].x, 246)
+})
+
+test('does not turn the touch-up ending a swipe into a tap', async(t) => {
+    const {client, requests} = await makeGestureClient(t)
+    client.tap({x: 0.15, y: 0.8})
+    await client.swipe({fromX: 0.15, fromY: 0.8, toX: 0.15, toY: 0.2, duration: 0.12})
+    await client.touchUp()
+
+    assert.equal(requests.length, 1)
+})
+
+test('keeps taps and double taps aligned with landscape swipe coordinates', async(t) => {
+    const {client, requests} = await makeGestureClient(t)
+    client.orientation = 'UIA_DEVICE_ORIENTATION_LANDSCAPERIGHT'
+    client.size()
+    client.tap({x: 0.1, y: 0.2})
+    await client.touchUp()
+    await client.doubleClick()
+
+    assert.deepEqual(requests[0].body.actions[0].actions[0], {
+        type: 'pointerMove', duration: 0, x: 118, y: 164
+    })
+    assert.equal(requests[1].uri.endsWith('/wda/doubleTap'), true)
+    assert.deepEqual(requests[1].body, {x: 118, y: 164})
+})
+
+test('keeps Apple TV swipe rejection and directional button taps', async(t) => {
+    const {client, requests} = await makeGestureClient(t, {width: 1920, height: 1080, scale: 1})
+    client.deviceType = 'Apple TV'
+    await client.swipe({fromX: 0.1, fromY: 0.8, toX: 0.1, toY: 0.2, duration: 0.2})
+    assert.equal(requests.length, 0)
+
+    client.tap({x: 0.1, y: 0.5})
+    await client.touchUp()
+    assert.equal(requests[0].uri.endsWith('/wda/pressButton'), true)
+    assert.deepEqual(requests[0].body, {name: 'left'})
 })
 
 test('recognizes an iOS pointer tap', () => {

@@ -67,6 +67,9 @@ export interface ManagedProcess<TContext, TResources> {
 
     // Incremented on every start() so a superseded spawn can detect it is stale.
     generation?: number
+
+    // Shared by concurrent detach/watchdog/shutdown cleanup requests.
+    removalPromise?: Promise<void>
 }
 
 export interface ProcessStats {
@@ -148,6 +151,10 @@ export class ProcessManager<TContext = any, TResources = any> {
             this.log.error('Process "%s" not found', id)
             return false
         }
+        if (process.removalPromise) {
+            await process.removalPromise
+            return false
+        }
 
         if (!force && process.state === 'running') {
             this.log.warn('Process "%s" is already running', id)
@@ -194,12 +201,18 @@ export class ProcessManager<TContext = any, TResources = any> {
                 this.log.error('Process "%s" error: %s', id, err.message)
                 cleanup()
 
+                if (this.processes.get(id) !== process || process.generation !== generation || process.expectedStop) {
+                    resolveOnce(false)
+                    return
+                }
+                process.state = 'waiting'
+
                 if (this.callbacks.onError) {
                     await this.callbacks.onError(id, process.context, err)
                 }
 
                 // Check if process still exists (might have been removed)
-                if (!this.processes.has(id)) {
+                if (this.processes.get(id) !== process || process.generation !== generation || process.expectedStop) {
                     resolveOnce(false)
                     return
                 }
@@ -211,7 +224,7 @@ export class ProcessManager<TContext = any, TResources = any> {
 
                     await new Promise(r => setTimeout(r, 2000))
 
-                    if (!this.processes.has(id)) {
+                    if (this.processes.get(id) !== process || process.generation !== generation || process.expectedStop) {
                         this.log.info('Restart of process "%s" cancelled (process removed)', id)
                         resolveOnce(false)
                         return
@@ -270,10 +283,15 @@ export class ProcessManager<TContext = any, TResources = any> {
                 childProcess.on('exit', (code?: number, signal?: string) => {
                     cleanup()
 
+                    if (this.processes.get(id) !== process || process.generation !== generation || process.expectedStop) {
+                        resolveOnce(false)
+                        return
+                    }
+
                     // TODO: if (isResolved) then emit error
                     if (signal) {
                         this.log.warn('Process "%s" was killed with signal %s', id, signal)
-                        resolveOnce(false)
+                        handleError(new procutil.ExitError(code ?? 1, signal))
                         return
                     }
 
@@ -319,7 +337,7 @@ export class ProcessManager<TContext = any, TResources = any> {
                 })
             } catch (err: any) {
                 this.log.error('Failed to spawn process "%s": %s', id, err.message)
-                resolveOnce(false)
+                await handleError(err)
             }
         })
     }
@@ -351,7 +369,7 @@ export class ProcessManager<TContext = any, TResources = any> {
 
         // Call the terminate handler if available
         // We don't expose the property via TypeScript API, so we access a "non-existent" property.
-        ;(process as any).terminateHandler?.()
+        await (process as any).terminateHandler?.()
     }
 
     // Remove a process and release its resources
@@ -362,24 +380,31 @@ export class ProcessManager<TContext = any, TResources = any> {
             return
         }
 
-        // Stop the process first
-        await this.stop(id)
-
-        // Clear any timers
-        if (process.timer) {
-            clearTimeout(process.timer)
-            process.timer = undefined
+        if (process.removalPromise) {
+            return process.removalPromise
         }
 
-        // Release resources
-        if (this.resourcePool && process.resources.length > 0) {
-            this.resourcePool.release(process.resources)
-            this.log.info(`Released ${process.resources.length} resources from process "${id}"`)
-        }
+        process.removalPromise = (async() => {
+            // Do not recycle listening ports while their old worker is alive.
+            await this.stop(id)
+            if (this.processes.get(id) !== process) {
+                return
+            }
 
-        // Remove from map
-        this.processes.delete(id)
-        this.log.info('Removed process "%s"', id)
+            if (process.timer) {
+                clearTimeout(process.timer)
+                process.timer = undefined
+            }
+
+            if (this.resourcePool && process.resources.length > 0) {
+                this.resourcePool.release(process.resources)
+                this.log.info(`Released ${process.resources.length} resources from process "${id}"`)
+            }
+
+            this.processes.delete(id)
+            this.log.info('Removed process "%s"', id)
+        })()
+        return process.removalPromise
     }
 
     // Get a process by ID

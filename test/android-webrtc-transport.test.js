@@ -52,6 +52,75 @@ test('bootstraps a newly connected peer with codec config and the current GOP', 
     assert.equal(peer.packets, 3)
 })
 
+test('a source codec change waits for a new IDR instead of replaying the old GOP', async() => {
+    const transport = new AndroidWebRtcTransport({
+        serial: 'ios-source-change',
+        screenWebrtc: true,
+        screenWebrtcIceServers: '[]'
+    }, {H264Capture: FakeCapture})
+    const oldConfig = {config: true, data: Buffer.from([0, 0, 0, 1, 0x67, 1]), pts: 1}
+    const newConfig = {config: true, data: Buffer.from([0, 0, 0, 1, 0x67, 2]), pts: 4}
+    transport.onPacket(oldConfig)
+    transport.onPacket({keyframe: true, data: Buffer.from([0, 0, 0, 1, 0x65, 1]), pts: 2})
+    transport.onPacket({keyframe: false, data: Buffer.from([0, 0, 0, 1, 0x41, 1]), pts: 3})
+
+    transport.onPacket(newConfig)
+    assert.deepEqual(transport.gopPackets, [])
+    assert.equal(transport.gopBytes, 0)
+
+    const sent = []
+    const ws = {
+        readyState: 1,
+        bufferedAmount: 0,
+        send(value, options, callback) {
+            sent.push(value)
+            callback?.()
+        }
+    }
+    await transport.addWebSocketClient('new-viewer', ws)
+    assert.equal(sent.length, 2, 'the viewer receives metadata and new config without the old GOP')
+    assert.deepEqual(sent[1].subarray(9), newConfig.data)
+
+    const written = []
+    const peer = {
+        packetizer: new H264RtpPacketizer(102),
+        track: {writeRtp: packet => written.push(packet)},
+        bytes: 0,
+        packets: 0
+    }
+    transport.sendBootstrap(peer)
+    const delta = {keyframe: false, data: Buffer.from([0, 0, 0, 1, 0x41, 2]), pts: 5}
+    transport.onPacket(delta)
+    transport.sendPacket(peer, delta)
+    assert.equal(sent.length, 2, 'WebSocket viewers wait for a keyframe from the new source')
+    assert.equal(written.length, 0, 'WebRTC viewers wait for a keyframe from the new source')
+
+    const idr = {keyframe: true, data: Buffer.from([0, 0, 0, 1, 0x65, 2]), pts: 6}
+    transport.onPacket(idr)
+    transport.sendPacket(peer, idr)
+    assert.equal(sent.length, 3)
+    assert.deepEqual(sent[2].subarray(9), idr.data)
+    assert.deepEqual(written.map(packet => [...packet.payload]), [[0x67, 2], [0x65, 2]])
+    await transport.close()
+})
+
+test('an identical codec config preserves the cached GOP for new viewers', () => {
+    const transport = new AndroidWebRtcTransport({
+        serial: 'android-identical-config',
+        screenWebrtc: true,
+        screenWebrtcIceServers: '[]'
+    }, {H264Capture: FakeCapture})
+    const data = Buffer.from([0, 0, 0, 1, 0x67, 1])
+    const idr = {keyframe: true, data: Buffer.from([0, 0, 0, 1, 0x65, 1]), pts: 2}
+    transport.onPacket({config: true, data, pts: 1})
+    transport.onPacket(idr)
+
+    transport.onPacket({config: true, data: Buffer.from(data), pts: 3})
+
+    assert.deepEqual(transport.gopPackets, [idr])
+    assert.equal(transport.gopBytes, idr.data.length)
+})
+
 test('rotates the ICE port window between sessions to dodge stale UDP NAT flows', () => {
     const transport = new AndroidWebRtcTransport({
         serial: 'android-test',

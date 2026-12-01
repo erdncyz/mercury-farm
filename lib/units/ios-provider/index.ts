@@ -3,6 +3,7 @@ import logger from '../../util/logger.js'
 import lifecycle from '../../util/lifecycle.js'
 import * as usbmux from '@irdk/usbmux'
 import {openPort} from './redirect-ports.js'
+import {createUsbDetachGuard} from './usb-detach-guard.js'
 import {Esp32Touch} from '../ios-device/plugins/touch/esp32touch.js'
 import IOSSimObserver from './IOSSimObserver.js'
 import {ChildProcess} from 'node:child_process'
@@ -13,7 +14,8 @@ import {
     DeviceAbsentMessage,
     DeviceStatusMessage,
     DeviceIosIntroductionMessage,
-    ProviderIosMessage
+    ProviderIosMessage,
+    DeviceStatus
 } from '../../wire/wire.js'
 import srv from '../../util/srv.js'
 import * as zmqutil from '../../util/zmqutil.js'
@@ -25,8 +27,8 @@ interface DeviceContext {
     isSimulator: boolean
     register: Promise<void>
     resolveRegister?: () => void
-    wdaStopForwarding?: () => void
-    screenStopForwarding?: () => void
+    wdaStopForwarding?: () => Promise<void>
+    screenStopForwarding?: () => Promise<void>
 }
 
 interface ResourceType {
@@ -188,6 +190,10 @@ export default async (options: Options): Promise<void> => {
     // Create ProcessManager for device workers
     const processManager = new ProcessManager<DeviceContext, ResourceType>({
         spawn: async(id, context, [resource]) => {
+            push.send([
+                wireutil.global,
+                wireutil.pack(DeviceStatusMessage, {serial: id, status: DeviceStatus.PREPARING})
+            ])
             log.info('Spawning device process "%s" with ports [%s]', id, Object.values(resource).join(', '))
             const esp32ToUse = ESP32_DISABLED ? undefined : _.sample(_.differenceBy(curEsp32, usedEsp32, 'path'))
             if (esp32ToUse) {
@@ -227,27 +233,33 @@ export default async (options: Options): Promise<void> => {
                 })
             ])
         },
-        onError: (id, context, error) => {
+        onError: async(id, context, error) => {
             log.error('iOS Device process "%s" error: %s', id, error.message)
+            push.send([
+                wireutil.global,
+                wireutil.pack(DeviceStatusMessage, {serial: id, status: DeviceStatus.PREPARING})
+            ])
 
             // Ensure stale forwarders are removed before ProcessManager restarts the worker.
-            context.wdaStopForwarding?.()
-            context.screenStopForwarding?.()
+            const stops = [context.wdaStopForwarding?.(), context.screenStopForwarding?.()]
             context.wdaStopForwarding = undefined
             context.screenStopForwarding = undefined
+            await Promise.allSettled(stops)
         },
-        onCleanup: (id, context) => {
+        onCleanup: async(id, context) => {
             // Resolve register if pending
             context.resolveRegister?.()
 
-            context.wdaStopForwarding?.()
-            context.screenStopForwarding?.()
+            const stops = [context.wdaStopForwarding?.(), context.screenStopForwarding?.()]
+            context.wdaStopForwarding = undefined
+            context.screenStopForwarding = undefined
 
             // Tell others the device is gone
             push.send([
                 wireutil.global,
                 wireutil.pack(DeviceAbsentMessage, { serial: id })
             ])
+            await Promise.allSettled(stops)
         }
     }, {
         killTimeout: options.killTimeout,
@@ -317,7 +329,7 @@ export default async (options: Options): Promise<void> => {
                 wireutil.global,
                 wireutil.pack(DeviceIosIntroductionMessage, {
                     serial: udid,
-                    status: wireutil.toDeviceStatus('device'),
+                    status: DeviceStatus.PREPARING,
                     provider: ProviderIosMessage.create({
                         channel: solo,
                         name: options.name,
@@ -390,12 +402,29 @@ export default async (options: Options): Promise<void> => {
         stats()
     }
 
+    const usbDetachGuard = createUsbDetachGuard((udid: string) => {
+        missingUsbChecks.delete(udid)
+        log.info(`Detached device ${udid}`)
+        processManager.clearTimer(udid)
+        removeDevice(udid)
+    })
+
     const onAttach = filterDevice(
         async(udid: string, isSimulator: boolean) => {
+            const reconnected = usbDetachGuard.attached(udid)
             missingUsbChecks.delete(udid)
 
+            // A real detach may already be stopping its old worker. Wait before
+            // reusing its ports and registering this new USB attachment.
+            await processManager.get(udid)?.removalPromise
+
             if (processManager.has(udid)) {
-                log.warn('Device has been connected twice. Skip.')
+                if (reconnected) {
+                    log.info('Device "%s" reconnected after a brief USB interruption; keeping its worker', udid)
+                }
+                else {
+                    log.warn('Device has been connected twice. Skip.')
+                }
                 return
             }
 
@@ -426,11 +455,14 @@ export default async (options: Options): Promise<void> => {
     )
 
     const onDetach = filterDevice(
-        (udid: string) => {
-            missingUsbChecks.delete(udid)
-            log.info(`Detached device ${udid}`)
-            processManager.clearTimer(udid)
-            removeDevice(udid)
+        (udid: string, isSimulator: boolean) => {
+            if (isSimulator) {
+                processManager.clearTimer(udid)
+                removeDevice(udid)
+                return
+            }
+            log.info('Device "%s" detached from USB; waiting briefly for re-enumeration', udid)
+            usbDetachGuard.detached(udid)
         }
     )
 
@@ -518,6 +550,7 @@ export default async (options: Options): Promise<void> => {
         clearTimeout(espTimer)
         clearTimeout(statsTimer)
         clearTimeout(usbWatchdogTimer)
+        usbDetachGuard.stop()
 
         stats(false)
         usbObserver.destroy()
