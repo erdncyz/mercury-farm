@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-01
+
+### Changed / Değiştirildi
+
+**WebDriverAgent 17.2.0 from appium/appium-ios** — WebDriverAgent development moved from `appium/WebDriverAgent` to the `appium/appium-ios` monorepo. The `WebDriverAgent` git submodule is replaced by `scripts/fetch-wda.sh`, which downloads the pinned `appium-webdriveragent` npm release (`config.wdaVersion` in `package.json`) for release bundles and iOS provider deploys. A weekly workflow opens a PR when a newer WDA is published. Updates the bundled iOS control service from 16.15.3 to 17.2.0, including W3C key action modifiers and special keys.
+
+**appium/appium-ios üzerinden WebDriverAgent 17.2.0** — WebDriverAgent geliştirmesi `appium/WebDriverAgent` deposundan `appium/appium-ios` monorepo'suna taşındı. `WebDriverAgent` git submodule'ü kaldırıldı; yerine release paketleri ve iOS provider deploy'ları için sabitlenmiş `appium-webdriveragent` npm sürümünü (`package.json` içindeki `config.wdaVersion`) indiren `scripts/fetch-wda.sh` geldi. Yeni bir WDA sürümü yayımlandığında haftalık bir workflow PR açar. Paketlenen iOS kontrol servisi 16.15.3'ten 17.2.0'a güncellendi; W3C tuş eylemlerinde modifier ve özel tuş desteği de buna dahil.
+
+- Faster element lookups with WebDriverAgent 17.2.0 (about 2× for a single lookup, about 6× for many matches in a simulator benchmark), which speeds up Appium automation against farm devices. The device element tree is now requested without `customActions`, making it about 17% faster.
+- Öğe aramaları WebDriverAgent 17.2.0 ile hızlandı (simülatör ölçümünde tekil aramada yaklaşık 2 kat, çok sonuçlu aramada yaklaşık 6 kat); bu, farm cihazlarında çalışan Appium otomasyonunu hızlandırır. Cihaz öğe ağacı artık `customActions` olmadan istendiği için yaklaşık %17 daha hızlı.
+
+### Fixed / Düzeltildi
+
+- Arrow keys now move the text cursor on iPhone and iPad, and Escape is sent to the device. Apple TV keeps its remote button mapping.
+- Ok tuşları artık iPhone ve iPad'de metin imlecini hareket ettiriyor, Escape tuşu da cihaza gönderiliyor. Apple TV'nin kumanda tuşu eşlemesi değişmedi.
+
 ## [0.11.1] — 2026-12-01
 
 ### Fixed / Düzeltildi

@@ -91,6 +91,12 @@ rsync -a --delete \
 # Copy WDA separately with source timestamps intact. Re-stamping every source
 # file makes Xcode invalidate DerivedData and fully rebuild WDA on each deploy.
 WDA_PBXPROJ="WebDriverAgent/WebDriverAgent.xcodeproj/project.pbxproj"
+# Git checkouts do not contain WDA; download the pinned version when it is
+# missing or outdated. Offline hosts fall back to the existing copies below.
+if [ -f "$PROJECT_DIR/scripts/fetch-wda.sh" ] && \
+  ! /bin/bash "$PROJECT_DIR/scripts/fetch-wda.sh"; then
+  echo "WARNING: Could not download the pinned WebDriverAgent version." >&2
+fi
 if [ -f "$PROJECT_DIR/$WDA_PBXPROJ" ]; then
   rsync -a --delete \
     --no-perms \
@@ -111,7 +117,7 @@ else
   echo "ERROR: WebDriverAgent sources not found in $PROJECT_DIR/WebDriverAgent." >&2
   echo "Update Mercury to restore them: ~/.mercury-farm/mercury update" >&2
   echo "Or restore manually:" >&2
-  echo "  git clone --depth 1 --branch v16.15.3 https://github.com/appium/WebDriverAgent.git \"$PROJECT_DIR/WebDriverAgent\"" >&2
+  echo "  /bin/bash \"$PROJECT_DIR/scripts/fetch-wda.sh\"" >&2
   exit 1
 fi
 

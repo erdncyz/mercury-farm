@@ -9,8 +9,10 @@ import wdaClientPlugin, {
     isPointerAction,
     nextQueuedGesture,
     QUEUED_TAP_MAX_AGE_MS,
+    toWdaKeyValue,
     watchWdaMjpeg
 } from '../lib/units/ios-device/plugins/wda/client.js'
+import {asciiparser} from '../lib/units/ios-device/plugins/util/iosutil.js'
 import {resolveInfoSession} from '../lib/units/ios-device/plugins/info/index.js'
 import db from '../lib/db/index.js'
 
@@ -248,6 +250,35 @@ test('keeps Apple TV swipe rejection and directional button taps', async(t) => {
     await client.touchUp()
     assert.equal(requests[0].uri.endsWith('/wda/pressButton'), true)
     assert.deepEqual(requests[0].body, {name: 'left'})
+})
+
+test('sends W3C arrow and escape keys to iPhone and iPad', async(t) => {
+    const {client, requests} = await makeGestureClient(t)
+    for (const key of ['a', 'dpad_left', 'dpad_up', 'dpad_right', 'dpad_down', 'escape', ' ']) {
+        client.typeKey({value: [asciiparser(key)]})
+    }
+    assert.equal(requests.length, 1)
+    assert.deepEqual(
+        requests[0].body.actions[0].actions.filter(action => action.type === 'keyDown').map(action => action.value),
+        ['a', '\uE012', '\uE013', '\uE014', '\uE015', '\uE00C', ' ']
+    )
+})
+
+test('keeps Apple TV remote codes for arrow keys', async(t) => {
+    const {client, requests} = await makeGestureClient(t, {width: 1920, height: 1080, scale: 1})
+    client.deviceType = 'Apple TV'
+    assert.equal(toWdaKeyValue('\v', 'Apple TV'), '\v')
+    client.typeKeyDelay = 1
+    client.typeKey({value: [asciiparser('dpad_left')]})
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.equal(requests.length, 1)
+    assert.deepEqual(requests[0].body, {name: 'left'})
+})
+
+test('requests the JSON tree without customActions', async(t) => {
+    const {client, requests} = await makeGestureClient(t)
+    await client.getTreeElements()
+    assert.equal(new URL(requests[0].uri).searchParams.get('excluded_attributes'), 'customActions')
 })
 
 test('recognizes an iOS pointer tap', () => {
