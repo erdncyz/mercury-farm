@@ -28,10 +28,15 @@ if [ -f "$PROJECT_DIR/scripts/variables.env" ]; then
 fi
 
 # Host-local WDA signing settings. This file is intentionally gitignored.
-if [ -f "$PROJECT_DIR/.ios-provider.env" ]; then
+# Release workspaces are replaced on update, so fall back to the install root.
+IOS_PROVIDER_ENV="$PROJECT_DIR/.ios-provider.env"
+if [ ! -f "$IOS_PROVIDER_ENV" ]; then
+  IOS_PROVIDER_ENV="${MERCURY_HOME:-$HOME/.mercury-farm}/.ios-provider.env"
+fi
+if [ -f "$IOS_PROVIDER_ENV" ]; then
   set -a
   # shellcheck disable=SC1091
-  . "$PROJECT_DIR/.ios-provider.env"
+  . "$IOS_PROVIDER_ENV"
   set +a
 fi
 

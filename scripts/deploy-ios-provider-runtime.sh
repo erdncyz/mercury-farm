@@ -152,8 +152,16 @@ done
 # The runtime is replaced wholesale on every deploy, so host-local WDA signing
 # settings must be carried over. Without them xcodebuild fails with "Signing
 # for WebDriverAgentRunner requires a development team" and every iOS worker
-# exits, which takes the whole provider down.
-if [ ! -f "$RUNTIME_DIR/.ios-provider.env" ] && [ -f "$BACKUP_DIR/.ios-provider.env" ]; then
+# exits, which takes the whole provider down. A copy in the workspace was
+# already staged by rsync; otherwise use the documented install-root file, so
+# a clean install (no previous runtime) is signed too.
+INSTALL_IOS_PROVIDER_ENV="${MERCURY_HOME:-$HOME/.mercury-farm}/.ios-provider.env"
+if [ -f "$RUNTIME_DIR/.ios-provider.env" ]; then
+  :
+elif [ -f "$INSTALL_IOS_PROVIDER_ENV" ]; then
+  echo "Using host-local WDA signing settings from $INSTALL_IOS_PROVIDER_ENV."
+  cp "$INSTALL_IOS_PROVIDER_ENV" "$RUNTIME_DIR/.ios-provider.env"
+elif [ -f "$BACKUP_DIR/.ios-provider.env" ]; then
   echo "Preserving host-local WDA signing settings (.ios-provider.env)."
   cp "$BACKUP_DIR/.ios-provider.env" "$RUNTIME_DIR/.ios-provider.env"
 fi

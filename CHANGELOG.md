@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] — 2026-12-01
+
+### Fixed / Düzeltildi
+
+- WDA signing from `~/.mercury-farm/.ios-provider.env` now applies on a clean install. The iOS provider only read the copy carried over from a previous runtime, so without one every WebDriverAgent build failed with "Signing for WebDriverAgentRunner requires a development team". `mercury ios-auto` now copies the install-root file into the runtime, and `mercury ios` falls back to it.
+- `~/.mercury-farm/.ios-provider.env` içindeki WDA imzalama ayarı artık temiz kurulumda da uygulanıyor. iOS provider yalnızca önceki runtime'dan taşınan kopyayı okuduğu için, o kopya yoksa tüm WebDriverAgent derlemeleri "Signing for WebDriverAgentRunner requires a development team" hatasıyla başarısız oluyordu. `mercury ios-auto` artık kurulum klasöründeki dosyayı runtime'a kopyalıyor, `mercury ios` da bu dosyaya geri düşüyor.
+
 ## [0.12.0] — 2026-12-01
 
 ### Changed / Değiştirildi
