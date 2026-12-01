@@ -121,9 +121,7 @@ ls ~/.mercury-farm/current/WebDriverAgent
 If it is empty, restore it manually:
 
 ```bash
-mkdir -p ~/.mercury-farm/current/WebDriverAgent
-cd ~/.mercury-farm/current/WebDriverAgent
-git clone --depth 1 --branch v16.15.3 https://github.com/appium/WebDriverAgent.git .
+bash ~/.mercury-farm/current/scripts/fetch-wda.sh --force
 ```
 
 Then repeat the signing step above and re-run
@@ -181,6 +179,7 @@ git clone --recurse-submodules https://github.com/erdncyz/mercury-farm.git
 cd mercury-farm
 npm ci
 npm --prefix ./ui ci          # UI deps (private submodule)
+bash scripts/fetch-wda.sh     # WebDriverAgent Xcode project (iOS)
 npm run stack:up:macos        # builds the image locally (compiles the UI)
 ./scripts/start-ios-provider.sh
 ```
@@ -191,32 +190,34 @@ Commit UI changes and bump the submodule pointer in one step:
 npm run ui:commit -- "your message"
 ```
 
-### WebDriverAgent submodule
+### WebDriverAgent
 
-`WebDriverAgent/` tracks upstream [`appium/WebDriverAgent`](https://github.com/appium/WebDriverAgent)
-as a git submodule pinned to a specific commit. The bundled stable version is
-**16.15.3** (`v16.15.3`). Dependabot opens a weekly PR to bump the pointer when
-upstream advances (see `.github/dependabot.yml`).
+WebDriverAgent development moved from `appium/WebDriverAgent` to the
+[`appium/appium-ios`](https://github.com/appium/appium-ios/tree/main/packages/webdriveragent)
+monorepo. Mercury does not track it in git; `scripts/fetch-wda.sh` downloads
+the Xcode project from the `appium-webdriveragent` npm package into
+`WebDriverAgent/` (gitignored). The pinned version is `config.wdaVersion` in
+`package.json` (currently **17.2.0**). Release bundles and
+`scripts/deploy-ios-provider-runtime.sh` fetch it automatically; the
+`WebDriverAgent Update` workflow opens a weekly PR when a newer version is
+published.
 
-After a `git pull` (or when the Dependabot PR is merged) sync the submodule:
+After a `git pull` that changes the pinned version:
 
 ```bash
-git submodule update --init --recursive
+bash scripts/fetch-wda.sh
 ```
 
 Manual bump to a specific WDA version:
 
 ```bash
-cd WebDriverAgent
-git fetch --tags
-git checkout vX.Y.Z
-cd ..
-git add WebDriverAgent
-git commit -m "chore(deps): bump WebDriverAgent to vX.Y.Z"
+npm pkg set config.wdaVersion=X.Y.Z
+bash scripts/fetch-wda.sh
+git commit -am "chore(deps): bump WebDriverAgent to X.Y.Z"
 ```
 
-> **Signing survives upgrades only via `.ios-provider.env`.** Bumping the
-> submodule replaces the Xcode project, so a `DEVELOPMENT_TEAM` set inside
+> **Signing survives upgrades only via `.ios-provider.env`.** Bumping
+> WebDriverAgent replaces the Xcode project, so a `DEVELOPMENT_TEAM` set inside
 > `WebDriverAgent.xcodeproj` is lost and every iOS worker then dies with
 > `Signing for "WebDriverAgentRunner" requires a development team`. Put the
 > team in `.ios-provider.env` (gitignored, preserved across deploys) instead:
@@ -549,9 +550,7 @@ ls ~/.mercury-farm/current/WebDriverAgent
 Klasor bossa elle doldurun:
 
 ```bash
-mkdir -p ~/.mercury-farm/current/WebDriverAgent
-cd ~/.mercury-farm/current/WebDriverAgent
-git clone --depth 1 --branch v16.15.3 https://github.com/appium/WebDriverAgent.git .
+bash ~/.mercury-farm/current/scripts/fetch-wda.sh --force
 ```
 
 Ardindan yukaridaki imzalama adimini tekrarlayin ve

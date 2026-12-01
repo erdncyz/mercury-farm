@@ -151,6 +151,9 @@
     "node-forge": "1.4.0",
     "axios": "1.18.1"
   },
+  "config": {
+    "wdaVersion": "17.2.0"
+  },
   "engines": {
     "node": ">=22.18.0 <23",
     "npm": ">=10"

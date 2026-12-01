@@ -1,0 +1,77 @@
+name: WebDriverAgent Update
+
+# WebDriverAgent is not a git submodule anymore (development moved to the
+# appium/appium-ios monorepo), so Dependabot cannot track it. This job opens a
+# PR when a newer appium-webdriveragent npm release is available.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: mercury-wda-update
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Open PR for a newer WebDriverAgent
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          current=$(node -p "require('./package.json').config.wdaVersion")
+          latest=$(npm view appium-webdriveragent version)
+          echo "Pinned: $current, latest: $latest"
+
+          if [[ "$current" == "$latest" ]]; then
+            echo "WebDriverAgent is up to date."
+            exit 0
+          fi
+
+          branch="chore/wda-v${latest}"
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1; then
+            echo "Branch $branch already exists; skipping."
+            exit 0
+          fi
+
+          node -e "
+            const fs = require('fs')
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+            pkg.config.wdaVersion = process.argv[1]
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n')
+          " "$latest"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add package.json
+          git commit -m "chore(deps): bump WebDriverAgent to ${latest}"
+          git push origin "$branch"
+
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --label dependencies \
+            --title "chore(deps): bump WebDriverAgent to ${latest}" \
+            --body "Bumps the pinned [appium-webdriveragent](https://github.com/appium/appium-ios/tree/main/packages/webdriveragent) version from \`${current}\` to \`${latest}\`.
+
+          Changelog: https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/CHANGELOG.md
+
+          Before merging, run \`scripts/fetch-wda.sh\` and verify WDA builds and starts on a real iOS device (MJPEG stream, taps, swipes, clipboard)."

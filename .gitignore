@@ -24,3 +24,6 @@ node_modules/
 
 # Local Codex skill notes (keep private/out of git)
 /skills/mercury-project-overview/
+
+# WebDriverAgent is downloaded by scripts/fetch-wda.sh
+/WebDriverAgent/

@@ -158,6 +158,7 @@ jobs:
             scripts/mercuryctl.sh \
             scripts/auto-configure-network.sh \
             scripts/deploy-ios-provider-runtime.sh \
+            scripts/fetch-wda.sh \
             scripts/install-ios-provider-launchagent.sh
           sh -n scripts/generate-ssl.sh
 
@@ -192,12 +193,9 @@ jobs:
           git archive --format=tar HEAD | tar -xf - -C "$bundle_dir"
           rm -rf "$bundle_dir/ui"
 
-          # git archive does not include submodule content; add the pinned
-          # WebDriverAgent checkout so users can open the Xcode project.
-          git submodule update --init WebDriverAgent
-          mkdir -p "$bundle_dir/WebDriverAgent"
-          git -C WebDriverAgent archive --format=tar HEAD \
-            | tar -xf - -C "$bundle_dir/WebDriverAgent"
+          # WebDriverAgent is not tracked in git; bundle the pinned npm release
+          # (appium/appium-ios) so users can open the Xcode project.
+          bash scripts/fetch-wda.sh "" "$bundle_dir/WebDriverAgent"
 
           printf '%s\n' "${{ steps.version.outputs.tag }}" > "$bundle_dir/.release-version"
           chmod +x "$bundle_dir/scripts/install.sh" "$bundle_dir/scripts/mercuryctl.sh"
@@ -342,7 +340,7 @@ jobs:
 
           if ! tar -tzf "$release_dir/mercury-farm-macos.tar.gz" \
             | grep '^mercury-farm/WebDriverAgent/WebDriverAgent.xcodeproj/' >/dev/null; then
-            echo "WebDriverAgent submodule content is missing from the bundle." >&2
+            echo "WebDriverAgent sources are missing from the bundle." >&2
             exit 1
           fi
 
