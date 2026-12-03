@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.2] — 2026-12-04
+
+### Changed / Değiştirildi
+
+- iOS devices start faster and in parallel. WebDriverAgent is now built once per device with `xcodebuild build-for-testing` and cached; later starts and recoveries launch it with `test-without-building` instead of rebuilding. Only the build step waits for other devices, not the launch. In a two-simulator test, both were ready in 9 seconds from the cache. The cache is rebuilt when the WDA version, Xcode, or signing settings change, or once when a cached build fails to start. Set `IOS_WDA_FORCE_BUILD=1` to restore the previous always-rebuild behaviour.
+- iOS cihazlar artık daha hızlı ve paralel açılıyor. WebDriverAgent her cihaz için bir kez `xcodebuild build-for-testing` ile derlenip önbelleğe alınıyor; sonraki açılış ve kurtarmalar yeniden derlemek yerine `test-without-building` ile başlıyor. Diğer cihazları yalnızca derleme adımı bekliyor, başlatma beklemiyor. İki simülatörlü testte ikisi de önbellekten 9 saniyede hazır oldu. WDA sürümü, Xcode veya imzalama ayarı değişince ya da önbellekteki derleme başlamazsa bir kez yeniden derleniyor. Eski her seferinde derleme davranışı için `IOS_WDA_FORCE_BUILD=1` kullanılabilir.
+
 ## [0.12.1] — 2026-12-01
 
 ### Fixed / Düzeltildi

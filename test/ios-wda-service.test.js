@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict'
+import EventEmitter from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {PassThrough} from 'node:stream'
+import test from 'node:test'
+import WDAService from '../lib/units/ios-device/plugins/wda/WDAService.js'
+
+const UDID = '00008110-000A1C2E3F45801E'
+
+function createHarness(root, {launchResults = []} = {}) {
+    const calls = []
+    const spawn = (command, args) => {
+        const proc = new EventEmitter()
+        proc.stdout = new PassThrough()
+        proc.stderr = new PassThrough()
+        proc.exitCode = null
+        proc.signalCode = null
+        proc.kill = () => {}
+        const exit = code => setImmediate(() => {
+            proc.exitCode = code
+            proc.emit('exit', code, null)
+        })
+        if (args.includes('build-for-testing')) {
+            calls.push({type: 'build', args})
+            const products = path.join(args[args.indexOf('-derivedDataPath') + 1], 'Build', 'Products')
+            const platform = args.find(arg => arg.startsWith('platform=')).includes('Simulator') ?
+                'iphonesimulator' :
+                'iphoneos'
+            fs.mkdirSync(path.join(products, `Debug-${platform}`, 'WebDriverAgentRunner-Runner.app'), {recursive: true})
+            fs.writeFileSync(path.join(products, `WebDriverAgentRunner_${platform}27.2-arm64.xctestrun`), 'plist')
+            exit(0)
+        }
+        else {
+            calls.push({type: 'launch', args})
+            if ((launchResults.shift() ?? 'ok') === 'ok') {
+                setImmediate(() => proc.stdout.write('ServerURLHere->http://127.0.0.1:8100<-ServerURLHere\n'))
+            }
+            else {
+                exit(65)
+            }
+        }
+        return proc
+    }
+    const execFile = async(command, args) => {
+        calls.push({type: 'exec', command, args})
+        return {stdout: ''}
+    }
+    const service = (xcodeVersion = 'Xcode 27.2') => new WDAService(null, {
+        spawn,
+        execFile,
+        lock: async() => async() => {},
+        derivedDataRoot: root,
+        xcodeVersion
+    })
+    return {calls, service}
+}
+
+const tempRoot = t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mercury-wda-test-'))
+    t.after(() => fs.rmSync(root, {recursive: true, force: true}))
+    return root
+}
+
+test('WDA is built once and later starts reuse the cached build', async(t) => {
+    const root = tempRoot(t)
+    const {calls, service} = createHarness(root)
+
+    await service().start(UDID)
+    await service().start(UDID)
+
+    assert.equal(calls.filter(c => c.type === 'build').length, 1)
+    const launches = calls.filter(c => c.type === 'launch')
+    assert.equal(launches.length, 2)
+    assert.equal(launches[0].args[0], 'test-without-building')
+    const xctestrun = launches[1].args[launches[1].args.indexOf('-xctestrun') + 1]
+    assert.ok(fs.existsSync(xctestrun))
+})
+
+test('a changed Xcode version invalidates the cached WDA build', async(t) => {
+    const root = tempRoot(t)
+    const {calls, service} = createHarness(root)
+
+    await service('Xcode 27.2').start(UDID)
+    await service('Xcode 27.3').start(UDID)
+
+    assert.equal(calls.filter(c => c.type === 'build').length, 2)
+})
+
+test('a cached WDA build that fails to launch is rebuilt once', async(t) => {
+    const root = tempRoot(t)
+    const {calls, service} = createHarness(root, {launchResults: ['ok', 'fail', 'ok']})
+
+    await service().start(UDID)
+    await service().start(UDID)
+
+    assert.deepEqual(calls.filter(c => c.type !== 'exec').map(c => c.type), ['build', 'launch', 'launch', 'build', 'launch'])
+})
+
+test('a fresh WDA build that fails to launch is not rebuilt again', async(t) => {
+    const root = tempRoot(t)
+    const {calls, service} = createHarness(root, {launchResults: ['fail']})
+
+    await assert.rejects(service().start(UDID), /exited before its server started/)
+    assert.equal(calls.filter(c => c.type === 'build').length, 1)
+})
+
+test('simulator ports are written into the per-device xctestrun', async(t) => {
+    const root = tempRoot(t)
+    const {calls, service} = createHarness(root)
+
+    await service().start('SIM-UDID', 8101, 9101)
+
+    const build = calls.find(c => c.type === 'build')
+    assert.ok(build.args.includes('platform=iOS Simulator,id=SIM-UDID'))
+    const plutil = calls.filter(c => c.type === 'exec' && c.command === 'plutil').map(c => c.args.slice(0, 4))
+    assert.deepEqual(plutil, [
+        ['-replace', 'WebDriverAgentRunner.EnvironmentVariables.USE_PORT', '-string', '8101'],
+        ['-replace', 'WebDriverAgentRunner.EnvironmentVariables.MJPEG_SERVER_PORT', '-string', '9101']
+    ])
+})
