@@ -42,6 +42,10 @@ If no device appears, trust prompt and cable/hub quality are the first things to
 - `IOS_WDA_REQUEST_TIMEOUT_MS`
 - `IOS_WDA_SESSION_TIMEOUT_MS`
 - `IOS_WDA_LEAN_MODE`
+- `IOS_WDA_DERIVED_DATA_PATH` (default: `~/Library/Caches/mercury-farm/wda/<hash>`): where WebDriverAgent build caches are stored
+- `IOS_WDA_FORCE_BUILD` (default: `0`): set to `1` to rebuild WebDriverAgent on every device start
+
+WebDriverAgent is built once per device with `xcodebuild build-for-testing`. Later starts launch it from that cache with `test-without-building`, so devices start in parallel. Changing the WDA version, Xcode, or signing settings triggers a new build. If a cached build does not start (for example, the provisioning profile expired), it is rebuilt once.
 
 Example:
 
@@ -115,6 +119,10 @@ Cihaz görünmüyorsa önce güven onayı ve kablo/hub kalitesini kontrol edin.
 - `IOS_WDA_REQUEST_TIMEOUT_MS`
 - `IOS_WDA_SESSION_TIMEOUT_MS`
 - `IOS_WDA_LEAN_MODE`
+- `IOS_WDA_DERIVED_DATA_PATH` (varsayılan: `~/Library/Caches/mercury-farm/wda/<hash>`): WebDriverAgent derleme önbelleğinin konumu
+- `IOS_WDA_FORCE_BUILD` (varsayılan: `0`): `1` yapılırsa WebDriverAgent her cihaz açılışında yeniden derlenir
+
+WebDriverAgent her cihaz için bir kez `xcodebuild build-for-testing` ile derlenir. Sonraki açılışlar bu önbellekten `test-without-building` ile başlar, böylece cihazlar paralel açılır. WDA sürümü, Xcode veya imzalama ayarı değişirse yeniden derlenir. Önbellekteki derleme başlamazsa (örneğin provisioning profile süresi dolduysa) bir kez yeniden derlenir.
 
 Örnek:
 
