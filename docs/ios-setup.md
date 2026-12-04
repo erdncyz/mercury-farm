@@ -59,15 +59,14 @@ For persistent LaunchAgent settings, add the variables to
 
 ### Native screen stream (iOS 27+)
 
-iOS 27 devices can stream their screen natively at full resolution instead of through WDA screenshots. This needs a RemoteXPC tunnel, which runs as a root LaunchDaemon:
+iOS 27 devices can stream their screen natively at full resolution instead of through WDA screenshots. This needs a RemoteXPC tunnel, which runs as a root LaunchDaemon. `mercury ios-auto` and `mercury update` install it, or update it to the version Mercury pins, and ask for the sudo password when they do. Without a terminal (or if sudo is declined) they only print a warning. To manage it by hand:
 
 ```bash
-~/.mercury-farm/mercury ios-tunnel install    # one-time, asks for the sudo password
+~/.mercury-farm/mercury ios-tunnel install    # asks for the sudo password, restarts the provider
 ~/.mercury-farm/mercury ios-tunnel status
-~/.mercury-farm/mercury ios-auto              # restart the provider to use it
 ```
 
-Without the tunnel, or on iOS 26 and older, the provider keeps using WDA MJPEG. `mercury ios-tunnel uninstall` removes it. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+Without the tunnel, or on iOS 26 and older, the provider keeps using WDA MJPEG; for iOS 27 devices its log says that the tunnel is missing. `mercury ios-tunnel uninstall` removes it. Log: `/Library/Logs/mercury-ios-tunnel.log`.
 
 ### Common problems
 
@@ -148,15 +147,14 @@ Kalici LaunchAgent ayarlari icin degiskenleri
 
 ### Yerel ekran akışı (iOS 27+)
 
-iOS 27 cihazlar ekranlarını WDA ekran görüntüleri yerine tam çözünürlükte yerel olarak aktarabilir. Bunun için root LaunchDaemon olarak çalışan bir RemoteXPC tüneli gerekir:
+iOS 27 cihazlar ekranlarını WDA ekran görüntüleri yerine tam çözünürlükte yerel olarak aktarabilir. Bunun için root LaunchDaemon olarak çalışan bir RemoteXPC tüneli gerekir. `mercury ios-auto` ve `mercury update` tüneli kurar ya da Mercury'nin sabitlediği sürüme günceller; bunu yaparken sudo şifresini sorar. Terminal yoksa (veya sudo reddedilirse) yalnızca uyarı yazar. Elle yönetmek için:
 
 ```bash
-~/.mercury-farm/mercury ios-tunnel install    # tek seferlik, sudo şifresini sorar
+~/.mercury-farm/mercury ios-tunnel install    # sudo şifresini sorar, provider'ı yeniden başlatır
 ~/.mercury-farm/mercury ios-tunnel status
-~/.mercury-farm/mercury ios-auto              # kullanmak için provider'ı yeniden başlatın
 ```
 
-Tünel yoksa veya cihaz iOS 26 ve öncesindeyse provider WDA MJPEG kullanmaya devam eder. `mercury ios-tunnel uninstall` tüneli kaldırır. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+Tünel yoksa veya cihaz iOS 26 ve öncesindeyse provider WDA MJPEG kullanmaya devam eder; iOS 27 cihazlar için logda tünelin eksik olduğu yazar. `mercury ios-tunnel uninstall` tüneli kaldırır. Log: `/Library/Logs/mercury-ios-tunnel.log`.
 
 ### Sık sorun
 

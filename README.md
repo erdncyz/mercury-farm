@@ -137,6 +137,18 @@ Then install the host provider as a LaunchAgent so it starts automatically:
 ~/.mercury-farm/mercury ios-auto
 ```
 
+`ios-auto` also installs the RemoteXPC tunnel that iOS 27+ devices need for the
+native, full-resolution screen stream. The tunnel runs as root, so **run
+`ios-auto` in a terminal and enter your macOS password when `sudo` asks for
+it** (once per host, and again only when an update needs a newer tunnel).
+If you skip it, iOS 27+ devices still work over WDA MJPEG; install the tunnel
+later and check it with:
+
+```bash
+~/.mercury-farm/mercury ios-tunnel install   # asks for the sudo password
+~/.mercury-farm/mercury ios-tunnel status    # "running" and one tunnel per device
+```
+
 ### 4) Verify
 
 ```bash
@@ -279,6 +291,15 @@ digest of the matching `ghcr.io/erdncyz/mercury-farm:vX.Y.Z` image, and refreshe
 also refreshes the iOS LaunchAgent when one is installed. Configuration and the
 MongoDB Docker volume are preserved.
 
+**iOS hosts:** run `mercury update` in a terminal. When the iOS provider is
+installed, the update also installs the RemoteXPC tunnel for the iOS 27+ native
+screen stream, or updates it to the version the release needs, and `sudo` asks
+for your macOS password. That happens on the first update to v0.13.1 or later
+and then only when the tunnel changes. If no password is entered (or there is no
+terminal), the update still completes, prints a warning, and iOS 27+ devices
+use WDA MJPEG until you run `~/.mercury-farm/mercury ios-tunnel install`.
+Afterwards, `~/.mercury-farm/mercury ios-tunnel status` should say `running`.
+
 Mercury verifies every long-running service and the UI before completing an
 update. If validation fails, it restores the previous host release, image
 digest, Docker stack, and iOS provider. An interrupted update is recovered on
@@ -342,7 +363,7 @@ Avoid generic or passive hubs — they are the #1 cause of device drops with lar
 | Platform | Technology | Notes |
 |---|---|---|
 | **Android** | Minicap / Scrcpy over WebSocket | Works out of the box, low latency |
-| **iOS 27+** | Native CoreDevice screen stream (HEVC) over a RemoteXPC tunnel → `@appium/media-proxy` H.264 | Default once the tunnel is installed with `mercury ios-tunnel install` (one-time, needs `sudo`). Full screen resolution at up to `IOS_SCREEN_MIRROR_FRAME_RATE` (30 fps by default); about three quarters of one CPU core per watched device while its screen moves. Falls back to WDA MJPEG when the tunnel is not running |
+| **iOS 27+** | Native CoreDevice screen stream (HEVC) over a RemoteXPC tunnel → `@appium/media-proxy` H.264 | Default; `mercury ios-auto` and `mercury update` install the tunnel (asks for the `sudo` password once), or run `mercury ios-tunnel install`. Full screen resolution at up to `IOS_SCREEN_MIRROR_FRAME_RATE` (30 fps by default); about three quarters of one CPU core per watched device while its screen moves. Falls back to WDA MJPEG when the tunnel is not running |
 | **iOS** | WebDriverAgent MJPEG → VideoToolbox H.264 | Used for iOS 26 and older, or with `IOS_SCREEN_CAPTURE_MODE=mjpeg`; limited to ~10-15 fps by XCTest screenshots |
 | **iOS (experimental)** | USB screen mirroring (CoreMediaIO/AVFoundation) → VideoToolbox H.264 | Opt-in for all users by an admin under **Settings → General → iOS Screen Mode → Smooth**, or for the whole provider with `IOS_SCREEN_CAPTURE_MODE=auto`; ~30 fps. **Experimental:** starting mirroring makes the device re-enumerate on USB, so its WDA tunnels drop for ~2 s and are reconnected; long sessions are not yet validated. Also requires **Camera** permission for the provider process |
 
@@ -571,6 +592,18 @@ iOS kullanacaksaniz:
 Bu komut iOS provider'i macOS LaunchAgent olarak kurar. Mac yeniden basladiginda
 iOS provider otomatik olarak yeniden baslar.
 
+`ios-auto`, iOS 27+ cihazlarin tam cozunurluklu yerel ekran akisi icin gereken
+RemoteXPC tunelini de kurar. Tunel root olarak calistigi icin **`ios-auto`'yu
+terminalde calistirin ve `sudo` sordugunda macOS sifrenizi girin** (host basina
+bir kez; sonra yalnizca bir guncelleme daha yeni bir tunel gerektirirse tekrar
+sorar). Bu adimi atlarsaniz iOS 27+ cihazlar WDA MJPEG ile calismaya devam
+eder; tuneli sonradan kurup kontrol etmek icin:
+
+```bash
+~/.mercury-farm/mercury ios-tunnel install   # sudo sifresini sorar
+~/.mercury-farm/mercury ios-tunnel status    # "running" ve cihaz basina bir tunel
+```
+
 ### 8) Kurulumu dogrula
 
 ```bash
@@ -603,6 +636,16 @@ Mock auth modunda ilk basarili giris yapan kullanici admin olarak olusturulur.
 Guncelleme; host dosyalarini, backend'i ve UI'yi birlikte yeniler. Ayarlar ve
 MongoDB verileri korunur. Saglik kontrolu basarisiz olursa onceki surum otomatik
 geri yuklenir.
+
+**iOS host'lari:** `mercury update`'i terminalde calistirin. iOS provider kuruluysa
+guncelleme, iOS 27+ yerel ekran akisi icin RemoteXPC tunelini de kurar ya da
+surumun istedigi tunel surumune gunceller; bu sirada `sudo` macOS sifrenizi
+sorar. Bu, v0.13.1 veya sonrasina ilk guncellemede ve sonra yalnizca tunel
+degistiginde olur. Sifre girilmezse (ya da terminal yoksa) guncelleme yine
+tamamlanir, bir uyari yazar ve iOS 27+ cihazlar
+`~/.mercury-farm/mercury ios-tunnel install` calistirilana kadar WDA MJPEG
+kullanir. Sonrasinda `~/.mercury-farm/mercury ios-tunnel status` `running`
+demelidir.
 
 ### 12) Belirli bir surume geri don
 
@@ -663,7 +706,7 @@ Ucuz veya pasif hub kullanmayın — büyük filolarda hem Android hem iOS cihaz
 | Platform | Teknoloji | Notlar |
 |---|---|---|
 | **Android** | Minicap / Scrcpy over WebSocket | Kutudan çıkar, düşük gecikme |
-| **iOS 27+** | RemoteXPC tüneli üzerinden yerel CoreDevice ekran akışı (HEVC) → `@appium/media-proxy` H.264 | Tünel `mercury ios-tunnel install` ile kurulduktan sonra varsayılan (tek seferlik, `sudo` ister). Tam ekran çözünürlüğü, en fazla `IOS_SCREEN_MIRROR_FRAME_RATE` (varsayılan 30 fps); izlenen cihaz başına, ekranı hareket ederken bir CPU çekirdeğinin yaklaşık dörtte üçü. Tünel çalışmıyorsa WDA MJPEG'e düşer |
+| **iOS 27+** | RemoteXPC tüneli üzerinden yerel CoreDevice ekran akışı (HEVC) → `@appium/media-proxy` H.264 | Varsayılan; tüneli `mercury ios-auto` ve `mercury update` kurar (bir kez `sudo` şifresini sorar) ya da `mercury ios-tunnel install` çalıştırılır. Tam ekran çözünürlüğü, en fazla `IOS_SCREEN_MIRROR_FRAME_RATE` (varsayılan 30 fps); izlenen cihaz başına, ekranı hareket ederken bir CPU çekirdeğinin yaklaşık dörtte üçü. Tünel çalışmıyorsa WDA MJPEG'e düşer |
 | **iOS** | WebDriverAgent MJPEG → VideoToolbox H.264 | iOS 26 ve öncesinde veya `IOS_SCREEN_CAPTURE_MODE=mjpeg` ile kullanılır; XCTest ekran görüntüleri nedeniyle ~10-15 fps ile sınırlıdır |
 | **iOS (deneysel)** | USB ekran yansıtma (CoreMediaIO/AVFoundation) → VideoToolbox H.264 | Kullanıcı bazında **Ayarlar → Genel → iOS Ekran Modu → Akıcı** ile veya tüm provider için `IOS_SCREEN_CAPTURE_MODE=auto` ile açılır; ~30 fps. **Deneysel:** yansıtma başlayınca cihaz USB'de yeniden tanıtılır, WDA tünelleri ~2 sn kopar ve yeniden bağlanır; uzun oturumlar henüz doğrulanmadı. Ayrıca provider sürecine **Kamera** izni gerekir |
 

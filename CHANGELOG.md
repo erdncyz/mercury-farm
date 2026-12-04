@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] — 2026-12-04
+
+### Changed / Değiştirildi
+
+- `mercury ios-auto` and `mercury update` now install the RemoteXPC tunnel for the native iOS 27+ screen stream, or update it to the pinned `appium-ios-remotexpc` version, asking for the sudo password when needed; without a terminal they print a warning instead of failing. When an iOS 27 device falls back to WDA MJPEG because the tunnel is missing, the provider log now says so and how to fix it.
+- `mercury ios-auto` ve `mercury update` artık yerel iOS 27+ ekran akışı için RemoteXPC tünelini kuruyor ya da sabitlenen `appium-ios-remotexpc` sürümüne güncelliyor; gerektiğinde sudo şifresini soruyor. Terminal yoksa hata vermek yerine uyarı yazıyor. Tünel eksik olduğu için WDA MJPEG'e düşen iOS 27 cihazlarda provider logu artık bunu ve nasıl düzeltileceğini yazıyor.
+
 ## [0.13.0] — 2026-12-04
 
 ### Added / Eklendi

@@ -180,6 +180,10 @@ fi
 DEPLOYMENT_COMPLETE=1
 rm -rf "$BACKUP_DIR"
 
+# The native iOS 27+ screen stream needs a root tunnel. Install or update it
+# here so hosts get it without a manual step; this never fails the deploy.
+/bin/bash "$RUNTIME_DIR/scripts/ios-tunnel.sh" ensure || true
+
 echo "Done."
 echo "Workspace: $PROJECT_DIR"
 echo "Runtime: $RUNTIME_DIR"
