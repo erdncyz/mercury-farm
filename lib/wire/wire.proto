@@ -626,6 +626,11 @@ message UninstallMessage {
   required string packageName = 1;
 }
 
+// To a foldable simulator: closed, partial or open.
+message DevicePoseMessage {
+  required string pose = 1;
+}
+
 message UninstallIosMessage {
   required string packageName = 1;
 }
@@ -764,6 +769,9 @@ message CapabilitiesMessage {
     required string serial = 1;
     required bool hasTouch = 2;
     required bool hasCursor = 3;
+    optional bool isSimulator = 4;
+    // Simulators with poses (iPhone Duo): see DevicePoseMessage
+    optional bool foldable = 5;
     // TODO:
     // required bool hasKeyboard = 1;
     // hasLogs

@@ -89,6 +89,7 @@ function fakes({avFailWith = null, nativeFailWith = unsupportedNative()} = {}) {
     const native = {started: 0, failWith: nativeFailWith, instances: []}
     const av = {started: 0, failWith: avFailWith, instances: []}
     const mjpeg = {started: 0, failWith: null, instances: []}
+    const axe = {started: 0, failWith: null, instances: []}
     const NativeCapture = class extends FakeCapture {
         constructor(options) {
             super(options, native)
@@ -107,7 +108,13 @@ function fakes({avFailWith = null, nativeFailWith = unsupportedNative()} = {}) {
             mjpeg.instances.push(this)
         }
     }
-    return {native, av, mjpeg, captures: {NativeCapture, AvCapture, MjpegCapture}}
+    const AxeCapture = class extends FakeCapture {
+        constructor(options) {
+            super(options, axe)
+            axe.instances.push(this)
+        }
+    }
+    return {native, av, mjpeg, axe, captures: {NativeCapture, AvCapture, MjpegCapture, AxeCapture}}
 }
 
 function encoded(keyframe, ...nals) {
@@ -455,4 +462,18 @@ test('viewers share one mirroring helper, replay its config and wait for a fresh
     shared.child.emit('exit', AVCAPTURE_EXIT_CODES.captureFailure, null)
     assert.equal(errors.length, 1)
     assert.equal(processes.has('udid-shared'), false)
+})
+
+test('a foldable simulator streams through AXe and falls back to WDA MJPEG', async() => {
+    const {native, axe, mjpeg, captures} = fakes({nativeFailWith: null})
+    const capture = new IosScreenCapture({serial: 'duo', isSimulator: true, foldable: true}, captures)
+    assert.equal((await capture.start()).source, 'axe')
+    assert.equal(native.started, 0)
+    capture.stop()
+
+    axe.failWith = new Error('AXe is not installed')
+    const fallback = new IosScreenCapture({serial: 'duo-2', isSimulator: true, foldable: true}, captures)
+    assert.equal((await fallback.start()).source, 'mjpeg')
+    assert.equal(mjpeg.started, 1)
+    fallback.stop()
 })

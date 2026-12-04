@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-04
+
+### Added / Eklendi
+
+- Booted iOS simulators are listed as "<name> (Simulator)" when `IOS_ALLOW_SIMULATORS=1`. The iPhone Duo simulator gets Fold buttons (Closed, Partially open, Fully open); while it is open, its inner screen is shown and controlled through [AXe](https://github.com/cameroncooke/AXe), which has to be installed on the Mac (`brew tap cameroncooke/axe && brew install cameroncooke/axe/axe`), at about 3–4 fps. See docs/ios-setup.md.
+- `IOS_ALLOW_SIMULATORS=1` ile açık iOS simülatörleri "<ad> (Simulator)" olarak listeleniyor. iPhone Duo simülatörüne Katlama butonları geldi (Kapalı, Yarı açık, Tam açık); açıkken iç ekranı Mac'e kurulması gereken [AXe](https://github.com/cameroncooke/AXe) ile yaklaşık 3–4 fps gösteriliyor ve kontrol ediliyor (`brew tap cameroncooke/axe && brew install cameroncooke/axe/axe`). Ayrıntılar docs/ios-setup.md'de.
+
+### Fixed / Düzeltildi
+
+- Installing an app on iOS works again: devices take a signed `.ipa` (installed with `xcrun devicectl`), simulators a `.zip` with the simulator `.app`. Signing, architecture and package errors are reported as such, and the upload panel explains which file to upload.
+- iOS'ta uygulama yükleme yeniden çalışıyor: cihazlar imzalı `.ipa` (`xcrun devicectl` ile kuruluyor), simülatörler simülatör `.app`'ini içeren `.zip` alıyor. İmzalama, mimari ve paket hataları ayrı ayrı bildiriliyor; yükleme paneli hangi dosyanın yükleneceğini açıklıyor.
+
 ## [0.13.1] — 2026-12-04
 
 ### Changed / Değiştirildi
