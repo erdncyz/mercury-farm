@@ -8,20 +8,45 @@
 # the appium-ios-remotexpc version in package.json) instead of running from
 # the user-writable Mercury runtime.
 #
-# Usage: mercury ios-tunnel [install|uninstall|status]
+# Usage: mercury ios-tunnel [install|uninstall|status|ensure]
+#
+# `ensure` runs on every iOS provider deploy (install, update, ios-auto): it
+# installs the tunnel, or updates it to the pinned version, when needed.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 LABEL="com.mercury.ios-tunnel"
+PROVIDER_LABEL="com.mercury.ios-provider"
 PLIST_PATH="/Library/LaunchDaemons/${LABEL}.plist"
 TUNNEL_DIR="/Library/Application Support/Mercury/ios-tunnel"
 LOG_PATH="/Library/Logs/mercury-ios-tunnel.log"
 REGISTRY_URL="http://127.0.0.1:42314/remotexpc/tunnels"
 
 usage() {
-  echo "Usage: mercury ios-tunnel [install|uninstall|status]"
+  echo "Usage: mercury ios-tunnel [install|uninstall|status|ensure]"
+}
+
+# The appium-ios-remotexpc version Mercury pins, and the one the tunnel runs.
+wanted_version() {
+  node -p "require(process.argv[1]).optionalDependencies?.['appium-ios-remotexpc'] ?? ''" \
+    "$PROJECT_DIR/package.json" 2>/dev/null || true
+}
+
+installed_version() {
+  node -p "require(process.argv[1]).version" \
+    "$TUNNEL_DIR/node_modules/appium-ios-remotexpc/package.json" 2>/dev/null || true
+}
+
+registry_running() {
+  curl -fsS --max-time 2 "$REGISTRY_URL" >/dev/null 2>&1
+}
+
+# sudo can ask for a password only with a terminal (an install piped from curl
+# still has one), not under launchd or CI.
+can_use_sudo() {
+  sudo -n true 2>/dev/null || { : </dev/tty; } 2>/dev/null
 }
 
 tunnel_status() {
@@ -62,8 +87,11 @@ install_tunnel() {
     echo "The iOS tunnel needs Node.js 22.22+, 24.15+ or 26+ (found $("$node_bin" -v))." >&2
     exit 1
   fi
-  version="$("$node_bin" -p "require(process.argv[1]).optionalDependencies['appium-ios-remotexpc']" \
-    "$PROJECT_DIR/package.json")"
+  version="$(wanted_version)"
+  if [[ -z "$version" ]]; then
+    echo "package.json does not pin appium-ios-remotexpc." >&2
+    exit 1
+  fi
 
   echo "Installing appium-ios-remotexpc@${version} into ${TUNNEL_DIR} (requires sudo)..."
   sudo mkdir -p "$TUNNEL_DIR"
@@ -130,7 +158,11 @@ PLIST
   for _ in $(seq 1 30); do
     if curl -fsS --max-time 2 "$REGISTRY_URL" >/dev/null 2>&1; then
       tunnel_status
-      echo "Restart the iOS provider to use the native screen stream: mercury ios-auto"
+      # Device workers that already fell back to MJPEG pick the tunnel up on restart.
+      if launchctl print "gui/$(id -u)/${PROVIDER_LABEL}" >/dev/null 2>&1; then
+        echo "Restarting the iOS provider to use the native screen stream..."
+        launchctl kickstart -k "gui/$(id -u)/${PROVIDER_LABEL}" || true
+      fi
       return 0
     fi
     sleep 2
@@ -146,6 +178,44 @@ uninstall_tunnel() {
   echo "iOS tunnel removed. iOS 27 devices fall back to WDA MJPEG screen capture."
 }
 
+# Installs or updates the tunnel when it is missing, outdated or not running.
+# Never fails: without the tunnel iOS 27 devices still stream over WDA MJPEG.
+ensure_tunnel() {
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    return 0
+  fi
+  local wanted installed reason
+  wanted="$(wanted_version)"
+  if [[ -z "$wanted" ]]; then
+    return 0
+  fi
+  installed="$(installed_version)"
+  if [[ -z "$installed" ]]; then
+    reason="is not installed"
+  elif [[ "$installed" != "$wanted" ]]; then
+    reason="runs appium-ios-remotexpc ${installed}, Mercury needs ${wanted}"
+  elif [[ ! -f "$PLIST_PATH" ]] || ! registry_running; then
+    reason="is not running"
+  else
+    echo "iOS tunnel: up to date (appium-ios-remotexpc ${installed})"
+    return 0
+  fi
+
+  echo "The iOS tunnel ${reason}. iOS 27+ devices need it for the native screen stream."
+  if ! can_use_sudo; then
+    echo "WARNING: Installing it needs sudo. Run 'mercury ios-tunnel install' in a terminal;" >&2
+    echo "         until then iOS 27+ devices use WDA MJPEG screen capture." >&2
+    return 0
+  fi
+  echo "Installing it now (sudo may ask for your password)..."
+  # A separate process, so set -e still stops the install at the first failure.
+  if ! /bin/bash "$SCRIPT_DIR/ios-tunnel.sh" install; then
+    echo "WARNING: The iOS tunnel could not be installed. Run 'mercury ios-tunnel install' to retry;" >&2
+    echo "         until then iOS 27+ devices use WDA MJPEG screen capture." >&2
+  fi
+  return 0
+}
+
 case "${1:-status}" in
   install)
     install_tunnel
@@ -155,6 +225,9 @@ case "${1:-status}" in
     ;;
   status)
     tunnel_status
+    ;;
+  ensure)
+    ensure_tunnel
     ;;
   -h|--help|help)
     usage

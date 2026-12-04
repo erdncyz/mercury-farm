@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import IosNativeH264Capture, {
     displayCrop,
+    NATIVE_STREAM_NO_TUNNEL,
     NATIVE_STREAM_UNSUPPORTED
 } from '../lib/units/ios-device/plugins/screen/native-h264-capture.js'
 
@@ -87,6 +88,18 @@ test('devices below iOS 27 are rejected as unsupported and the service is closed
     await assert.rejects(capture.start(), error => error.code === NATIVE_STREAM_UNSUPPORTED)
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(calls.displayClosed, true)
+})
+
+test('a host without the tunnel is told how to install it', async() => {
+    const {loadModules} = fakeModules()
+    const modules = await loadModules()
+    modules.Services.startDisplayService = async() => {
+        throw Object.assign(new Error('Tunnel registry request failed'), {code: 'ERR_TUNNEL_AVAILABILITY'})
+    }
+    const capture = new IosNativeH264Capture({serial: 'udid-27'}, {loadModules: async() => modules})
+
+    await assert.rejects(capture.start(), error =>
+        error.code === NATIVE_STREAM_NO_TUNNEL && /mercury ios-tunnel install/.test(error.message))
 })
 
 test('missing native stream packages reject startup', async() => {
