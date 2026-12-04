@@ -162,7 +162,7 @@
     "npm": ">=10"
   },
   "optionalDependencies": {
-    "@appium/media-proxy": "1.1.0",
-    "appium-ios-remotexpc": "6.1.17"
+    "@appium/media-proxy": "1.2.0",
+    "appium-ios-remotexpc": "6.2.0"
   }
 }

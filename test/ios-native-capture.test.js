@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import IosNativeH264Capture, {
-    NATIVE_STREAM_SCALED,
-    NATIVE_STREAM_UNSUPPORTED,
-    readPictureTrailer
+    displayCrop,
+    NATIVE_STREAM_UNSUPPORTED
 } from '../lib/units/ios-device/plugins/screen/native-h264-capture.js'
 
 const startCode = Buffer.from([0, 0, 0, 1])
@@ -13,7 +12,10 @@ const PPS = [0x68, 3]
 const IDR = [0x65, 4, 5]
 const P_FRAME = [0x41, 6]
 
-function fakeModules({supported = true, units = [], endAfterUnits = false} = {}) {
+// iPhone 17 (iOS 27.0): a 1206x2624 screen coded in 1216x2656
+const IPHONE_SIZE = {codedWidth: 1216, codedHeight: 2656, displayWidth: 1206, displayHeight: 2624}
+
+function fakeModules({supported = true, units = [], endAfterUnits = false, size = IPHONE_SIZE} = {}) {
     const calls = {display: null, transcodeOptions: null, captureStopped: false, displayClosed: false}
     const display = {
         isStreamingSupported: async() => supported,
@@ -30,7 +32,9 @@ function fakeModules({supported = true, units = [], endAfterUnits = false} = {})
         },
         ScreenStreamCapture: {
             start: async() => ({
-                accessUnits: () => [],
+                accessUnits: async function* () {
+                    yield {nals: [Buffer.from(IDR)], isKeyFrame: true, timestamp: 0, ...(size && {size})}
+                },
                 stop: async() => {
                     calls.captureStopped = true
                 }
@@ -66,7 +70,7 @@ test('native frames become config and frame packets for the WebRTC transport', a
 
     assert.equal(info.name, 'udid-27')
     assert.equal(calls.display, 'udid-27')
-    assert.deepEqual(calls.transcodeOptions, {codec: 'h264', fps: 60, bitrate: 6000000})
+    assert.deepEqual(calls.transcodeOptions, {codec: 'h264', fps: 60, bitrate: 6000000, crop: {width: 1206, height: 2624}})
     assert.deepEqual(packets.map(p => [Boolean(p.config), p.keyframe]), [[true, false], [false, true], [false, false]])
     assert.deepEqual(packets[0].data, annexB(SPS, PPS))
     assert.deepEqual(packets[1].data, annexB(IDR))
@@ -95,14 +99,21 @@ test('missing native stream packages reject startup', async() => {
     await assert.rejects(capture.start(), /packages are not installed/)
 })
 
-test('a native stream that ends right after its first frame rejects startup', async() => {
+test('a native stream that ends right after its first frame is reported', async() => {
     const {loadModules} = fakeModules({
         units: [{track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true}],
         endAfterUnits: true
     })
     const capture = new IosNativeH264Capture({serial: 'udid-ends'}, {loadModules})
+    const failures = []
+    capture.on('error', error => failures.push(error.message))
 
-    await assert.rejects(capture.start(), /stream ended/)
+    // Depending on timing the end fails startup or arrives as an error event right after it
+    await capture.start().catch(error => failures.push(error.message))
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.equal(failures.length, 1)
+    assert.match(failures[0], /stream (ended|stopped during startup)/)
 })
 
 test('a native stream that ends mid-session reports an error', async() => {
@@ -126,42 +137,21 @@ test('a native stream that ends mid-session reports an error', async() => {
     assert.deepEqual(errors, ['iOS native screen stream ended'])
 })
 
-// [coded w][coded h] 00 00 03 00 00 [display w][display h] 03, as sent by iOS 27 devices.
-function pictureTrailer(width, height, displayWidth, displayHeight) {
-    const trailer = Buffer.from([0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 3])
-    trailer.writeUInt16BE(width, 0)
-    trailer.writeUInt16BE(height, 2)
-    trailer.writeUInt16BE(displayWidth, 9)
-    trailer.writeUInt16BE(displayHeight, 11)
-    return trailer
-}
-
-test('reads the coded and display size from a picture trailer', () => {
-    const slice = Buffer.concat([Buffer.from([0x26, 0x01, 0xaf, 0x10]), pictureTrailer(1216, 2656, 1206, 2624)])
-
-    assert.deepEqual(readPictureTrailer(slice), {width: 1216, height: 2656, displayWidth: 1206, displayHeight: 2624})
-    assert.equal(readPictureTrailer(Buffer.from([0x26, 0x01, 0xaf, 0x10, 1, 2, 3])), null)
+test('crops to the screen size the device reports, rounded down to even', () => {
+    assert.deepEqual(displayCrop(IPHONE_SIZE), {width: 1206, height: 2624})
+    assert.deepEqual(displayCrop({displayWidth: 1179, displayHeight: 2556}), {width: 1178, height: 2556})
+    assert.equal(displayCrop(undefined), null)
+    assert.equal(displayCrop({displayWidth: 0, displayHeight: 2360}), null)
 })
 
-test('a device that scales its picture below the display size is rejected', async() => {
-    const {loadModules} = fakeModules()
-    const modules = await loadModules()
-    const scaledKeyframe = {
-        nals: [Buffer.concat([Buffer.from([0x28, 0x01, 0xaf]), pictureTrailer(1632, 2176, 1640, 2360)])],
-        isKeyFrame: true
-    }
-    modules.ScreenStreamCapture.start = async() => ({
-        accessUnits: async function* () {
-            yield scaledKeyframe
-        },
-        stop: async() => {}
-    })
-    modules.transcode = (source) => (async function* () {
-        for await (const unit of source) {
-            yield {track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: unit.isKeyFrame}
-        }
-    })()
-    const capture = new IosNativeH264Capture({serial: 'udid-ipad'}, {loadModules: async() => modules})
+test('streams the whole frame when the device reports no screen size', async() => {
+    const {calls, loadModules} = fakeModules({size: null, units: [
+        {track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true}
+    ]})
+    const capture = new IosNativeH264Capture({serial: 'udid-27'}, {loadModules})
 
-    await assert.rejects(capture.start(), error => error.code === NATIVE_STREAM_SCALED)
+    await capture.start()
+
+    assert.deepEqual(calls.transcodeOptions, {codec: 'h264', fps: 30, bitrate: 4000000})
+    capture.stop()
 })
