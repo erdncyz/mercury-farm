@@ -57,6 +57,18 @@ For persistent LaunchAgent settings, add the variables to
 `~/.mercury-farm/config/variables.env`, then run
 `~/.mercury-farm/mercury ios-auto`.
 
+### Native screen stream (iOS 27+)
+
+iOS 27 devices can stream their screen natively at full resolution instead of through WDA screenshots. This needs a RemoteXPC tunnel, which runs as a root LaunchDaemon:
+
+```bash
+~/.mercury-farm/mercury ios-tunnel install    # one-time, asks for the sudo password
+~/.mercury-farm/mercury ios-tunnel status
+~/.mercury-farm/mercury ios-auto              # restart the provider to use it
+```
+
+Without the tunnel, or on iOS 26 and older, the provider keeps using WDA MJPEG. `mercury ios-tunnel uninstall` removes it. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+
 ### Common problems
 
 Provider still auto-starts after Docker is stopped:
@@ -133,6 +145,18 @@ IOS_PROVIDER_SHARD=1 IOS_ALLOW_SIMULATORS=0 ~/.mercury-farm/mercury ios
 Kalici LaunchAgent ayarlari icin degiskenleri
 `~/.mercury-farm/config/variables.env` dosyasina ekleyip
 `~/.mercury-farm/mercury ios-auto` calistirin.
+
+### Yerel ekran akışı (iOS 27+)
+
+iOS 27 cihazlar ekranlarını WDA ekran görüntüleri yerine tam çözünürlükte yerel olarak aktarabilir. Bunun için root LaunchDaemon olarak çalışan bir RemoteXPC tüneli gerekir:
+
+```bash
+~/.mercury-farm/mercury ios-tunnel install    # tek seferlik, sudo şifresini sorar
+~/.mercury-farm/mercury ios-tunnel status
+~/.mercury-farm/mercury ios-auto              # kullanmak için provider'ı yeniden başlatın
+```
+
+Tünel yoksa veya cihaz iOS 26 ve öncesindeyse provider WDA MJPEG kullanmaya devam eder. `mercury ios-tunnel uninstall` tüneli kaldırır. Log: `/Library/Logs/mercury-ios-tunnel.log`.
 
 ### Sık sorun
 

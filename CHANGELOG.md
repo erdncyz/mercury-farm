@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-04
+
+### Added / Eklendi
+
+**Native screen stream for iOS 27+** — iOS 27 devices now stream their screen through CoreDevice, the same path Xcode's device mirroring uses, instead of WebDriverAgent screenshots. The HEVC stream arrives over a RemoteXPC tunnel (`appium-ios-remotexpc`) and is converted to H.264 for the existing WebRTC viewer (`@appium/media-proxy`). On a test host the screen went from about 10 fps at reduced quality to 25–35 fps at full resolution (iPhone 17: 1216×2656). WebDriverAgent no longer takes screenshots for the viewer, which removes that load from XCTest. Install the tunnel once with `mercury ios-tunnel install` (asks for the sudo password). iOS 26 and older devices, or hosts without the tunnel, keep using WDA MJPEG automatically. Each watched iOS 27 device uses about 60% of one CPU core.
+
+**iOS 27+ için yerel ekran akışı** — iOS 27 cihazlar artık ekranlarını WebDriverAgent ekran görüntüleri yerine CoreDevice üzerinden, Xcode'un cihaz yansıtmasıyla aynı yoldan aktarıyor. HEVC akışı bir RemoteXPC tüneli üzerinden geliyor (`appium-ios-remotexpc`) ve mevcut WebRTC görüntüleyici için H.264'e çevriliyor (`@appium/media-proxy`). Test host'unda ekran, düşük kalitede yaklaşık 10 fps'den tam çözünürlükte 25–35 fps'e çıktı (iPhone 17: 1216×2656). WebDriverAgent artık izleyici için ekran görüntüsü almıyor; bu yük XCTest'in üzerinden kalkıyor. Tünel bir kez `mercury ios-tunnel install` ile kurulur (sudo şifresini sorar). iOS 26 ve öncesi cihazlar veya tüneli olmayan host'lar otomatik olarak WDA MJPEG kullanmaya devam eder. İzlenen her iOS 27 cihaz yaklaşık bir CPU çekirdeğinin %60'ını kullanır.
+
+- New provider default `IOS_SCREEN_CAPTURE_MODE=native`; `auto` now tries the native stream before USB mirroring. `IOS_SCREEN_NATIVE_BITRATE` (default 4 Mbps) sets the stream bitrate, and `IOS_SCREEN_MIRROR_FRAME_RATE` also caps its frame rate.
+- Yeni provider varsayılanı `IOS_SCREEN_CAPTURE_MODE=native`; `auto` artık USB yansıtmadan önce yerel akışı deniyor. `IOS_SCREEN_NATIVE_BITRATE` (varsayılan 4 Mbps) akışın bit hızını belirliyor, `IOS_SCREEN_MIRROR_FRAME_RATE` de kare hızını sınırlıyor.
+
 ## [0.12.3] — 2026-12-04
 
 ### Changed / Değiştirildi

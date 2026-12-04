@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import EventEmitter from 'node:events'
 import test from 'node:test'
 import IosScreenCapture, {normalizeCaptureMode} from '../lib/units/ios-device/plugins/screen/screen-capture.js'
+import {NATIVE_STREAM_UNSUPPORTED} from '../lib/units/ios-device/plugins/screen/native-h264-capture.js'
 import IosAvCaptureH264Capture, {
     AVCAPTURE_EXIT_CODES,
     MirrorProcess,
@@ -78,9 +79,22 @@ class FakeCapture extends EventEmitter {
     }
 }
 
-function fakes({avFailWith = null} = {}) {
+function unsupportedNative() {
+    const error = new Error('requires iOS 27 or later')
+    error.code = NATIVE_STREAM_UNSUPPORTED
+    return error
+}
+
+function fakes({avFailWith = null, nativeFailWith = unsupportedNative()} = {}) {
+    const native = {started: 0, failWith: nativeFailWith, instances: []}
     const av = {started: 0, failWith: avFailWith, instances: []}
     const mjpeg = {started: 0, failWith: null, instances: []}
+    const NativeCapture = class extends FakeCapture {
+        constructor(options) {
+            super(options, native)
+            native.instances.push(this)
+        }
+    }
     const AvCapture = class extends FakeCapture {
         constructor(options) {
             super(options, av)
@@ -93,7 +107,7 @@ function fakes({avFailWith = null} = {}) {
             mjpeg.instances.push(this)
         }
     }
-    return {av, mjpeg, captures: {AvCapture, MjpegCapture}}
+    return {native, av, mjpeg, captures: {NativeCapture, AvCapture, MjpegCapture}}
 }
 
 function encoded(keyframe, ...nals) {
@@ -106,14 +120,75 @@ function encoded(keyframe, ...nals) {
     return output
 }
 
-test('normalizes iOS capture mode with mjpeg as the default', () => {
-    assert.equal(normalizeCaptureMode(undefined), 'mjpeg')
+test('normalizes iOS capture mode with the native stream as the default', () => {
+    assert.equal(normalizeCaptureMode(undefined), 'native')
     assert.equal(normalizeCaptureMode(' AVCapture '), 'avcapture')
     assert.equal(normalizeCaptureMode('auto'), 'auto')
-    assert.equal(normalizeCaptureMode('bogus'), 'mjpeg')
+    assert.equal(normalizeCaptureMode('mjpeg'), 'mjpeg')
+    assert.equal(normalizeCaptureMode('bogus'), 'native')
 })
 
-test('auto mode prefers USB mirroring and forwards its packets', async() => {
+test('the default mode streams natively when the device supports it', async() => {
+    const {native, av, mjpeg, captures} = fakes({nativeFailWith: null})
+    const capture = new IosScreenCapture({serial: 'udid-native'}, captures)
+    const packets = []
+    capture.on('packet', packet => packets.push(packet))
+
+    await capture.start()
+
+    assert.equal(capture.source, 'native')
+    assert.equal(native.started, 1)
+    assert.equal(av.started + mjpeg.started, 0)
+    native.instances[0].emit('packet', {data: Buffer.from([1]), keyframe: true})
+    assert.equal(packets.length, 1)
+    capture.stop()
+})
+
+test('an unsupported device uses MJPEG and never retries the native stream', async() => {
+    const {native, mjpeg, captures} = fakes()
+    const warnings = []
+    const capture = new IosScreenCapture({serial: 'udid-ios26'}, captures)
+    capture.on('warning', warning => warnings.push(warning.message))
+
+    await capture.start()
+    assert.equal(capture.source, 'mjpeg')
+    assert.ok(warnings.some(message => message.includes('Falling back to WDA MJPEG')))
+
+    const again = new IosScreenCapture({serial: 'udid-ios26'}, captures)
+    await again.start()
+    assert.equal(native.started, 1)
+    assert.equal(mjpeg.started, 2)
+    capture.stop()
+    again.stop()
+})
+
+test('a native stream that fails mid-session is replaced by MJPEG', async() => {
+    const {native, mjpeg, captures} = fakes({nativeFailWith: null})
+    const capture = new IosScreenCapture({serial: 'udid-native-runtime', captureMode: 'native'}, captures)
+    const errors = []
+    capture.on('error', error => errors.push(error))
+    await capture.start()
+
+    native.instances[0].emit('error', new Error('native screen stream stalled'))
+    await capture.fallbackPromise
+
+    assert.equal(capture.source, 'mjpeg')
+    assert.equal(mjpeg.started, 1)
+    assert.deepEqual(errors, [])
+    capture.stop()
+})
+
+test('explicit mjpeg mode never starts the native stream', async() => {
+    const {native, mjpeg, captures} = fakes({nativeFailWith: null})
+    const capture = new IosScreenCapture({serial: 'udid-forced-mjpeg', captureMode: 'mjpeg'}, captures)
+
+    await capture.start()
+    assert.equal(native.started, 0)
+    assert.equal(mjpeg.started, 1)
+    capture.stop()
+})
+
+test('auto mode prefers USB mirroring when the native stream is unavailable', async() => {
     const {av, mjpeg, captures} = fakes()
     const capture = new IosScreenCapture({serial: 'udid-1', captureMode: 'auto'}, captures)
     const packets = []
@@ -240,18 +315,17 @@ test('runtime fallback preserves a paused capture and exposes a failed fallback 
 })
 
 test('stopping during native startup prevents a later fallback from reopening capture', async() => {
-    const {av, mjpeg, captures} = fakes()
+    const {native, av, mjpeg, captures} = fakes({nativeFailWith: new Error('late native startup failure')})
     const startup = Promise.withResolvers()
-    av.waitForStart = startup.promise
-    av.failWith = new Error('late USB startup failure')
+    native.waitForStart = startup.promise
     const capture = new IosScreenCapture({serial: 'udid-stop-startup', captureMode: 'auto'}, captures)
     const starting = capture.start()
 
     capture.stop()
     startup.resolve()
 
-    await assert.rejects(starting, /late USB startup failure/)
-    assert.equal(mjpeg.started, 0)
+    await assert.rejects(starting, /late native startup failure/)
+    assert.equal(av.started + mjpeg.started, 0)
     assert.equal(capture.inner, null)
 })
 
