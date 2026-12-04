@@ -149,6 +149,23 @@ later and check it with:
 ~/.mercury-farm/mercury ios-tunnel status    # "running" and one tunnel per device
 ```
 
+#### iOS simulators and the iPhone Duo (optional)
+
+Set `IOS_ALLOW_SIMULATORS=1` in `~/.mercury-farm/config/variables.env` and run
+`ios-auto` again to list booted simulators. The iPhone Duo simulator gets Fold
+buttons; while it is open, Mercury shows and controls its inner screen with
+[AXe](https://github.com/cameroncooke/AXe). AXe is GPL-3.0 licensed, so Mercury
+does not ship it: **install it once on every Mac that runs an iPhone Duo
+simulator**:
+
+```bash
+brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
+```
+
+Without AXe the open Duo shows a black screen; everything else works as
+before. See [docs/ios-setup.md](docs/ios-setup.md) for details and which app
+file to upload for devices and simulators.
+
 ### 4) Verify
 
 ```bash
@@ -603,6 +620,23 @@ eder; tuneli sonradan kurup kontrol etmek icin:
 ~/.mercury-farm/mercury ios-tunnel install   # sudo sifresini sorar
 ~/.mercury-farm/mercury ios-tunnel status    # "running" ve cihaz basina bir tunel
 ```
+
+#### iOS simulatorleri ve iPhone Duo (istege bagli)
+
+Acik simulatorleri listelemek icin `~/.mercury-farm/config/variables.env`
+dosyasina `IOS_ALLOW_SIMULATORS=1` ekleyip `ios-auto`'yu yeniden calistirin.
+iPhone Duo simulatorune Katlama butonlari gelir; Duo acikken Mercury ic ekrani
+[AXe](https://github.com/cameroncooke/AXe) ile gosterir ve kontrol eder. AXe
+GPL-3.0 lisansli oldugu icin Mercury ile birlikte dagitilmaz: **iPhone Duo
+simulatoru calistiran her Mac'e bir kez kurun**:
+
+```bash
+brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
+```
+
+AXe yoksa acik Duo'da ekran siyah gorunur; geri kalan her sey eskisi gibi
+calisir. Ayrintilar ve cihaz/simulator icin hangi uygulama dosyasinin
+yuklenecegi [docs/ios-setup.md](docs/ios-setup.md) icinde.
 
 ### 8) Kurulumu dogrula
 
