@@ -57,6 +57,23 @@ For persistent LaunchAgent settings, add the variables to
 `~/.mercury-farm/config/variables.env`, then run
 `~/.mercury-farm/mercury ios-auto`.
 
+### Simulators and the iPhone Duo
+
+With `IOS_ALLOW_SIMULATORS=1` the provider lists every booted iOS simulator as "<name> (Simulator)". Boot them on the Mac yourself (Xcode, or `xcrun simctl boot <UDID>`); a simulator that shuts down disappears from the list.
+
+The iPhone Duo simulator (Xcode 27) gets Fold buttons (Closed, Partially open, Fully open) in the device panel. WebDriverAgent only sees the Duo's outer screen, so the open Duo is shown and controlled with [AXe](https://github.com/cameroncooke/AXe), a separate command-line tool (GPL-3.0, not shipped with Mercury). Install it on the Mac once:
+
+```bash
+brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
+```
+
+The open Duo streams at about 3–4 fps (AXe's screenshot rate). The closed Duo and every other simulator use WebDriverAgent as before. Without AXe, the open Duo shows the outer screen, which is black.
+
+### Installing apps
+
+- Real devices: an `.ipa` signed for that device — a Development or Ad Hoc build whose provisioning profile includes the device UDID, or an Enterprise build. App Store and TestFlight builds do not install.
+- Simulators: a `.zip` with the simulator build of the app (`.app`). In Xcode the developer picks "Any iOS Simulator Device", runs Product > Build and zips the `.app` from `Build/Products/Debug-iphonesimulator` in DerivedData. A device `.ipa` does not run on a simulator.
+
 ### Native screen stream (iOS 27+)
 
 iOS 27 devices can stream their screen natively at full resolution instead of through WDA screenshots. This needs a RemoteXPC tunnel, which runs as a root LaunchDaemon. `mercury ios-auto` and `mercury update` install it, or update it to the version Mercury pins, and ask for the sudo password when they do. Without a terminal (or if sudo is declined) they only print a warning. To manage it by hand:
@@ -144,6 +161,23 @@ IOS_PROVIDER_SHARD=1 IOS_ALLOW_SIMULATORS=0 ~/.mercury-farm/mercury ios
 Kalici LaunchAgent ayarlari icin degiskenleri
 `~/.mercury-farm/config/variables.env` dosyasina ekleyip
 `~/.mercury-farm/mercury ios-auto` calistirin.
+
+### Simülatörler ve iPhone Duo
+
+`IOS_ALLOW_SIMULATORS=1` ile provider açık (boot edilmiş) her iOS simülatörünü "<ad> (Simulator)" olarak listeler. Simülatörleri Mac'te kendiniz açın (Xcode veya `xcrun simctl boot <UDID>`); kapatılan simülatör listeden kalkar.
+
+iPhone Duo simülatörüne (Xcode 27) cihaz panelinde Katlama butonları gelir (Kapalı, Yarı açık, Tam açık). WebDriverAgent Duo'nun yalnızca dış ekranını görür; bu yüzden açık Duo, ayrı bir komut satırı aracı olan [AXe](https://github.com/cameroncooke/AXe) ile gösterilir ve kontrol edilir (GPL-3.0, Mercury ile gelmez). Mac'e bir kez kurun:
+
+```bash
+brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
+```
+
+Açık Duo yaklaşık 3–4 fps akar (AXe'nin ekran görüntüsü hızı). Kapalı Duo ve diğer simülatörler eskisi gibi WebDriverAgent kullanır. AXe yoksa açık Duo'da kapalı olan dış ekran, yani siyah görüntü görünür.
+
+### Uygulama yükleme
+
+- Gerçek cihaz: o cihaz için imzalanmış `.ipa` — provisioning profile'ında cihazın UDID'si olan Development ya da Ad Hoc build veya Enterprise build. App Store ve TestFlight build'leri yüklenmez.
+- Simülatör: uygulamanın simülatör build'ini (`.app`) içeren bir `.zip`. Geliştirici Xcode'da "Any iOS Simulator Device" seçip Product > Build yapar ve DerivedData içindeki `Build/Products/Debug-iphonesimulator` altındaki `.app`'i zipler. Cihaz için alınmış `.ipa` simülatörde çalışmaz.
 
 ### Yerel ekran akışı (iOS 27+)
 

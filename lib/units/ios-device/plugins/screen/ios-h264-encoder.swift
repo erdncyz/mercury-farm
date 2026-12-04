@@ -34,16 +34,19 @@ final class Encoder {
     private let bitrate: Int
     private let frameRate: Int
     private let maxSize: Int
+    // Clockwise degrees (0, 90, 180, 270) that turn each frame upright
+    private let rotation: Int
     private var session: VTCompressionSession?
     private var pixelBufferPool: CVPixelBufferPool?
     private var width = 0
     private var height = 0
     private var frameIndex: Int64 = 0
 
-    init(bitrate: Int, frameRate: Int, maxSize: Int) {
+    init(bitrate: Int, frameRate: Int, maxSize: Int, rotation: Int) {
         self.bitrate = bitrate
         self.frameRate = frameRate
         self.maxSize = maxSize
+        self.rotation = rotation
     }
 
     deinit {
@@ -66,7 +69,11 @@ final class Encoder {
             return
         }
 
-        let dimensions = scaledDimensions(width: image.width, height: image.height)
+        let turned = rotation == 90 || rotation == 270
+        let dimensions = scaledDimensions(
+            width: turned ? image.height : image.width,
+            height: turned ? image.width : image.height
+        )
         if session == nil || dimensions.width != width || dimensions.height != height {
             finish()
             guard createSession(width: dimensions.width, height: dimensions.height) else { return }
@@ -237,7 +244,23 @@ final class Encoder {
             return nil
         }
         context.interpolationQuality = .medium
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        // CoreGraphics' origin is bottom-left with y up, so a clockwise turn is a negative angle.
+        switch rotation {
+        case 90:
+            context.translateBy(x: 0, y: CGFloat(height))
+            context.rotate(by: -.pi / 2)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: height, height: width))
+        case 180:
+            context.translateBy(x: CGFloat(width), y: CGFloat(height))
+            context.rotate(by: .pi)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        case 270:
+            context.translateBy(x: CGFloat(width), y: 0)
+            context.rotate(by: .pi / 2)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: height, height: width))
+        default:
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
         return pixelBuffer
     }
 
@@ -316,10 +339,12 @@ let arguments = CommandLine.arguments
 let bitrate = arguments.count > 1 ? Int(arguments[1]) ?? 1_500_000 : 1_500_000
 let frameRate = arguments.count > 2 ? Int(arguments[2]) ?? 15 : 15
 let maxSize = arguments.count > 3 ? Int(arguments[3]) ?? 1280 : 1280
+let rotation = arguments.count > 4 ? Int(arguments[4]) ?? 0 : 0
 let encoder = Encoder(
     bitrate: max(100_000, bitrate),
     frameRate: max(1, min(60, frameRate)),
-    maxSize: max(128, maxSize)
+    maxSize: max(128, maxSize),
+    rotation: [90, 180, 270].contains(rotation) ? rotation : 0
 )
 let input = FileHandle.standardInput
 

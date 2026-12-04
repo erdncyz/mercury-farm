@@ -1702,6 +1702,17 @@ export interface UninstallMessage {
     packageName: string;
 }
 /**
+ * To a foldable simulator: closed, partial or open.
+ *
+ * @generated from protobuf message DevicePoseMessage
+ */
+export interface DevicePoseMessage {
+    /**
+     * @generated from protobuf field: required string pose = 1
+     */
+    pose: string;
+}
+/**
  * @generated from protobuf message UninstallIosMessage
  */
 export interface UninstallIosMessage {
@@ -2015,7 +2026,17 @@ export interface CapabilitiesMessage {
     /**
      * @generated from protobuf field: required bool hasCursor = 3
      */
-    hasCursor: boolean; // TODO:
+    hasCursor: boolean;
+    /**
+     * @generated from protobuf field: optional bool isSimulator = 4
+     */
+    isSimulator?: boolean;
+    /**
+     * Simulators with poses (iPhone Duo): see DevicePoseMessage
+     *
+     * @generated from protobuf field: optional bool foldable = 5
+     */
+    foldable?: boolean; // TODO:
     // required bool hasKeyboard = 1;
     // hasLogs
     // hasMedia
@@ -8625,6 +8646,53 @@ class UninstallMessage$Type extends MessageType<UninstallMessage> {
  */
 export const UninstallMessage = new UninstallMessage$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class DevicePoseMessage$Type extends MessageType<DevicePoseMessage> {
+    constructor() {
+        super("DevicePoseMessage", [
+            { no: 1, name: "pose", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<DevicePoseMessage>): DevicePoseMessage {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.pose = "";
+        if (value !== undefined)
+            reflectionMergePartial<DevicePoseMessage>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DevicePoseMessage): DevicePoseMessage {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* required string pose */ 1:
+                    message.pose = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DevicePoseMessage, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* required string pose = 1; */
+        if (message.pose !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.pose);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message DevicePoseMessage
+ */
+export const DevicePoseMessage = new DevicePoseMessage$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class UninstallIosMessage$Type extends MessageType<UninstallIosMessage> {
     constructor() {
         super("UninstallIosMessage", [
@@ -10111,7 +10179,9 @@ class CapabilitiesMessage$Type extends MessageType<CapabilitiesMessage> {
         super("CapabilitiesMessage", [
             { no: 1, name: "serial", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "hasTouch", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 3, name: "hasCursor", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 3, name: "hasCursor", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 4, name: "isSimulator", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
+            { no: 5, name: "foldable", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<CapabilitiesMessage>): CapabilitiesMessage {
@@ -10137,6 +10207,12 @@ class CapabilitiesMessage$Type extends MessageType<CapabilitiesMessage> {
                 case /* required bool hasCursor */ 3:
                     message.hasCursor = reader.bool();
                     break;
+                case /* optional bool isSimulator */ 4:
+                    message.isSimulator = reader.bool();
+                    break;
+                case /* optional bool foldable */ 5:
+                    message.foldable = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -10158,6 +10234,12 @@ class CapabilitiesMessage$Type extends MessageType<CapabilitiesMessage> {
         /* required bool hasCursor = 3; */
         if (message.hasCursor !== false)
             writer.tag(3, WireType.Varint).bool(message.hasCursor);
+        /* optional bool isSimulator = 4; */
+        if (message.isSimulator !== undefined)
+            writer.tag(4, WireType.Varint).bool(message.isSimulator);
+        /* optional bool foldable = 5; */
+        if (message.foldable !== undefined)
+            writer.tag(5, WireType.Varint).bool(message.foldable);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
