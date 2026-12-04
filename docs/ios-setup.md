@@ -85,6 +85,8 @@ iOS 27 devices can stream their screen natively at full resolution instead of th
 
 Without the tunnel, or on iOS 26 and older, the provider keeps using WDA MJPEG; for iOS 27 devices its log says that the tunnel is missing. `mercury ios-tunnel uninstall` removes it. Log: `/Library/Logs/mercury-ios-tunnel.log`.
 
+A tunnel can go stale while it still looks up: the device then resets every connection into it. When a device's native stream fails that way, its worker asks Mercury's tunnel daemon (`127.0.0.1:42315`) to recreate the tunnels and tries once more, which takes a few seconds; the daemon does this at most once every 2 minutes. Other devices streaming natively at that moment switch to WDA MJPEG until their viewer is reopened.
+
 ### Common problems
 
 Provider still auto-starts after Docker is stopped:
@@ -189,6 +191,8 @@ iOS 27 cihazlar ekranlarını WDA ekran görüntüleri yerine tam çözünürlü
 ```
 
 Tünel yoksa veya cihaz iOS 26 ve öncesindeyse provider WDA MJPEG kullanmaya devam eder; iOS 27 cihazlar için logda tünelin eksik olduğu yazar. `mercury ios-tunnel uninstall` tüneli kaldırır. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+
+Tünel çalışıyor görünürken bozulabilir: cihaz bu durumda tünelin içinden gelen her bağlantıyı sıfırlar. Bir cihazın yerel akışı bu şekilde düşerse worker, Mercury'nin tünel daemon'undan (`127.0.0.1:42315`) tünelleri yeniden kurmasını ister ve bir kez daha dener; bu birkaç saniye sürer. Daemon bunu en fazla 2 dakikada bir yapar. O sırada yerel akış kullanan diğer cihazlar, görüntüleyicileri yeniden açılana kadar WDA MJPEG'e geçer.
 
 ### Sık sorun
 

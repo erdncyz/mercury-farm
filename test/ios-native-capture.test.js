@@ -168,3 +168,43 @@ test('streams the whole frame when the device reports no screen size', async() =
     assert.deepEqual(calls.transcodeOptions, {codec: 'h264', fps: 30, bitrate: 4000000})
     capture.stop()
 })
+
+test('a stale tunnel is recreated once and the stream started again', async() => {
+    const {loadModules} = fakeModules({units: [{track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true}]})
+    const modules = await loadModules()
+    const startDisplayService = modules.Services.startDisplayService
+    let attempts = 0
+    modules.Services.startDisplayService = async udid => {
+        if (++attempts === 1) {
+            throw Object.assign(new Error('read ECONNRESET'), {code: 'ECONNRESET'})
+        }
+        return startDisplayService(udid)
+    }
+    const restarts = []
+    const capture = new IosNativeH264Capture({serial: 'udid-stale'}, {
+        loadModules: async() => modules,
+        restartTunnel: async(udid, {reason}) => restarts.push([udid, reason])
+    })
+
+    await capture.start()
+
+    assert.deepEqual(restarts, [['udid-stale', 'read ECONNRESET']])
+    assert.equal(attempts, 2)
+    capture.stop()
+})
+
+test('a tunnel that stays broken after one restart fails startup', async() => {
+    const {loadModules} = fakeModules()
+    const modules = await loadModules()
+    modules.Services.startDisplayService = async() => {
+        throw Object.assign(new Error('read ECONNRESET'), {code: 'ECONNRESET'})
+    }
+    let restarts = 0
+    const capture = new IosNativeH264Capture({serial: 'udid-dead'}, {
+        loadModules: async() => modules,
+        restartTunnel: async() => restarts++
+    })
+
+    await assert.rejects(capture.start(), /ECONNRESET/)
+    assert.equal(restarts, 1)
+})
