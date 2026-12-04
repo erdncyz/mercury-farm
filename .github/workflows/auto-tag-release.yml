@@ -159,7 +159,8 @@ jobs:
             scripts/auto-configure-network.sh \
             scripts/deploy-ios-provider-runtime.sh \
             scripts/fetch-wda.sh \
-            scripts/install-ios-provider-launchagent.sh
+            scripts/install-ios-provider-launchagent.sh \
+            scripts/ios-tunnel.sh
           sh -n scripts/generate-ssl.sh
 
           node --test \

@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import IosNativeH264Capture, {
+    displayCrop,
+    NATIVE_STREAM_UNSUPPORTED
+} from '../lib/units/ios-device/plugins/screen/native-h264-capture.js'
+
+const startCode = Buffer.from([0, 0, 0, 1])
+const annexB = (...nals) => Buffer.concat(nals.flatMap(nal => [startCode, Buffer.from(nal)]))
+const SPS = [0x67, 1, 2]
+const PPS = [0x68, 3]
+const IDR = [0x65, 4, 5]
+const P_FRAME = [0x41, 6]
+
+// iPhone 17 (iOS 27.0): a 1206x2624 screen coded in 1216x2656
+const IPHONE_SIZE = {codedWidth: 1216, codedHeight: 2656, displayWidth: 1206, displayHeight: 2624}
+
+function fakeModules({supported = true, units = [], endAfterUnits = false, size = IPHONE_SIZE} = {}) {
+    const calls = {display: null, transcodeOptions: null, captureStopped: false, displayClosed: false}
+    const display = {
+        isStreamingSupported: async() => supported,
+        close: async() => {
+            calls.displayClosed = true
+        }
+    }
+    const modules = {
+        Services: {
+            startDisplayService: async udid => {
+                calls.display = udid
+                return display
+            }
+        },
+        ScreenStreamCapture: {
+            start: async() => ({
+                accessUnits: async function* () {
+                    yield {nals: [Buffer.from(IDR)], isKeyFrame: true, timestamp: 0, ...(size && {size})}
+                },
+                stop: async() => {
+                    calls.captureStopped = true
+                }
+            })
+        },
+        transcode: (source, options, signal) => {
+            calls.transcodeOptions = options
+            return (async function* () {
+                for (const unit of units) {
+                    yield unit
+                }
+                if (!endAfterUnits) {
+                    await new Promise(resolve => signal.addEventListener('abort', resolve, {once: true}))
+                }
+            })()
+        }
+    }
+    return {calls, loadModules: async() => modules}
+}
+
+test('native frames become config and frame packets for the WebRTC transport', async() => {
+    const {calls, loadModules} = fakeModules({units: [
+        {track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true},
+        {track: 'audio', data: Buffer.from([9]), isKeyFrame: true},
+        {track: 'video', data: annexB(P_FRAME), isKeyFrame: false}
+    ]})
+    const capture = new IosNativeH264Capture({serial: 'udid-27', nativeFrameRate: 60, nativeBitrate: 6000000}, {loadModules})
+    const packets = []
+    capture.on('packet', packet => packets.push(packet))
+
+    const info = await capture.start()
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.equal(info.name, 'udid-27')
+    assert.equal(calls.display, 'udid-27')
+    assert.deepEqual(calls.transcodeOptions, {codec: 'h264', fps: 60, bitrate: 6000000, crop: {width: 1206, height: 2624}})
+    assert.deepEqual(packets.map(p => [Boolean(p.config), p.keyframe]), [[true, false], [false, true], [false, false]])
+    assert.deepEqual(packets[0].data, annexB(SPS, PPS))
+    assert.deepEqual(packets[1].data, annexB(IDR))
+    capture.stop()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(calls.captureStopped, true)
+    assert.equal(calls.displayClosed, true)
+})
+
+test('devices below iOS 27 are rejected as unsupported and the service is closed', async() => {
+    const {calls, loadModules} = fakeModules({supported: false})
+    const capture = new IosNativeH264Capture({serial: 'udid-26'}, {loadModules})
+
+    await assert.rejects(capture.start(), error => error.code === NATIVE_STREAM_UNSUPPORTED)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(calls.displayClosed, true)
+})
+
+test('missing native stream packages reject startup', async() => {
+    const capture = new IosNativeH264Capture({serial: 'udid'}, {
+        loadModules: async() => {
+            throw new Error('Cannot find package appium-ios-remotexpc')
+        }
+    })
+
+    await assert.rejects(capture.start(), /packages are not installed/)
+})
+
+test('a native stream that ends right after its first frame is reported', async() => {
+    const {loadModules} = fakeModules({
+        units: [{track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true}],
+        endAfterUnits: true
+    })
+    const capture = new IosNativeH264Capture({serial: 'udid-ends'}, {loadModules})
+    const failures = []
+    capture.on('error', error => failures.push(error.message))
+
+    // Depending on timing the end fails startup or arrives as an error event right after it
+    await capture.start().catch(error => failures.push(error.message))
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.equal(failures.length, 1)
+    assert.match(failures[0], /stream (ended|stopped during startup)/)
+})
+
+test('a native stream that ends mid-session reports an error', async() => {
+    const units = [{track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true}]
+    const {loadModules} = fakeModules({units, endAfterUnits: true})
+    const modules = await loadModules()
+    const release = Promise.withResolvers()
+    const transcode = modules.transcode
+    modules.transcode = (source, options, signal) => (async function* () {
+        yield* transcode(source, options, signal)
+        await release.promise
+    })()
+    const capture = new IosNativeH264Capture({serial: 'udid-ends-later'}, {loadModules: async() => modules})
+    const errors = []
+    capture.on('error', error => errors.push(error.message))
+
+    await capture.start()
+    release.resolve()
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.deepEqual(errors, ['iOS native screen stream ended'])
+})
+
+test('crops to the screen size the device reports, rounded down to even', () => {
+    assert.deepEqual(displayCrop(IPHONE_SIZE), {width: 1206, height: 2624})
+    assert.deepEqual(displayCrop({displayWidth: 1179, displayHeight: 2556}), {width: 1178, height: 2556})
+    assert.equal(displayCrop(undefined), null)
+    assert.equal(displayCrop({displayWidth: 0, displayHeight: 2360}), null)
+})
+
+test('streams the whole frame when the device reports no screen size', async() => {
+    const {calls, loadModules} = fakeModules({size: null, units: [
+        {track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true}
+    ]})
+    const capture = new IosNativeH264Capture({serial: 'udid-27'}, {loadModules})
+
+    await capture.start()
+
+    assert.deepEqual(calls.transcodeOptions, {codec: 'h264', fps: 30, bitrate: 4000000})
+    capture.stop()
+})

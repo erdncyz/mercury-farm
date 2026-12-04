@@ -189,6 +189,8 @@ Commands:
   down     Stop the Docker stack without deleting persistent volumes
   ios      Run the iOS provider in the foreground
   ios-auto Install or refresh the iOS provider LaunchAgent
+  ios-tunnel [install|uninstall|status]
+           Manage the root tunnel for the native iOS 27+ screen stream
   version  Show the installed release and Docker image
   help     Show this help
 EOF
@@ -482,6 +484,9 @@ case "$command_name" in
       exit 1
     fi
     exec /bin/bash "$PROJECT_DIR/scripts/deploy-ios-provider-runtime.sh" "$@"
+    ;;
+  ios-tunnel)
+    exec /bin/bash "$PROJECT_DIR/scripts/ios-tunnel.sh" "$@"
     ;;
   version)
     command_version

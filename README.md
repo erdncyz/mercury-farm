@@ -342,7 +342,8 @@ Avoid generic or passive hubs — they are the #1 cause of device drops with lar
 | Platform | Technology | Notes |
 |---|---|---|
 | **Android** | Minicap / Scrcpy over WebSocket | Works out of the box, low latency |
-| **iOS** | WebDriverAgent MJPEG → VideoToolbox H.264 | Default; limited to ~10-15 fps by XCTest screenshots |
+| **iOS 27+** | Native CoreDevice screen stream (HEVC) over a RemoteXPC tunnel → `@appium/media-proxy` H.264 | Default once the tunnel is installed with `mercury ios-tunnel install` (one-time, needs `sudo`). Full screen resolution at up to `IOS_SCREEN_MIRROR_FRAME_RATE` (30 fps by default); about three quarters of one CPU core per watched device while its screen moves. Falls back to WDA MJPEG when the tunnel is not running |
+| **iOS** | WebDriverAgent MJPEG → VideoToolbox H.264 | Used for iOS 26 and older, or with `IOS_SCREEN_CAPTURE_MODE=mjpeg`; limited to ~10-15 fps by XCTest screenshots |
 | **iOS (experimental)** | USB screen mirroring (CoreMediaIO/AVFoundation) → VideoToolbox H.264 | Opt-in for all users by an admin under **Settings → General → iOS Screen Mode → Smooth**, or for the whole provider with `IOS_SCREEN_CAPTURE_MODE=auto`; ~30 fps. **Experimental:** starting mirroring makes the device re-enumerate on USB, so its WDA tunnels drop for ~2 s and are reconnected; long sessions are not yet validated. Also requires **Camera** permission for the provider process |
 
 **Bandwidth tuning** — defaults are optimized for ~1-2 Mbps per device (15 fps), matching commercial device farms. Streams automatically pause when the browser tab is hidden, and iOS frame resolution adapts to the viewer window size. Override via environment variables:
@@ -351,8 +352,9 @@ Avoid generic or passive hubs — they are the #1 cause of device drops with lar
 |---|---|---|
 | `SCREEN_FRAME_RATE` | `15` | Frames per second (Android and iOS MJPEG fallback). Raise to 24-30 for smoother motion at 2-4x bandwidth |
 | `SCREEN_JPEG_QUALITY` | `25` (Android) / `15` (iOS) | JPEG compression quality (1-100) |
-| `IOS_SCREEN_CAPTURE_MODE` | `mjpeg` | Provider-wide iOS screen source: `mjpeg` (WDA screenshots), experimental `auto` (USB mirroring, MJPEG fallback) or `avcapture` (mirroring only, fail loudly). Admins can override it for every user in **Settings → General → iOS Screen Mode**; *Server default* keeps this value |
-| `IOS_SCREEN_MIRROR_FRAME_RATE` | `30` | Frame rate for the USB mirroring path (1-60) |
+| `IOS_SCREEN_CAPTURE_MODE` | `native` | Provider-wide iOS screen source: `native` (iOS 27+ stream, MJPEG fallback), `mjpeg` (WDA screenshots), experimental `auto` (native, then USB mirroring, then MJPEG) or `avcapture` (mirroring only, fail loudly). Admins can override it for every user in **Settings → General → iOS Screen Mode**; *Server default* keeps this value |
+| `IOS_SCREEN_MIRROR_FRAME_RATE` | `30` | Frame rate for the native stream and the USB mirroring path (1-60) |
+| `IOS_SCREEN_NATIVE_BITRATE` | `4000000` | H.264 bitrate in bits/s for the iOS 27+ native stream |
 | `SCREEN_WEBRTC_BITRATE` | `1500000` | iOS H.264 bitrate in bits/s; raise to 3-4 Mbps for crisper text at 30 fps |
 | `IOS_WDA_MJPEG_QUALITY` | `10` | WDA-side JPEG quality for the iOS MJPEG fallback |
 | `IOS_WDA_MJPEG_SCALING` | `50` | iOS MJPEG fallback resolution scaling cap (percent); actual scaling adapts to viewer window |
@@ -661,7 +663,8 @@ Ucuz veya pasif hub kullanmayın — büyük filolarda hem Android hem iOS cihaz
 | Platform | Teknoloji | Notlar |
 |---|---|---|
 | **Android** | Minicap / Scrcpy over WebSocket | Kutudan çıkar, düşük gecikme |
-| **iOS** | WebDriverAgent MJPEG → VideoToolbox H.264 | Varsayılan; XCTest ekran görüntüleri nedeniyle ~10-15 fps ile sınırlıdır |
+| **iOS 27+** | RemoteXPC tüneli üzerinden yerel CoreDevice ekran akışı (HEVC) → `@appium/media-proxy` H.264 | Tünel `mercury ios-tunnel install` ile kurulduktan sonra varsayılan (tek seferlik, `sudo` ister). Tam ekran çözünürlüğü, en fazla `IOS_SCREEN_MIRROR_FRAME_RATE` (varsayılan 30 fps); izlenen cihaz başına, ekranı hareket ederken bir CPU çekirdeğinin yaklaşık dörtte üçü. Tünel çalışmıyorsa WDA MJPEG'e düşer |
+| **iOS** | WebDriverAgent MJPEG → VideoToolbox H.264 | iOS 26 ve öncesinde veya `IOS_SCREEN_CAPTURE_MODE=mjpeg` ile kullanılır; XCTest ekran görüntüleri nedeniyle ~10-15 fps ile sınırlıdır |
 | **iOS (deneysel)** | USB ekran yansıtma (CoreMediaIO/AVFoundation) → VideoToolbox H.264 | Kullanıcı bazında **Ayarlar → Genel → iOS Ekran Modu → Akıcı** ile veya tüm provider için `IOS_SCREEN_CAPTURE_MODE=auto` ile açılır; ~30 fps. **Deneysel:** yansıtma başlayınca cihaz USB'de yeniden tanıtılır, WDA tünelleri ~2 sn kopar ve yeniden bağlanır; uzun oturumlar henüz doğrulanmadı. Ayrıca provider sürecine **Kamera** izni gerekir |
 
 **Bant genişliği ayarı** — varsayılanlar cihaz başına ~1-2 Mbps (15 fps) için optimize edilmiştir; ticari cihaz çiftlikleriyle aynı seviyededir. Tarayıcı sekmesi gizlendiğinde akış otomatik duraklar, iOS kare çözünürlüğü izleyici pencere boyutuna uyum sağlar. Ortam değişkenleriyle değiştirilebilir:
@@ -670,8 +673,9 @@ Ucuz veya pasif hub kullanmayın — büyük filolarda hem Android hem iOS cihaz
 |---|---|---|
 | `SCREEN_FRAME_RATE` | `15` | Saniyedeki kare sayısı (Android ve iOS MJPEG yedeği). Daha akıcı görüntü için 24-30 yapın (2-4 kat bant genişliği) |
 | `SCREEN_JPEG_QUALITY` | `25` (Android) / `15` (iOS) | JPEG sıkıştırma kalitesi (1-100) |
-| `IOS_SCREEN_CAPTURE_MODE` | `mjpeg` | Provider geneli iOS ekran kaynağı: `mjpeg` (WDA ekran görüntüsü), deneysel `auto` (USB yansıtma, MJPEG yedeği) veya `avcapture` (yalnızca yansıtma, hata verir). Kullanıcılar kullandıkları cihazlar için **Ayarlar → Genel → iOS Ekran Modu** ile değiştirebilir; *Sunucu varsayılanı* bu değeri korur |
-| `IOS_SCREEN_MIRROR_FRAME_RATE` | `30` | USB yansıtma yolunun kare hızı (1-60) |
+| `IOS_SCREEN_CAPTURE_MODE` | `native` | Provider geneli iOS ekran kaynağı: `native` (iOS 27+ akışı, MJPEG yedeği), `mjpeg` (WDA ekran görüntüsü), deneysel `auto` (önce yerel akış, sonra USB yansıtma, sonra MJPEG) veya `avcapture` (yalnızca yansıtma, hata verir). Kullanıcılar kullandıkları cihazlar için **Ayarlar → Genel → iOS Ekran Modu** ile değiştirebilir; *Sunucu varsayılanı* bu değeri korur |
+| `IOS_SCREEN_MIRROR_FRAME_RATE` | `30` | Yerel akışın ve USB yansıtma yolunun kare hızı (1-60) |
+| `IOS_SCREEN_NATIVE_BITRATE` | `4000000` | iOS 27+ yerel akışının H.264 bit hızı (bit/s) |
 | `SCREEN_WEBRTC_BITRATE` | `1500000` | iOS H.264 bit hızı (bit/s); 30 fps'de daha net metin için 3-4 Mbps yapın |
 | `IOS_WDA_MJPEG_QUALITY` | `10` | iOS MJPEG yedeğinde WDA JPEG kalitesi |
 | `IOS_WDA_MJPEG_SCALING` | `50` | iOS MJPEG yedeği çözünürlük ölçekleme tavanı (yüzde); gerçek ölçek izleyici pencereye uyum sağlar |
