@@ -342,7 +342,7 @@ Avoid generic or passive hubs — they are the #1 cause of device drops with lar
 | Platform | Technology | Notes |
 |---|---|---|
 | **Android** | Minicap / Scrcpy over WebSocket | Works out of the box, low latency |
-| **iOS 27+** | Native CoreDevice screen stream (HEVC) over a RemoteXPC tunnel → `@appium/media-proxy` H.264 | Default once the tunnel is installed with `mercury ios-tunnel install` (one-time, needs `sudo`). Full screen resolution at up to `IOS_SCREEN_MIRROR_FRAME_RATE` (30 fps by default); about 60% of one CPU core per watched device. Falls back to WDA MJPEG when the tunnel is not running |
+| **iOS 27+** | Native CoreDevice screen stream (HEVC) over a RemoteXPC tunnel → `@appium/media-proxy` H.264 | Default once the tunnel is installed with `mercury ios-tunnel install` (one-time, needs `sudo`). Full screen resolution at up to `IOS_SCREEN_MIRROR_FRAME_RATE` (30 fps by default); about three quarters of one CPU core per watched device while its screen moves. Falls back to WDA MJPEG when the tunnel is not running |
 | **iOS** | WebDriverAgent MJPEG → VideoToolbox H.264 | Used for iOS 26 and older, or with `IOS_SCREEN_CAPTURE_MODE=mjpeg`; limited to ~10-15 fps by XCTest screenshots |
 | **iOS (experimental)** | USB screen mirroring (CoreMediaIO/AVFoundation) → VideoToolbox H.264 | Opt-in for all users by an admin under **Settings → General → iOS Screen Mode → Smooth**, or for the whole provider with `IOS_SCREEN_CAPTURE_MODE=auto`; ~30 fps. **Experimental:** starting mirroring makes the device re-enumerate on USB, so its WDA tunnels drop for ~2 s and are reconnected; long sessions are not yet validated. Also requires **Camera** permission for the provider process |
 
@@ -663,7 +663,7 @@ Ucuz veya pasif hub kullanmayın — büyük filolarda hem Android hem iOS cihaz
 | Platform | Teknoloji | Notlar |
 |---|---|---|
 | **Android** | Minicap / Scrcpy over WebSocket | Kutudan çıkar, düşük gecikme |
-| **iOS 27+** | RemoteXPC tüneli üzerinden yerel CoreDevice ekran akışı (HEVC) → `@appium/media-proxy` H.264 | Tünel `mercury ios-tunnel install` ile kurulduktan sonra varsayılan (tek seferlik, `sudo` ister). Tam ekran çözünürlüğü, en fazla `IOS_SCREEN_MIRROR_FRAME_RATE` (varsayılan 30 fps); izlenen cihaz başına yaklaşık bir CPU çekirdeğinin %60'ı. Tünel çalışmıyorsa WDA MJPEG'e düşer |
+| **iOS 27+** | RemoteXPC tüneli üzerinden yerel CoreDevice ekran akışı (HEVC) → `@appium/media-proxy` H.264 | Tünel `mercury ios-tunnel install` ile kurulduktan sonra varsayılan (tek seferlik, `sudo` ister). Tam ekran çözünürlüğü, en fazla `IOS_SCREEN_MIRROR_FRAME_RATE` (varsayılan 30 fps); izlenen cihaz başına, ekranı hareket ederken bir CPU çekirdeğinin yaklaşık dörtte üçü. Tünel çalışmıyorsa WDA MJPEG'e düşer |
 | **iOS** | WebDriverAgent MJPEG → VideoToolbox H.264 | iOS 26 ve öncesinde veya `IOS_SCREEN_CAPTURE_MODE=mjpeg` ile kullanılır; XCTest ekran görüntüleri nedeniyle ~10-15 fps ile sınırlıdır |
 | **iOS (deneysel)** | USB ekran yansıtma (CoreMediaIO/AVFoundation) → VideoToolbox H.264 | Kullanıcı bazında **Ayarlar → Genel → iOS Ekran Modu → Akıcı** ile veya tüm provider için `IOS_SCREEN_CAPTURE_MODE=auto` ile açılır; ~30 fps. **Deneysel:** yansıtma başlayınca cihaz USB'de yeniden tanıtılır, WDA tünelleri ~2 sn kopar ve yeniden bağlanır; uzun oturumlar henüz doğrulanmadı. Ayrıca provider sürecine **Kamera** izni gerekir |
 
