@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] — 2026-12-04
+
+### Fixed / Düzeltildi
+
+- iOS 27+ devices no longer lose the native screen stream for good when their RemoteXPC tunnel goes stale. The device then resets every connection into the tunnel (`read ECONNRESET`) and the viewer fell back to WDA MJPEG until the tunnel was restarted by hand. The device worker now asks Mercury's new tunnel daemon to recreate the tunnels and retries once; the daemon also recreates a tunnel whose forwarder dies. `mercury update` installs the new daemon and asks for the sudo password once. `mercury ios-tunnel status` no longer reports a running tunnel as not installed when it cannot use sudo.
+- iOS 27+ cihazlar, RemoteXPC tünelleri bozulduğunda yerel ekran akışını artık kalıcı olarak kaybetmiyor. Bu durumda cihaz tünelin içinden gelen her bağlantıyı sıfırlıyordu (`read ECONNRESET`) ve görüntüleyici, tünel elle yeniden başlatılana kadar WDA MJPEG'de kalıyordu. Worker artık Mercury'nin yeni tünel daemon'undan tünelleri yeniden kurmasını isteyip bir kez daha deniyor; daemon forwarder'ı ölen tüneli de yeniden kuruyor. `mercury update` yeni daemon'u kurar ve bir kez sudo şifresini sorar. `mercury ios-tunnel status` sudo kullanamadığında çalışan tüneli artık "kurulu değil" olarak göstermiyor.
+
 ## [0.14.0] — 2026-12-04
 
 ### Added / Eklendi
