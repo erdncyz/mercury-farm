@@ -6,7 +6,8 @@
 # The tunnel needs root for its TUN interface, so it runs as a system
 # LaunchDaemon. Its code is installed into a root-owned directory (pinned to
 # the appium-ios-remotexpc version in package.json) instead of running from
-# the user-writable Mercury runtime.
+# the user-writable Mercury runtime. Mercury's ios-tunnel-daemon.mjs runs the
+# tunnel script and recreates the tunnels when a device worker finds one stale.
 #
 # Usage: mercury ios-tunnel [install|uninstall|status|ensure]
 #
@@ -22,6 +23,8 @@ PROVIDER_LABEL="com.mercury.ios-provider"
 PLIST_PATH="/Library/LaunchDaemons/${LABEL}.plist"
 TUNNEL_DIR="/Library/Application Support/Mercury/ios-tunnel"
 LOG_PATH="/Library/Logs/mercury-ios-tunnel.log"
+DAEMON_SOURCE="$SCRIPT_DIR/ios-tunnel-daemon.mjs"
+DAEMON_PATH="${TUNNEL_DIR}/mercury-tunnel-daemon.mjs"
 REGISTRY_URL="http://127.0.0.1:42314/remotexpc/tunnels"
 
 usage() {
@@ -50,7 +53,7 @@ can_use_sudo() {
 }
 
 tunnel_status() {
-  if ! sudo launchctl print "system/${LABEL}" >/dev/null 2>&1; then
+  if [[ ! -f "$PLIST_PATH" ]]; then
     echo "iOS tunnel: not installed (run 'mercury ios-tunnel install')"
     return 1
   fi
@@ -100,6 +103,7 @@ install_tunnel() {
     --cache "$TUNNEL_DIR/.npm-cache" \
     --no-audit --no-fund --omit=dev --save-exact --loglevel=error \
     "appium-ios-remotexpc@${version}" >/dev/null
+  sudo install -m 644 -o root -g wheel "$DAEMON_SOURCE" "$DAEMON_PATH"
 
   # The tunnel stores its registry port under HOME; pointing HOME at this user
   # lets the provider, which runs as this user, find the registry.
@@ -116,8 +120,7 @@ install_tunnel() {
   <key>ProgramArguments</key>
   <array>
     <string>${node_bin}</string>
-    <string>${TUNNEL_DIR}/node_modules/appium-ios-remotexpc/scripts/tunnel-creation.mjs</string>
-    <string>--watch-devices</string>
+    <string>${DAEMON_PATH}</string>
   </array>
 
   <key>WorkingDirectory</key>
@@ -152,6 +155,12 @@ PLIST
   rm -f "$plist"
 
   sudo launchctl bootout "system/${LABEL}" >/dev/null 2>&1 || true
+  # bootout returns before a running daemon has exited; bootstrapping it again
+  # meanwhile fails with "Bootstrap failed: 5: Input/output error".
+  for _ in $(seq 1 30); do
+    sudo launchctl print "system/${LABEL}" >/dev/null 2>&1 || break
+    sleep 1
+  done
   sudo launchctl bootstrap system "$PLIST_PATH"
 
   echo "Waiting for the tunnel registry..."
@@ -194,6 +203,8 @@ ensure_tunnel() {
     reason="is not installed"
   elif [[ "$installed" != "$wanted" ]]; then
     reason="runs appium-ios-remotexpc ${installed}, Mercury needs ${wanted}"
+  elif ! cmp -s "$DAEMON_SOURCE" "$DAEMON_PATH"; then
+    reason="needs Mercury's updated tunnel daemon"
   elif [[ ! -f "$PLIST_PATH" ]] || ! registry_running; then
     reason="is not running"
   else
