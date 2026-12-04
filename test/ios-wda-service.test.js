@@ -9,8 +9,9 @@ import WDAService from '../lib/units/ios-device/plugins/wda/WDAService.js'
 
 const UDID = '00008110-000A1C2E3F45801E'
 
-function createHarness(root, {launchResults = []} = {}) {
+function createHarness(root, {launchResults = [], wdaPath = null} = {}) {
     const calls = []
+    let lockCalls = 0
     const spawn = (command, args) => {
         const proc = new EventEmitter()
         proc.stdout = new PassThrough()
@@ -47,14 +48,17 @@ function createHarness(root, {launchResults = []} = {}) {
         calls.push({type: 'exec', command, args})
         return {stdout: ''}
     }
-    const service = (xcodeVersion = 'Xcode 27.2') => new WDAService(null, {
+    const service = (xcodeVersion = 'Xcode 27.2') => new WDAService(wdaPath, {
         spawn,
         execFile,
-        lock: async() => async() => {},
+        lock: async() => {
+            lockCalls += 1
+            return async() => {}
+        },
         derivedDataRoot: root,
         xcodeVersion
     })
-    return {calls, service}
+    return {calls, service, lockCalls: () => lockCalls}
 }
 
 const tempRoot = t => {
@@ -76,6 +80,34 @@ test('WDA is built once and later starts reuse the cached build', async(t) => {
     assert.equal(launches[0].args[0], 'test-without-building')
     const xctestrun = launches[1].args[launches[1].args.indexOf('-xctestrun') + 1]
     assert.ok(fs.existsSync(xctestrun))
+})
+
+test('a cached WDA build starts without waiting for the build lock', async(t) => {
+    const root = tempRoot(t)
+    const {service, lockCalls} = createHarness(root)
+
+    await service().start(UDID)
+    assert.equal(lockCalls(), 1)
+    await service().start(UDID)
+    assert.equal(lockCalls(), 1)
+})
+
+test('re-stamping the WDA project keeps the cache, editing it rebuilds', async(t) => {
+    const root = tempRoot(t)
+    const wdaPath = tempRoot(t)
+    const pbxproj = path.join(wdaPath, 'WebDriverAgent.xcodeproj', 'project.pbxproj')
+    fs.mkdirSync(path.dirname(pbxproj), {recursive: true})
+    fs.writeFileSync(pbxproj, 'DEVELOPMENT_TEAM = "";')
+    const {calls, service} = createHarness(root, {wdaPath})
+
+    await service().start(UDID)
+    fs.utimesSync(pbxproj, new Date(), new Date(Date.now() + 60000))
+    await service().start(UDID)
+    assert.equal(calls.filter(c => c.type === 'build').length, 1)
+
+    fs.writeFileSync(pbxproj, 'DEVELOPMENT_TEAM = ABCDE12345;')
+    await service().start(UDID)
+    assert.equal(calls.filter(c => c.type === 'build').length, 2)
 })
 
 test('a changed Xcode version invalidates the cached WDA build', async(t) => {

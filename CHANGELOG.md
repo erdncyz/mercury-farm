@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.3] — 2026-12-04
+
+### Changed / Değiştirildi
+
+- iOS devices with a cached WebDriverAgent build no longer wait for the shared build lock, so one device's build never delays the others. On a 5-device host the lock wait was adding up to about 2.5 seconds per device. Touching the WDA project file without changing it (for example, copying it with new timestamps) no longer forces a rebuild; editing it still does.
+- WebDriverAgent önbelleği olan iOS cihazlar artık ortak derleme kilidini beklemiyor; bir cihazın derlemesi diğerlerini geciktirmiyor. 5 cihazlı bir host'ta kilit beklemesi cihaz başına yaklaşık 2,5 saniyeye kadar ekliyordu. WDA proje dosyasına içeriği değişmeden dokunulması (örneğin yeni zaman damgasıyla kopyalanması) artık yeniden derlemeye yol açmıyor; dosyanın düzenlenmesi ise hâlâ yol açıyor.
+
 ## [0.12.2] — 2026-12-04
 
 ### Changed / Değiştirildi
