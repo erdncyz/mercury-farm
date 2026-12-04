@@ -392,6 +392,12 @@ else
   echo "Start it with: ${INSTALL_ROOT}/mercury up"
 fi
 
+# An update deploys the iOS provider (and its tunnel) itself.
+if [[ "$INSTALL_IOS" -eq 1 && "${MERCURY_UPDATE_ACTIVE:-0}" != "1" ]]; then
+  echo "For iOS devices, then run: ${INSTALL_ROOT}/mercury ios-auto"
+  echo "  It asks for your macOS (sudo) password to install the tunnel for the iOS 27+ screen stream."
+fi
+
 INSTALL_COMPLETE=1
 if [[ "$DIRECT_TRANSACTION" -eq 1 ]]; then
   rm -f "$DIRECT_MARKER" "$DIRECT_CONFIG_BACKUP"

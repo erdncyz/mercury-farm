@@ -137,6 +137,18 @@ Then install the host provider as a LaunchAgent so it starts automatically:
 ~/.mercury-farm/mercury ios-auto
 ```
 
+`ios-auto` also installs the RemoteXPC tunnel that iOS 27+ devices need for the
+native, full-resolution screen stream. The tunnel runs as root, so **run
+`ios-auto` in a terminal and enter your macOS password when `sudo` asks for
+it** (once per host, and again only when an update needs a newer tunnel).
+If you skip it, iOS 27+ devices still work over WDA MJPEG; install the tunnel
+later and check it with:
+
+```bash
+~/.mercury-farm/mercury ios-tunnel install   # asks for the sudo password
+~/.mercury-farm/mercury ios-tunnel status    # "running" and one tunnel per device
+```
+
 ### 4) Verify
 
 ```bash
@@ -278,6 +290,15 @@ The command downloads the latest GitHub Release, verifies its checksum, pins the
 digest of the matching `ghcr.io/erdncyz/mercury-farm:vX.Y.Z` image, and refreshes the stack. It
 also refreshes the iOS LaunchAgent when one is installed. Configuration and the
 MongoDB Docker volume are preserved.
+
+**iOS hosts:** run `mercury update` in a terminal. When the iOS provider is
+installed, the update also installs the RemoteXPC tunnel for the iOS 27+ native
+screen stream, or updates it to the version the release needs, and `sudo` asks
+for your macOS password. That happens on the first update to v0.13.1 or later
+and then only when the tunnel changes. If no password is entered (or there is no
+terminal), the update still completes, prints a warning, and iOS 27+ devices
+use WDA MJPEG until you run `~/.mercury-farm/mercury ios-tunnel install`.
+Afterwards, `~/.mercury-farm/mercury ios-tunnel status` should say `running`.
 
 Mercury verifies every long-running service and the UI before completing an
 update. If validation fails, it restores the previous host release, image
@@ -571,6 +592,18 @@ iOS kullanacaksaniz:
 Bu komut iOS provider'i macOS LaunchAgent olarak kurar. Mac yeniden basladiginda
 iOS provider otomatik olarak yeniden baslar.
 
+`ios-auto`, iOS 27+ cihazlarin tam cozunurluklu yerel ekran akisi icin gereken
+RemoteXPC tunelini de kurar. Tunel root olarak calistigi icin **`ios-auto`'yu
+terminalde calistirin ve `sudo` sordugunda macOS sifrenizi girin** (host basina
+bir kez; sonra yalnizca bir guncelleme daha yeni bir tunel gerektirirse tekrar
+sorar). Bu adimi atlarsaniz iOS 27+ cihazlar WDA MJPEG ile calismaya devam
+eder; tuneli sonradan kurup kontrol etmek icin:
+
+```bash
+~/.mercury-farm/mercury ios-tunnel install   # sudo sifresini sorar
+~/.mercury-farm/mercury ios-tunnel status    # "running" ve cihaz basina bir tunel
+```
+
 ### 8) Kurulumu dogrula
 
 ```bash
@@ -603,6 +636,16 @@ Mock auth modunda ilk basarili giris yapan kullanici admin olarak olusturulur.
 Guncelleme; host dosyalarini, backend'i ve UI'yi birlikte yeniler. Ayarlar ve
 MongoDB verileri korunur. Saglik kontrolu basarisiz olursa onceki surum otomatik
 geri yuklenir.
+
+**iOS host'lari:** `mercury update`'i terminalde calistirin. iOS provider kuruluysa
+guncelleme, iOS 27+ yerel ekran akisi icin RemoteXPC tunelini de kurar ya da
+surumun istedigi tunel surumune gunceller; bu sirada `sudo` macOS sifrenizi
+sorar. Bu, v0.13.1 veya sonrasina ilk guncellemede ve sonra yalnizca tunel
+degistiginde olur. Sifre girilmezse (ya da terminal yoksa) guncelleme yine
+tamamlanir, bir uyari yazar ve iOS 27+ cihazlar
+`~/.mercury-farm/mercury ios-tunnel install` calistirilana kadar WDA MJPEG
+kullanir. Sonrasinda `~/.mercury-farm/mercury ios-tunnel status` `running`
+demelidir.
 
 ### 12) Belirli bir surume geri don
 
