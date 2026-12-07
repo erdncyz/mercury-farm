@@ -143,9 +143,12 @@ NEW_RUNTIME_MOVED=1
 mv "$STAGING_DIR" "$RUNTIME_DIR"
 STAGING_DIR=""
 
+# Keep only the tail of the previous logs: launchd appends to them for the
+# lifetime of the runtime and nothing else rotates them.
+LOG_CARRY_OVER_BYTES=$((50 * 1024 * 1024))
 for log_name in ios-provider.log ios-provider.launchd.out.log ios-provider.launchd.err.log; do
   if [ -f "$BACKUP_DIR/$log_name" ]; then
-    cp "$BACKUP_DIR/$log_name" "$RUNTIME_DIR/$log_name"
+    tail -c "$LOG_CARRY_OVER_BYTES" "$BACKUP_DIR/$log_name" > "$RUNTIME_DIR/$log_name"
   fi
 done
 

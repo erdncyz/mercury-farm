@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import EventEmitter from 'node:events'
+import http from 'node:http'
 import test from 'node:test'
 import jpeg from 'jpeg-js'
 import IosH264Capture, {
@@ -226,6 +227,32 @@ test('pauses the MJPEG source during WDA actions without stopping the encoder', 
     capture.resume()
     assert.equal(capture.paused, false)
     assert.equal(openCalls, 1)
+})
+
+test('closing the MJPEG source closes the WDA connection', async() => {
+    const closed = Promise.withResolvers()
+    const server = http.createServer((req, res) => {
+        res.writeHead(200, {'Content-Type': 'multipart/x-mixed-replace; boundary=--BoundaryString'})
+        res.write('--BoundaryString\r\n')
+        req.socket.on('close', closed.resolve)
+    })
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    const capture = new IosH264Capture({url: `http://127.0.0.1:${server.address().port}/`})
+    const connected = Promise.withResolvers()
+    server.once('request', connected.resolve)
+    try {
+        capture.openMjpegStream()
+        await connected.promise
+        capture.closeMjpegStream()
+        await Promise.race([
+            closed.promise,
+            new Promise((resolve, reject) => setTimeout(() => reject(new Error('WDA MJPEG connection stayed open')), 2000))
+        ])
+    }
+    finally {
+        server.closeAllConnections()
+        server.close()
+    }
 })
 
 test('keeps only the newest JPEG while an encoder frame is in flight', () => {

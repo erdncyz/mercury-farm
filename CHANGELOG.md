@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.3] — 2026-12-07
+
+### Fixed / Düzeltildi
+
+- WebDriverAgent no longer keeps taking screenshots after the viewer leaves. Closing the screen of an iOS device that streams through WDA MJPEG (iOS 26 and older, simulators, or an iOS 27 device after a fallback) left the connection to WDA's MJPEG server open: `postman-request` only closes it on `abort()`. WDA then kept capturing and encoding the screen for nobody until it restarted, ~4 MB/s on an iPhone 17 Pro, which also kept XCTest busy for the next touches. The same happened on every tab hide/show and stall recovery.
+- WebDriverAgent artık izleyici ayrıldıktan sonra ekran görüntüsü almaya devam etmiyor. WDA MJPEG ile akan bir iOS cihazın (iOS 26 ve öncesi, simülatörler veya MJPEG'e düşmüş bir iOS 27 cihaz) ekranı kapatıldığında WDA'nın MJPEG sunucusuna olan bağlantı açık kalıyordu: `postman-request` bağlantıyı yalnızca `abort()` ile kapatıyor. WDA da ekranı kimse için yakalayıp kodlamaya devam ediyordu (bir iPhone 17 Pro'da ~4 MB/sn) ve bu, sonraki dokunuşlarda XCTest'i de meşgul ediyordu. Aynısı her sekme gizleme/gösterme ve donma kurtarmasında da oluyordu.
+- The iOS provider log no longer grows by hundreds of MB a day. WebDriverAgent's output is written to it for as long as WDA runs, and the iPhone Duo simulator logs `CVPixelBufferCreate returned err -6680` for every MJPEG frame (the frames are still produced); together with the leak above this wrote ~350 MB a day. A WDA line that repeats within 60 s is now counted instead of written again, and a deploy carries over only the last 50 MB of each provider log.
+- iOS provider logu artık günde yüzlerce MB büyümüyor. WebDriverAgent'ın çıktısı WDA çalıştığı sürece bu loga yazılıyor ve iPhone Duo simülatörü her MJPEG karesinde `CVPixelBufferCreate returned err -6680` yazıyor (kareler yine de üretiliyor); yukarıdaki sızıntıyla birlikte bu günde ~350 MB ediyordu. 60 sn içinde tekrarlanan bir WDA satırı artık yeniden yazılmak yerine sayılıyor; deploy her provider logunun yalnızca son 50 MB'ını taşıyor.
+
 ## [0.14.2] — 2026-12-07
 
 ### Changed / Değiştirildi
