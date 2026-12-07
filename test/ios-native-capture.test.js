@@ -16,10 +16,14 @@ const P_FRAME = [0x41, 6]
 // iPhone 17 (iOS 27.0): a 1206x2624 screen coded in 1216x2656
 const IPHONE_SIZE = {codedWidth: 1216, codedHeight: 2656, displayWidth: 1206, displayHeight: 2624}
 
-function fakeModules({supported = true, units = [], endAfterUnits = false, size = IPHONE_SIZE} = {}) {
-    const calls = {display: null, transcodeOptions: null, captureStopped: false, displayClosed: false}
+function fakeModules({supported = true, units = [], endAfterUnits = false, size = IPHONE_SIZE, streamStatus} = {}) {
+    const calls = {display: null, transcodeOptions: null, captureStopped: false, displayClosed: false, statusChecks: 0}
     const display = {
         isStreamingSupported: async() => supported,
+        getMediaStreamServerStatus: () => {
+            calls.statusChecks += 1
+            return streamStatus()
+        },
         close: async() => {
             calls.displayClosed = true
         }
@@ -148,6 +152,54 @@ test('a native stream that ends mid-session reports an error', async() => {
     await new Promise(resolve => setImmediate(resolve))
 
     assert.deepEqual(errors, ['iOS native screen stream ended'])
+})
+
+async function startSilentStream(t, streamStatus) {
+    t.mock.timers.enable({apis: ['setInterval', 'setTimeout', 'Date']})
+    const {calls, loadModules} = fakeModules({
+        units: [{track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true}],
+        streamStatus
+    })
+    const capture = new IosNativeH264Capture({serial: 'udid-still', nativeStallTimeoutMs: 3000}, {loadModules})
+    const errors = []
+    capture.on('error', error => errors.push(error.message))
+    await capture.start()
+    const advance = async ms => {
+        for (let elapsed = 0; elapsed < ms; elapsed += 1000) {
+            t.mock.timers.tick(1000)
+            await new Promise(resolve => setImmediate(resolve))
+        }
+    }
+    return {calls, capture, errors, advance}
+}
+
+test('a still screen that sends no frames keeps its native stream', async t => {
+    const {calls, capture, errors, advance} = await startSilentStream(t, async() => ({running: true, sessions: [{}]}))
+
+    await advance(30000)
+
+    assert.deepEqual(errors, [])
+    assert.ok(calls.statusChecks >= 2)
+    capture.stop()
+})
+
+test('a silent stream the device no longer runs is reported as stalled', async t => {
+    const {capture, errors, advance} = await startSilentStream(t, async() => ({running: true, sessions: []}))
+
+    await advance(5000)
+
+    assert.deepEqual(errors, ['iOS native screen stream stalled for 3000 ms and the device reports no running stream'])
+    capture.stop()
+})
+
+test('a silent stream whose tunnel does not answer is reported as stalled', async t => {
+    const {capture, errors, advance} = await startSilentStream(t, () => new Promise(() => {}))
+
+    await advance(10000)
+
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /stalled for 3000 ms: no stream status within 5000 ms/)
+    capture.stop()
 })
 
 test('crops to the screen size the device reports, rounded down to even', () => {

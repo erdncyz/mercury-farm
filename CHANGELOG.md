@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.2] — 2026-12-07
+
+### Changed / Değiştirildi
+
+- WebDriverAgent 17.2.0 → 17.2.1: `GET /wda/screen` retries a stale status bar lookup. `appium-ios-remotexpc` 6.2.0 → 6.2.1 (also the version `mercury update` installs for the RemoteXPC tunnel): rejects malformed XPC message lengths and encodes negative bigints as int64.
+- WebDriverAgent 17.2.0 → 17.2.1: `GET /wda/screen` eskimiş durum çubuğu sorgusunu yeniden deniyor. `appium-ios-remotexpc` 6.2.0 → 6.2.1 (`mercury update`'in RemoteXPC tüneli için kurduğu sürüm de bu): hatalı XPC mesaj uzunluklarını reddediyor ve negatif bigint'leri int64 olarak kodluyor.
+
+### Fixed / Düzeltildi
+
+- iOS 27+ devices keep their native screen stream while the screen is still. The device sends no frames for many seconds when nothing moves (11 s gaps were measured on an iPhone 17), and the stream was treated as stalled after 10 s and replaced by WDA MJPEG for the rest of the session: lower resolution, about 70–100 ms more delay after each touch, and WebDriverAgent taking screenshots again. After 10 s of silence the worker now asks the device's media-stream server, over the same tunnel, whether the stream is still running, and only falls back when it is not or the tunnel does not answer within 5 s.
+- iOS 27+ cihazlar ekran sabitken yerel ekran akışını artık kaybetmiyor. Cihaz, ekranda hareket yokken saniyelerce kare göndermiyor (bir iPhone 17'de 11 sn'lik boşluklar ölçüldü); akış 10 sn sonra donmuş sayılıp oturumun geri kalanında WDA MJPEG ile değiştiriliyordu: daha düşük çözünürlük, her dokunuştan sonra yaklaşık 70–100 ms ek gecikme ve WebDriverAgent'ın yeniden ekran görüntüsü alması. Worker artık 10 sn sessizlikten sonra aynı tünel üzerinden cihazın media-stream sunucusuna akışın hâlâ çalışıp çalışmadığını soruyor ve yalnızca akış çalışmıyorsa ya da tünel 5 sn içinde yanıt vermezse geri düşüyor.
+
 ## [0.14.1] — 2026-12-04
 
 ### Fixed / Düzeltildi
