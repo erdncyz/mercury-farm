@@ -155,7 +155,7 @@
     "axios": "1.18.1"
   },
   "config": {
-    "wdaVersion": "17.2.0"
+    "wdaVersion": "17.2.1"
   },
   "engines": {
     "node": ">=22.18.0 <23",
@@ -163,6 +163,6 @@
   },
   "optionalDependencies": {
     "@appium/media-proxy": "1.2.0",
-    "appium-ios-remotexpc": "6.2.0"
+    "appium-ios-remotexpc": "6.2.1"
   }
 }
