@@ -3825,6 +3825,107 @@ paths:
               schema:
                 $ref: '#/components/schemas/UnexpectedErrorResponse'
     x-swagger-router-controller: stats
+  /usage:
+    get:
+      tags:
+        - admin
+      summary: Get device usage sessions
+      description: Returns who used which device and for how long in the given time range
+      operationId: getUsage
+      parameters:
+        - $ref: '#/components/parameters/usageFromParam'
+        - $ref: '#/components/parameters/usageToParam'
+        - $ref: '#/components/parameters/usageEmailParam'
+        - $ref: '#/components/parameters/usageSerialParam'
+        - $ref: '#/components/parameters/usageHostParam'
+        - name: active
+          in: query
+          description: Include sessions that are still running
+          schema:
+            type: boolean
+            default: true
+      responses:
+        "200":
+          description: Device usage sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageListResponse'
+        default:
+          description: |
+            Unexpected Error:
+              * 400: Bad Request => invalid range
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => admin only
+              * 500: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnexpectedErrorResponse'
+    delete:
+      tags:
+        - admin
+      summary: Delete device usage sessions
+      description: Removes completed usage sessions matching the filter; running sessions are kept
+      operationId: deleteUsageSessions
+      parameters:
+        - $ref: '#/components/parameters/usageFromParam'
+        - $ref: '#/components/parameters/usageToParam'
+        - $ref: '#/components/parameters/usageEmailParam'
+        - $ref: '#/components/parameters/usageSerialParam'
+        - $ref: '#/components/parameters/usageHostParam'
+      responses:
+        "200":
+          description: Usage sessions removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefaultResponse'
+        default:
+          description: |
+            Unexpected Error:
+              * 400: Bad Request => invalid range
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => admin only
+              * 500: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnexpectedErrorResponse'
+    x-swagger-router-controller: usage
+  /usage/{id}:
+    delete:
+      tags:
+        - admin
+      summary: Delete one device usage session
+      description: Removes one completed usage session
+      operationId: deleteUsageSession
+      parameters:
+        - name: id
+          in: path
+          description: Usage session identifier
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Usage session removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefaultResponse'
+        default:
+          description: |
+            Unexpected Error:
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => admin only or session still active
+              * 404: Not Found => unknown session
+              * 500: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnexpectedErrorResponse'
+    x-swagger-router-controller: usage
   /swagger.json:
     x-swagger-pipe: swagger_raw
   /teams:
@@ -4122,7 +4223,119 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  parameters:
+    usageFromParam:
+      name: from
+      in: query
+      description: Range start (ISO date or epoch ms); defaults to today 00:00
+      schema:
+        type: string
+    usageToParam:
+      name: to
+      in: query
+      description: Range end (ISO date or epoch ms); defaults to now
+      schema:
+        type: string
+    usageEmailParam:
+      name: email
+      in: query
+      description: Filter by user email or name (partial match)
+      schema:
+        type: string
+    usageSerialParam:
+      name: serial
+      in: query
+      description: Filter by device serial/UDID or name (partial match)
+      schema:
+        type: string
+    usageHostParam:
+      name: host
+      in: query
+      description: Filter by machine IP/host the device is served from
+      schema:
+        type: string
   schemas:
+    UsageSession:
+      type: object
+      properties:
+        id:
+          type: string
+        serial:
+          type: string
+        deviceName:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        platform:
+          type: string
+          nullable: true
+        version:
+          type: string
+          nullable: true
+        host:
+          type: string
+          nullable: true
+          description: Machine IP/host the device is served from
+        provider:
+          type: string
+          nullable: true
+          description: Provider name
+        userEmail:
+          type: string
+        userName:
+          type: string
+          nullable: true
+        groupId:
+          type: string
+          nullable: true
+        usage:
+          type: string
+          nullable: true
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+          nullable: true
+        durationSeconds:
+          type: integer
+        usageSeconds:
+          type: integer
+          description: Part of the session inside the requested range
+        status:
+          type: string
+          enum: [active, completed]
+        endReason:
+          type: string
+          nullable: true
+    UsageListResponse:
+      required:
+      - sessions
+      - success
+      type: object
+      properties:
+        success:
+          type: boolean
+          default: true
+        description:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        hosts:
+          type: array
+          items:
+            type: string
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageSession'
     UnexpectedErrorResponse:
       required:
       - description

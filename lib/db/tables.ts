@@ -86,4 +86,7 @@ export default {
     builds: {
         primaryKey: 'id',
     },
+    deviceUsage: {
+        primaryKey: 'id',
+    },
 } as const

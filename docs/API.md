@@ -52,6 +52,12 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
 - `DELETE /api/v1/builds/{id}`
 - `DELETE /api/v1/builds`
 
+#### Device usage (admin)
+
+- `GET /api/v1/usage` — who used which device and for how long; filters: `from`, `to` (ISO date or epoch ms, default today 00:00 → now), `email`, `serial`, `host` (machine IP), `active`
+- `DELETE /api/v1/usage/{id}` — delete one completed usage record
+- `DELETE /api/v1/usage` — delete completed usage records matching the same filters (running sessions are kept)
+
 For complete parameters, topology rules, and examples, see
 [Automation API](./automation-api.md). Key rules: `run` and `timeout`
 (`60..10800`) are required; provide either `amount` or `serials`; `serials`
@@ -151,6 +157,12 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
 - `GET /api/v1/builds`
 - `DELETE /api/v1/builds/{id}`
 - `DELETE /api/v1/builds`
+
+#### Cihaz kullanımı (admin)
+
+- `GET /api/v1/usage` — hangi kullanıcının hangi cihazı ne kadar kullandığı; filtreler: `from`, `to` (ISO tarih veya epoch ms, varsayılan bugün 00:00 → şimdi), `email`, `serial`, `host` (makine IP), `active`
+- `DELETE /api/v1/usage/{id}` — tek bir tamamlanmış kullanım kaydını siler
+- `DELETE /api/v1/usage` — aynı filtrelere uyan tamamlanmış kullanım kayıtlarını siler (devam eden oturumlar korunur)
 
 Tüm parametreler, topoloji kuralları ve örnekler için
 [Automation API](./automation-api.md) dokümanına bak. Temel kurallar: `run` ve
