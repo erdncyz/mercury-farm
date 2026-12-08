@@ -11,6 +11,7 @@ import * as zmqutil from '../../util/zmqutil.js'
 import UserModel from '../../db/models/user/index.js'
 import DeviceModel from '../../db/models/device/index.js'
 import BuildModel from '../../db/models/build/index.js'
+import UsageModel from '../../db/models/usage/index.js'
 import {
     UserChangeMessage,
     GroupChangeMessage,
@@ -157,6 +158,7 @@ export default db.ensureConnectivity(async(options: Options) => {
         })
         .on(DeviceAbsentMessage, async (channel, message, data) => {
             await dbapi.setDeviceAbsent(message.serial)
+            await UsageModel.finishUsageSession(message.serial, 'absent')
             appDealer.send([channel, data])
         })
         .on(DeviceStatusMessage, (channel, message, data) => {
@@ -220,7 +222,8 @@ export default db.ensureConnectivity(async(options: Options) => {
                     , {}
                     , {deviceSerial: message.serial, userEmail: message.owner!.email, groupId: message.owner!.group}
                     , Date.now()
-                )
+                ),
+                UsageModel.startUsageSession(message.serial, message.owner, message.usage)
             ])
             appDealer.send([channel, data])
         })
@@ -240,6 +243,7 @@ export default db.ensureConnectivity(async(options: Options) => {
                 , {deviceSerial: message.serial, userEmail: message.owner!.email, groupId: message.owner!.group}
                 , Date.now()
             )
+            await UsageModel.finishUsageSession(message.serial, message.reason || 'leave')
             await Promise.all([...buildIds].map(buildId => BuildModel.finishBuildIfInactive(buildId)))
             appDealer.send([channel, data])
         })

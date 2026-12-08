@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.5] — 2026-12-08
+
+### Fixed / Düzeltildi
+
+- Settings › Usage now records sessions. 0.14.4 added the processor hooks only to the compiled `lib/units/processor/index.js`; the Docker image compiles `index.ts` over it, so the released processor never wrote a usage record. The hooks are now in `index.ts`. The tab also keeps its end time at "now" until it is edited, so sessions started after the tab was opened appear on the next refresh.
+- Ayarlar › Kullanım artık oturumları kaydediyor. 0.14.4 processor kancalarını yalnızca derlenmiş `lib/units/processor/index.js` dosyasına eklemişti; Docker imajı `index.ts`'yi derleyip onun üzerine yazdığı için yayınlanan processor hiç kullanım kaydı yazmıyordu. Kancalar artık `index.ts`'de. Sekme ayrıca bitiş zamanı elle değiştirilene kadar "şimdi"yi kullanıyor; sekme açıldıktan sonra başlayan oturumlar bir sonraki yenilemede görünüyor.
+
 ## [0.14.4] — 2026-12-08
 
 ### Added / Eklendi
