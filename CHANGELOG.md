@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.4] — 2026-12-08
+
+### Added / Eklendi
+
+- Settings › Usage (admins only) shows which user used which device and for how long, like the external Mercury Usage Monitor but without reading Docker logs over SSH. The processor records a session when a device joins a user's group and closes it on leave, when another user takes the device, or when the device disappears. The tab filters by time range, machine IP, user and device, shows totals, a user + device summary and the session list, exports CSV, and lets admins delete single records or every completed record matching the filters. API: `GET/DELETE /api/v1/usage`, `DELETE /api/v1/usage/{id}`.
+- Ayarlar › Kullanım (yalnızca adminler) hangi kullanıcının hangi cihazı ne kadar kullandığını gösteriyor; harici Mercury Usage Monitor'e benzer ama Docker loglarını SSH ile okumuyor. Processor, cihaz bir kullanıcının grubuna girdiğinde oturum açıyor; cihaz bırakıldığında, başka bir kullanıcı aldığında veya cihaz kaybolduğunda kapatıyor. Sekme zaman aralığı, makine IP'si, kullanıcı ve cihaza göre filtreliyor; toplamları, kullanıcı + cihaz özetini ve oturum listesini gösteriyor, CSV indiriyor ve adminlerin tek kaydı ya da filtrelere uyan tüm tamamlanmış kayıtları silmesine izin veriyor. API: `GET/DELETE /api/v1/usage`, `DELETE /api/v1/usage/{id}`.
+
 ## [0.14.3] — 2026-12-07
 
 ### Fixed / Düzeltildi
