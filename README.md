@@ -226,7 +226,7 @@ WebDriverAgent development moved from `appium/WebDriverAgent` to the
 monorepo. Mercury does not track it in git; `scripts/fetch-wda.sh` downloads
 the Xcode project from the `appium-webdriveragent` npm package into
 `WebDriverAgent/` (gitignored). The pinned version is `config.wdaVersion` in
-`package.json` (currently **17.2.1**). Release bundles and
+`package.json` (currently **17.2.3**). Release bundles and
 `scripts/deploy-ios-provider-runtime.sh` fetch it automatically; the
 `WebDriverAgent Update` workflow opens a weekly PR when a newer version is
 published.

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed / Değiştirildi
+
+- Packages from [appium/appium-ios](https://github.com/appium/appium-ios) updated. WebDriverAgent 17.2.1 → 17.2.3: packaging only, no WDA code changes. `appium-ios-remotexpc` 6.2.1 → 6.2.3 (also the version `mercury update` installs for the RemoteXPC tunnel): writes 4-byte binary plist UIDs with the right length marker; brings `appium-ios-tuntap` 3.1.3. `@appium/media-proxy` 1.2.0 → 1.3.0: optional VA-API hardware encoding on Linux.
+- [appium/appium-ios](https://github.com/appium/appium-ios) paketleri güncellendi. WebDriverAgent 17.2.1 → 17.2.3: yalnızca paketleme değişikliği, WDA kodunda değişiklik yok. `appium-ios-remotexpc` 6.2.1 → 6.2.3 (`mercury update`'in RemoteXPC tüneli için kurduğu sürüm de bu): 4 baytlık binary plist UID'lerini doğru uzunluk işaretiyle yazıyor; `appium-ios-tuntap` 3.1.3 ile geliyor. `@appium/media-proxy` 1.2.0 → 1.3.0: Linux'ta isteğe bağlı VA-API donanım kodlaması.
+
 ## [0.14.5] — 2026-12-08
 
 ### Fixed / Düzeltildi
