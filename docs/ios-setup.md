@@ -69,10 +69,13 @@ brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
 
 The open Duo streams at about 3–4 fps (AXe's screenshot rate). The closed Duo and every other simulator use WebDriverAgent as before. Without AXe, the open Duo shows the outer screen, which is black.
 
+The Rotate left and Rotate right buttons under Fold, and the Portrait and Landscape buttons above the screen, turn the Duo. WebDriverAgent cannot rotate the open Duo's inner screen, so Mercury turns it with AXe; an app that supports only portrait stays in portrait.
+
 ### Installing apps
 
 - Real devices: an `.ipa` signed for that device — a Development or Ad Hoc build whose provisioning profile includes the device UDID, or an Enterprise build. App Store and TestFlight builds do not install.
-- Simulators: a `.zip` with the simulator build of the app (`.app`). In Xcode the developer picks "Any iOS Simulator Device", runs Product > Build and zips the `.app` from `Build/Products/Debug-iphonesimulator` in DerivedData. A device `.ipa` does not run on a simulator.
+- Simulators: a `.zip` with the simulator build of the app (`.app`). In Xcode the developer picks "Any iOS Simulator Device", runs Product > Build and zips the `.app` from `Build/Products/Debug-iphonesimulator` in DerivedData.
+- Simulators also take a Development, Ad Hoc or Enterprise `.ipa` built for devices. When the simulator rejects it, Mercury marks the app's arm64 code as simulator code with `vtool`, signs it ad hoc and installs it again. The app's entitlements are dropped, so features that need them (for example push notifications or shared keychain groups) may not work. App Store and TestFlight builds are encrypted and cannot be converted.
 
 ### Native screen stream (iOS 27+)
 
@@ -176,10 +179,13 @@ brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
 
 Açık Duo yaklaşık 3–4 fps akar (AXe'nin ekran görüntüsü hızı). Kapalı Duo ve diğer simülatörler eskisi gibi WebDriverAgent kullanır. AXe yoksa açık Duo'da kapalı olan dış ekran, yani siyah görüntü görünür.
 
+Katlama'nın altındaki Sola döndür ve Sağa döndür butonları ile ekranın üstündeki Dikey ve Yatay butonları Duo'yu döndürür. WebDriverAgent açık Duo'nun iç ekranını döndüremez; bu yüzden Mercury iç ekranı AXe ile döndürür. Yalnızca dikey destekleyen bir uygulama dikey kalır.
+
 ### Uygulama yükleme
 
 - Gerçek cihaz: o cihaz için imzalanmış `.ipa` — provisioning profile'ında cihazın UDID'si olan Development ya da Ad Hoc build veya Enterprise build. App Store ve TestFlight build'leri yüklenmez.
-- Simülatör: uygulamanın simülatör build'ini (`.app`) içeren bir `.zip`. Geliştirici Xcode'da "Any iOS Simulator Device" seçip Product > Build yapar ve DerivedData içindeki `Build/Products/Debug-iphonesimulator` altındaki `.app`'i zipler. Cihaz için alınmış `.ipa` simülatörde çalışmaz.
+- Simülatör: uygulamanın simülatör build'ini (`.app`) içeren bir `.zip`. Geliştirici Xcode'da "Any iOS Simulator Device" seçip Product > Build yapar ve DerivedData içindeki `Build/Products/Debug-iphonesimulator` altındaki `.app`'i zipler.
+- Simülatör, cihazlar için alınmış Development, Ad Hoc veya Enterprise `.ipa`'yı da kabul eder. Simülatör bu build'i reddederse Mercury uygulamanın arm64 kodunu `vtool` ile simülatör kodu olarak işaretler, ad-hoc imzalar ve yeniden kurar. Uygulamanın entitlement'ları düşer; bu yüzden bunlara ihtiyaç duyan özellikler (örneğin push bildirimleri veya paylaşılan keychain grupları) çalışmayabilir. App Store ve TestFlight build'leri şifreli olduğu için dönüştürülemez.
 
 ### Yerel ekran akışı (iOS 27+)
 
