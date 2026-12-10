@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import net from 'node:net'
+import {once} from 'node:events'
 import test from 'node:test'
 import {createUsbDetachGuard} from '../lib/units/ios-provider/usb-detach-guard.js'
+import {createRelayStopper, openPort} from '../lib/units/ios-provider/redirect-ports.js'
 
 test('keeps the worker and relays during a brief USB re-enumeration', t => {
     t.mock.timers.enable({apis: ['setTimeout']})
@@ -46,4 +49,50 @@ test('tracks physical devices independently and cancels timers on shutdown', t =
     guard.stop()
     t.mock.timers.tick(3000)
     assert.deepEqual(removed, ['ipad'])
+})
+
+test('stops a relay whose disconnected client socket was never read', async() => {
+    // Like a usbmux relay whose device tunnel failed: the client socket is never read.
+    const server = net.createServer(() => {})
+    await new Promise(r => server.listen(0, '127.0.0.1', r))
+    const stop = createRelayStopper(server, () => server.close(), 'test relay', 10_000)
+
+    const client = net.connect(server.address().port, '127.0.0.1')
+    await once(client, 'connect')
+    client.write('GET /status HTTP/1.1\r\n\r\n')
+    await new Promise(r => setTimeout(r, 50))
+    // The worker that owned this connection crashed.
+    client.destroy()
+    await once(client, 'close')
+    await new Promise(r => setTimeout(r, 50))
+
+    const startedAt = Date.now()
+    await stop()
+    assert.ok(Date.now() - startedAt < 1000)
+    assert.equal(server.listening, false)
+})
+
+test('relay stop settles after its timeout when the server never closes', async() => {
+    const server = net.createServer()
+    await new Promise(r => server.listen(0, '127.0.0.1', r))
+    const stop = createRelayStopper(server, () => {}, 'test relay', 30)
+
+    await stop()
+    await new Promise(r => server.close(r))
+})
+
+test('a relay that fails before it is ready releases its listen port', async() => {
+    const probe = net.createServer()
+    await new Promise(r => probe.listen(0, '127.0.0.1', r))
+    const {port} = probe.address()
+    await new Promise(r => probe.close(r))
+
+    await assert.rejects(openPort(8100, port, 'missing-device', '/nonexistent/usbmuxd.sock'))
+
+    const rebound = net.createServer()
+    await new Promise((resolve, reject) => {
+        rebound.once('error', reject)
+        rebound.listen(port, resolve)
+    })
+    await new Promise(r => rebound.close(r))
 })

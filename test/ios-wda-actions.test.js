@@ -442,6 +442,68 @@ test('resets the WDA MJPEG reconnect budget after a stable connection', async() 
     assert.equal(lost, 0)
 })
 
+test('does not report WDA MJPEG lost while WDA is deliberately restarting', async() => {
+    const sockets = []
+    const server = await listen((conn) => sockets.push(conn))
+    let lost = 0
+    const watcher = watchWdaMjpeg({
+        socket: new net.Socket(),
+        port: server.address().port,
+        host: '127.0.0.1',
+        log: quietLog,
+        onLost: () => { lost += 1 },
+        attempts: 1,
+        retryDelayMs: 10
+    })
+    await delay(50)
+    const release = watcher.suspend()
+    sockets.at(-1).destroy()
+    await delay(100)
+    assert.equal(sockets.length, 1)
+
+    release()
+    await delay(50)
+    watcher.stop()
+    server.close()
+
+    assert.equal(sockets.length, 2)
+    assert.equal(lost, 0)
+})
+
+test('watches WDA MJPEG again when a WDA restart never finishes', async() => {
+    const sockets = []
+    const server = await listen((conn) => sockets.push(conn))
+    let lost = 0
+    const watcher = watchWdaMjpeg({
+        socket: new net.Socket(),
+        port: server.address().port,
+        host: '127.0.0.1',
+        log: quietLog,
+        onLost: () => { lost += 1 },
+        retryDelayMs: 10,
+        maxSuspendMs: 60
+    })
+    await delay(30)
+    const release = watcher.suspend()
+    sockets.at(-1).destroy()
+    await delay(150)
+    assert.equal(sockets.length, 2)
+
+    // A late release of the expired suspension must not end a newer one.
+    const newer = watcher.suspend()
+    release()
+    sockets.at(-1).destroy()
+    await delay(30)
+    assert.equal(sockets.length, 2)
+    newer()
+    await delay(30)
+    watcher.stop()
+    server.close()
+
+    assert.equal(sockets.length, 3)
+    assert.equal(lost, 0)
+})
+
 test('carries the per-user iOS screen capture mode over the wire', async() => {
     const {ApplyIosRuntimeSettingsMessage} = await import('../lib/wire/wire.js')
     const encode = (screenCaptureMode) => ApplyIosRuntimeSettingsMessage.fromBinary(
