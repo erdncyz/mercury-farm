@@ -8,6 +8,7 @@ import {
     installCommand,
     installErrorCode,
     launchCommand,
+    parseIosBuildVersion,
     uninstallCommand
 } from '../lib/units/ios-device/plugins/util/app-install.js'
 
@@ -54,6 +55,24 @@ test('install failures map to the codes the UI shows', () => {
         'INSTALL_ERROR_APP_SIGNING')
     assert.equal(installErrorCode(new Error('Demo.app was not built for the iOS Simulator')),
         'INSTALL_ERROR_APP_ARCHITECTURE')
+    // simctl on Xcode 27 when a device .ipa is installed on a simulator
+    assert.equal(installErrorCode(new Error('App installation failed: "Demo" Needs to Be Updated\n' +
+        'The executable at "/x/Demo.app/Demo" does not contain code for any platform and CPU architecture combination ' +
+        'that is runnable on this device. The executable has code for these platforms and architectures: [iOS, arm64]. ' +
+        'This device can run code for these platforms: iOS-simulator')),
+    'INSTALL_ERROR_APP_ARCHITECTURE')
     assert.equal(installErrorCode(new Error('No .app bundle found in the uploaded file')), 'INSTALL_ERROR_INVALID_PACKAGE')
     assert.equal(installErrorCode(new Error('device disconnected')), 'INSTALL_ERROR_UNKNOWN')
+})
+
+test('reads the iOS build version a device build is converted with', () => {
+    assert.deepEqual(parseIosBuildVersion(
+        'Demo:\nLoad command 11\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform IOS\n    minos 17.0\n      sdk 27.2\n   ntools 1\n'),
+    {minos: '17.0', sdk: '27.2'})
+    assert.deepEqual(parseIosBuildVersion(
+        'Old:\nLoad command 9\n      cmd LC_VERSION_MIN_IPHONEOS\n  cmdsize 16\n  version 9.0\n      sdk n/a\n'),
+    {minos: '9.0', sdk: '9.0'})
+    // Simulator builds need no conversion
+    assert.equal(parseIosBuildVersion(
+        'Sim:\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform IOSSIMULATOR\n    minos 17.0\n      sdk 27.2\n'), null)
 })
