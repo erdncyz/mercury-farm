@@ -204,10 +204,17 @@ export default async (options: Options): Promise<void> => {
             if (!context.isSimulator) {
                 log.info(`Starting port forwarding for device ${id}`)
 
-                const [wdaStopForwarding, screenStopForwarding] = await Promise.all([
+                const forwards = await Promise.allSettled([
                     openPort(8100, resource.wdaPort, id, options.usbmuxPath),
                     openPort(9100, resource.screenPort, id, options.usbmuxPath)
                 ])
+                const failed = forwards.find((f): f is PromiseRejectedResult => f.status === 'rejected')
+                if (failed) {
+                    // Release the relay that did open so the retry can bind its port again.
+                    await Promise.allSettled(forwards.map(f => f.status === 'fulfilled' ? f.value() : undefined))
+                    throw failed.reason
+                }
+                const [wdaStopForwarding, screenStopForwarding] = forwards.map(f => (f as PromiseFulfilledResult<() => Promise<void>>).value)
 
                 context.wdaStopForwarding = wdaStopForwarding
                 context.screenStopForwarding = screenStopForwarding

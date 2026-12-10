@@ -19,7 +19,10 @@ function createHarness(root, {launchResults = [], wdaPath = null} = {}) {
         proc.stderr = new PassThrough()
         proc.exitCode = null
         proc.signalCode = null
-        proc.kill = () => {}
+        proc.kill = () => setImmediate(() => {
+            proc.signalCode = 'SIGKILL'
+            proc.emit('exit', null, 'SIGKILL')
+        })
         const exit = code => setImmediate(() => {
             proc.exitCode = code
             proc.emit('exit', code, null)
@@ -35,7 +38,7 @@ function createHarness(root, {launchResults = [], wdaPath = null} = {}) {
             exit(0)
         }
         else {
-            calls.push({type: 'launch', args})
+            calls.push({type: 'launch', args, proc})
             if ((launchResults.shift() ?? 'ok') === 'ok') {
                 setImmediate(() => proc.stdout.write('ServerURLHere->http://127.0.0.1:8100<-ServerURLHere\n'))
             }
@@ -169,6 +172,33 @@ async function filterLines(chunks, times) {
 
 const spam = (time, thread) =>
     `2026-12-07 09:26:58.${time}+0300 WebDriverAgentRunner-Runner[4122:${thread}] [] CVPixelBufferCreate returned err -6680.\n`
+
+test('reports a WDA that exits on its own but not one stopped on purpose', async(t) => {
+    const root = tempRoot(t)
+    const {calls, service} = createHarness(root)
+    const wda = service()
+    const exits = []
+    wda.onUnexpectedExit = (udid, exit) => exits.push({udid, ...exit})
+    const lastLaunch = () => calls.filter(c => c.type === 'launch').at(-1).proc
+
+    await wda.start(UDID)
+    const crashed = lastLaunch()
+    crashed.exitCode = 65
+    crashed.emit('exit', 65, null)
+    await new Promise(r => setImmediate(r))
+
+    assert.equal(exits.length, 1)
+    assert.equal(exits[0].udid, UDID)
+    assert.equal(exits[0].code, 65)
+    assert.ok(exits[0].uptimeMs >= 0)
+
+    await wda.start(UDID)
+    await wda.restart(UDID)
+    await wda.cleanup(UDID)
+    await new Promise(r => setImmediate(r))
+
+    assert.equal(exits.length, 1)
+})
 
 test('repeated WebDriverAgent lines are counted instead of written', async() => {
     const lines = await filterLines([
