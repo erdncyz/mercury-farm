@@ -1,0 +1,255 @@
+# AI Assistants (MCP) (EN + TR)
+
+Mercury ships a built-in [Model Context Protocol](https://modelcontextprotocol.io)
+server. Connect GitHub Copilot, Claude, Cursor, or any MCP client and drive the
+device farm in plain language: find free devices, reserve them for a run, get
+the remote connect URL, release them, and read Builds and usage history.
+
+---
+
+## English
+
+### Endpoint and authentication
+
+- URL: `https://YOUR_DOMAIN/api/v1/mcp` (Streamable HTTP, stateless)
+- Auth: the same access token as the REST API. Create it in **Settings → Keys**
+  and send it as `Authorization: Bearer YOUR_TOKEN`.
+
+Every tool call is forwarded to the Mercury REST API with your own token, so
+permissions, quotas (for example the 2-device limit for non-admin users), and
+validation are identical to calling the API directly. Admin-only tools are
+listed only for admin tokens.
+
+### Tools
+
+| Tool | What it does | REST API |
+| --- | --- | --- |
+| `whoami` | Token owner (email, name, privilege) | `GET /user` |
+| `list_devices` | Compact device list; filter by `platform`, `state`, `version`, `query` | `GET /devices` |
+| `get_device` | Full details of one device | `GET /devices/{serial}` |
+| `list_my_devices` | Devices you currently control | `GET /user/devices` |
+| `reserve_devices` | Reserve devices for a run (shows on **Builds**) | `GET /autotests` |
+| `connect_device` | Take control; returns `remoteConnectUrl` and ready Appium capabilities | `POST /autotests/useDevice` |
+| `release_devices` | Release a reservation, optionally with `passed`/`failed` | `DELETE /autotests` |
+| `list_builds` / `get_build` | Automation run history and scenarios | `GET /builds`, `GET /builds/{id}` |
+| `report_scenarios` | Store scenario results for a run | `PUT /builds/{id}/scenarios` |
+| `get_usage` (admin) | Who used which device and for how long | `GET /usage` |
+
+`list_devices` reports each device's `state` as `available`, `in_use`,
+`in_use_by_you`, `preparing`, or `offline`.
+
+### Client setup
+
+**VS Code (GitHub Copilot)** — `.vscode/mcp.json` (the token is asked once and
+stored securely):
+
+```json
+{
+  "inputs": [
+    {"type": "promptString", "id": "mercury-token", "description": "Mercury access token", "password": true}
+  ],
+  "servers": {
+    "mercury": {
+      "type": "http",
+      "url": "https://YOUR_DOMAIN/api/v1/mcp",
+      "headers": {"Authorization": "Bearer ${input:mercury-token}"}
+    }
+  }
+}
+```
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http mercury https://YOUR_DOMAIN/api/v1/mcp \
+  --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+**Cursor** — `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "mercury": {
+      "url": "https://YOUR_DOMAIN/api/v1/mcp",
+      "headers": {"Authorization": "Bearer YOUR_TOKEN"}
+    }
+  }
+}
+```
+
+### Example prompts
+
+- "Is there a free Android 14 device? Show model and battery."
+- "Reserve one iOS device for run `login-smoke`, give me the WebDriverAgent URL."
+- "Release group `GROUP_ID` and mark it failed."
+- "Which builds failed today, and on which devices?"
+- "Who used device `SERIAL` this week?" (admin)
+
+### Check the endpoint with cURL
+
+```bash
+curl -sS https://YOUR_DOMAIN/api/v1/mcp \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+A `401` means the token is missing or invalid.
+
+### Use with Appium MCP
+
+Mercury MCP brokers devices; [Appium MCP](https://github.com/appium/appium-mcp)
+drives them (screenshots, taps, typing, locators, test code generation). Add
+both servers to the same client and the assistant can run a whole flow: find a
+device, explore the app, report bugs with screenshots, and write the test.
+
+1. Add Appium MCP next to Mercury, for example in `.vscode/mcp.json`:
+
+   ```json
+   "appium": {
+     "type": "stdio",
+     "command": "npx",
+     "args": ["-y", "appium-mcp@latest"],
+     "env": {"ANDROID_HOME": "/path/to/android/sdk"}
+   }
+   ```
+
+2. Register the `~/.android/adbkey.pub` of the machine that runs Appium MCP
+   under **Settings → Keys → ADB Keys** (Android only).
+3. `connect_device` returns an `appium` block next to `remoteConnectUrl`:
+
+   ```json
+   {
+     "remoteConnectUrl": "YOUR_DOMAIN:12010",
+     "appium": {
+       "platform": "android",
+       "setup": ["adb connect YOUR_DOMAIN:12010"],
+       "capabilities": {
+         "platformName": "Android",
+         "appium:automationName": "UiAutomator2",
+         "appium:udid": "YOUR_DOMAIN:12010",
+         "appium:newCommandTimeout": 300,
+         "appium:noReset": true
+       }
+     }
+   }
+   ```
+
+   The assistant runs `setup` on the Appium MCP machine, then calls Appium MCP
+   `appium_session_management` with `action=create`, `platform` and
+   `capabilities` from this block. For iOS, `setup` is empty and the
+   capabilities point XCUITest to Mercury's WebDriverAgent
+   (`appium:webDriverAgentUrl`, `appium:useNewWDA: false`).
+4. To use a central Appium server instead, also pass `remoteServerUrl`
+   (for example `http://APPIUM_HOST:4723`); `adb connect` must then run on
+   that host. See [Appium Inspector Connection](./appium-integration.md).
+
+Example prompt: *"Reserve a free Android device for run `login-explore`,
+connect it with Appium, try logging in with a wrong password, take a
+screenshot of the error, write a Java test for this flow, then release the
+device as passed."*
+
+iOS note: XCUITest uses Mercury's WebDriverAgent, so UI actions work without
+building WDA. Features that need a local USB connection to the device (such as
+installing apps through XCUITest) may not work from another machine.
+
+### Notes
+
+- Android: `adb connect <remoteConnectUrl>` works only from a host whose
+  `~/.android/adbkey.pub` is registered under **Settings → Keys → ADB Keys**.
+- Self-signed HTTPS: Node-based clients reject unknown certificates. Trust the
+  Mercury certificate (for example `NODE_EXTRA_CA_CERTS=/path/to/mercury.crt`)
+  or use a trusted certificate.
+- App installation is not exposed through MCP yet.
+
+---
+
+## Türkçe
+
+### Endpoint ve kimlik doğrulama
+
+- URL: `https://YOUR_DOMAIN/api/v1/mcp` (Streamable HTTP, durumsuz)
+- Kimlik doğrulama: REST API ile aynı erişim token'ı. **Settings → Keys**
+  ekranından oluşturup `Authorization: Bearer YOUR_TOKEN` olarak gönderin.
+
+Her tool çağrısı sizin token'ınızla Mercury REST API'ye iletilir. Bu yüzden
+yetkiler, kotalar (örneğin admin olmayan kullanıcılar için 2 cihaz sınırı) ve
+validasyonlar API'yi doğrudan çağırmakla aynıdır. Admin tool'ları yalnızca
+admin token'larında listelenir.
+
+### Tool'lar
+
+| Tool | Ne yapar | REST API |
+| --- | --- | --- |
+| `whoami` | Token sahibi (e-posta, isim, yetki) | `GET /user` |
+| `list_devices` | Sade cihaz listesi; `platform`, `state`, `version`, `query` ile filtre | `GET /devices` |
+| `get_device` | Tek cihazın tüm detayları | `GET /devices/{serial}` |
+| `list_my_devices` | Şu an kontrol ettiğiniz cihazlar | `GET /user/devices` |
+| `reserve_devices` | Run için cihaz ayırır (**Builds** sayfasında görünür) | `GET /autotests` |
+| `connect_device` | Cihazı alır; `remoteConnectUrl` ve hazır Appium capability'lerini döner | `POST /autotests/useDevice` |
+| `release_devices` | Rezervasyonu bırakır, istenirse `passed`/`failed` işaretler | `DELETE /autotests` |
+| `list_builds` / `get_build` | Otomasyon run geçmişi ve senaryolar | `GET /builds`, `GET /builds/{id}` |
+| `report_scenarios` | Run'ın senaryo sonuçlarını kaydeder | `PUT /builds/{id}/scenarios` |
+| `get_usage` (admin) | Kim hangi cihazı ne kadar kullandı | `GET /usage` |
+
+`list_devices` her cihazın `state` değerini `available`, `in_use`,
+`in_use_by_you`, `preparing` veya `offline` olarak verir.
+
+### İstemci kurulumu
+
+Yukarıdaki İngilizce bölümdeki **VS Code**, **Claude Code** ve **Cursor**
+örneklerini kullanın; `YOUR_DOMAIN` ve `YOUR_TOKEN` değerlerini kendi
+ortamınıza göre değiştirin.
+
+### Örnek komutlar
+
+- "Boşta Android 14 cihaz var mı? Model ve bataryasını göster."
+- "`login-smoke` run'ı için bir iOS cihaz ayır, WebDriverAgent URL'sini ver."
+- "`GROUP_ID` grubunu bırak ve failed olarak işaretle."
+- "Bugün hangi build'ler fail oldu, hangi cihazlarda?"
+- "`SERIAL` cihazını bu hafta kim kullandı?" (admin)
+
+### Appium MCP ile birlikte
+
+Mercury MCP cihazı ayırır;
+[Appium MCP](https://github.com/appium/appium-mcp) cihazı kullanır (ekran
+görüntüsü, dokunma, yazı yazma, locator ve test kodu üretimi). İkisini aynı
+istemciye eklediğinizde asistan uçtan uca çalışabilir: cihaz bulur, uygulamayı
+gezer, hataları ekran görüntüsüyle raporlar ve testi yazar.
+
+1. Appium MCP'yi Mercury'nin yanına ekleyin (İngilizce bölümdeki
+   `.vscode/mcp.json` örneği).
+2. Android için Appium MCP'nin çalıştığı makinenin `~/.android/adbkey.pub`
+   anahtarını **Settings → Keys → ADB Keys** altına kaydedin.
+3. `connect_device`, `remoteConnectUrl` yanında bir `appium` bloğu döner.
+   Asistan `setup` komutlarını (Android'de `adb connect ...`) Appium MCP
+   makinesinde çalıştırır, ardından Appium MCP'nin
+   `appium_session_management` tool'unu `action=create`, bu bloktaki
+   `platform` ve `capabilities` ile çağırır. iOS'ta `setup` boştur;
+   capability'ler XCUITest'i Mercury'nin WebDriverAgent'ına yönlendirir
+   (`appium:webDriverAgentUrl`, `appium:useNewWDA: false`).
+4. Merkezi bir Appium sunucusu kullanacaksanız `remoteServerUrl` de verin
+   (örneğin `http://APPIUM_HOST:4723`); bu durumda `adb connect` o makinede
+   çalışmalıdır. Bkz. [Appium Inspector Connection](./appium-integration.md).
+
+Örnek komut: *"`login-explore` run'ı için boşta bir Android cihaz ayır,
+Appium ile bağlan, yanlış şifreyle giriş yapmayı dene, hata ekranının
+görüntüsünü al, bu akış için Java testi yaz, sonra cihazı passed olarak
+bırak."*
+
+iOS notu: XCUITest Mercury'nin WebDriverAgent'ını kullandığı için arayüz
+işlemleri WDA derlemeden çalışır. Cihaza yerel USB bağlantısı gerektiren
+özellikler (XCUITest üzerinden uygulama kurma gibi) başka bir makineden
+çalışmayabilir.
+
+### Notlar
+
+- Android: `adb connect <remoteConnectUrl>` yalnızca `~/.android/adbkey.pub`
+  anahtarı **Settings → Keys → ADB Keys** altında kayıtlı olan makineden çalışır.
+- Self-signed HTTPS: Node tabanlı istemciler bilinmeyen sertifikaları reddeder.
+  Mercury sertifikasına güvenin (örneğin
+  `NODE_EXTRA_CA_CERTS=/path/to/mercury.crt`) veya güvenilir bir sertifika
+  kullanın.
+- Uygulama kurulumu henüz MCP üzerinden sunulmuyor.

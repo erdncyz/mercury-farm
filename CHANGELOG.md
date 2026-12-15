@@ -9,10 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-16
+
+### Added / Eklendi
+
+- Built-in MCP server at `/api/v1/mcp`: GitHub Copilot, Claude, Cursor and other MCP clients can list devices, reserve them for a run, get the remote connect URL, release them, and read Builds and (for admins) usage history, using the same access token as the REST API. `connect_device` also returns ready Appium capabilities, so together with [Appium MCP](https://github.com/appium/appium-mcp) an assistant can reserve a device, drive the app, and write the test. Setup: [AI Assistants (MCP)](docs/mcp.md).
+- `/api/v1/mcp` adresinde yerleşik MCP sunucusu: GitHub Copilot, Claude, Cursor ve diğer MCP istemcileri REST API ile aynı erişim token'ıyla cihazları listeleyebiliyor, run için ayırabiliyor, uzak bağlantı adresini alabiliyor, cihazları bırakabiliyor; Builds geçmişini ve (admin için) kullanım geçmişini okuyabiliyor. `connect_device` hazır Appium capability'lerini de döndüğü için [Appium MCP](https://github.com/appium/appium-mcp) ile birlikte asistan cihazı ayırıp uygulamayı kullanabiliyor ve testi yazabiliyor. Kurulum: [AI Assistants (MCP)](docs/mcp.md).
+
+### Changed / Değiştirildi
+
+- Packages from [appium/appium-ios](https://github.com/appium/appium-ios) updated. WebDriverAgent 17.2.3 → 17.3.2: W3C key actions treat numpad keys like the keys they stand for, elements with an empty frame skip the accessibility visibility and hit tests, and a reused xctestrun file no longer keeps stale `USE_IP` and `MAX_HTTP_REQUEST_BODY_SIZE` values. `appium-ios-remotexpc` 6.2.3 → 6.2.6 (also the version `mercury update` installs for the RemoteXPC tunnel): parses XML plist integers past 2^53 and in hex exactly. `axios` (used by the Appium packages) 1.18.1 → 1.22.0, which fixes known security issues and meets the version `appium-ios-remotexpc` needs.
+- [appium/appium-ios](https://github.com/appium/appium-ios) paketleri güncellendi. WebDriverAgent 17.2.3 → 17.3.2: W3C key action'larında numpad tuşları karşılık geldikleri tuşlar gibi davranıyor, boş çerçeveli elemanlar erişilebilirlik görünürlük ve hit testlerini atlıyor, yeniden kullanılan xctestrun dosyası artık eski `USE_IP` ve `MAX_HTTP_REQUEST_BODY_SIZE` değerlerini taşımıyor. `appium-ios-remotexpc` 6.2.3 → 6.2.6 (`mercury update`'in RemoteXPC tüneli için kurduğu sürüm de bu): 2^53'ten büyük ve hex XML plist tamsayılarını doğru okuyor. Appium paketlerinin kullandığı `axios` 1.18.1 → 1.22.0: bilinen güvenlik açıklarını kapatıyor ve `appium-ios-remotexpc`'nin istediği sürümü karşılıyor.
+
+## [0.15.0] — 2026-12-10
+
 ### Added / Eklendi
 
 - The iPhone Duo simulator turns while it is open too: the device panel has Rotate left and Rotate right buttons under Fold, and the Portrait and Landscape buttons work on it. WebDriverAgent cannot rotate the Duo's inner screen (it fails with "Unable To Rotate Device"), so Mercury turns it with AXe and the screen stream and touches follow; the closed Duo still turns through WebDriverAgent. Mercury also reads the open Duo's orientation from AXe, so the stream follows when an app rotates the screen by itself (for example a full-screen video).
 - iPhone Duo simülatörü açıkken de dönüyor: cihaz panelinde Katlama'nın altında Sola döndür ve Sağa döndür butonları var, Dikey ve Yatay butonları da Duo'da çalışıyor. WebDriverAgent Duo'nun iç ekranını döndüremiyor ("Unable To Rotate Device" hatası veriyor); bu yüzden Mercury iç ekranı AXe ile döndürüyor, ekran akışı ve dokunmalar da buna uyuyor. Kapalı Duo eskisi gibi WebDriverAgent ile dönüyor. Mercury açık Duo'nun yönünü de AXe'den okuyor; böylece bir uygulama ekranı kendisi döndürdüğünde (örneğin tam ekran video) akış da dönüyor.
+
+### Fixed / Düzeltildi
+
+- Simulators install a Development, Ad Hoc or Enterprise `.ipa` built for real devices. Xcode 27 rejected it with "Needs to Be Updated" and the upload panel only showed `INSTALL_ERROR_UNKNOWN`; Mercury now converts the device build for the simulator (`vtool` + ad hoc signing) and installs it again. Builds that cannot be converted, such as encrypted App Store and TestFlight builds, and signing or package errors are explained in the upload panel instead of showing the error code.
+- Simülatörler, gerçek cihazlar için alınmış Development, Ad Hoc veya Enterprise `.ipa`'yı kuruyor. Xcode 27 bunu "Needs to Be Updated" hatasıyla reddediyordu ve yükleme paneli yalnızca `INSTALL_ERROR_UNKNOWN` gösteriyordu; Mercury artık cihaz build'ini simülatör için dönüştürüp (`vtool` + ad-hoc imza) yeniden kuruyor. Dönüştürülemeyen build'ler (şifreli App Store ve TestFlight build'leri gibi), imza ve paket hataları yükleme panelinde hata kodu yerine açıklamayla gösteriliyor.
+
+## [0.14.6] — 2026-12-10
 
 ### Changed / Değiştirildi
 
@@ -21,13 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed / Düzeltildi
 
-- Simulators install a Development, Ad Hoc or Enterprise `.ipa` built for real devices. Xcode 27 rejected it with "Needs to Be Updated" and the upload panel only showed `INSTALL_ERROR_UNKNOWN`; Mercury now converts the device build for the simulator (`vtool` + ad hoc signing) and installs it again. Builds that cannot be converted, such as encrypted App Store and TestFlight builds, and signing or package errors are explained in the upload panel instead of showing the error code.
 - iOS devices no longer stay in "Preparing" after their worker crashes. The provider waited for the usbmux port relay to close before restarting the worker, but the relay keeps unread client sockets open forever once their device tunnel fails, so the restart never happened and the device stayed in Preparing until it was unplugged. Stopping a relay now destroys its client sockets and gives up after 5 seconds.
 - A deliberate WDA restart (for example after the screen stream stalls) no longer kills the iOS device worker. The WDA MJPEG watcher stops counting reconnect attempts while WDA restarts and reconnects with a fresh budget once it is back, or after 2 minutes if the restart hangs.
 - When WebDriverAgent ends on its own (seen after about 24–26 hours of running), the iOS device worker now restarts WDA in place instead of exiting and dropping the user's session. A WDA that exits within a minute of starting is still left to the worker restart, so a broken runner cannot restart in a loop.
 - A usbmux port relay that fails before it is ready, or whose partner relay fails, now releases its port. Previously the retry for that device failed with `EADDRINUSE` until the provider was restarted.
 - Settings › Usage no longer accepts a start or end time in the future. Future days are disabled in the date picker, and a future value typed by hand is set back to the current time.
-- Simülatörler, gerçek cihazlar için alınmış Development, Ad Hoc veya Enterprise `.ipa`'yı kuruyor. Xcode 27 bunu "Needs to Be Updated" hatasıyla reddediyordu ve yükleme paneli yalnızca `INSTALL_ERROR_UNKNOWN` gösteriyordu; Mercury artık cihaz build'ini simülatör için dönüştürüp (`vtool` + ad-hoc imza) yeniden kuruyor. Dönüştürülemeyen build'ler (şifreli App Store ve TestFlight build'leri gibi), imza ve paket hataları yükleme panelinde hata kodu yerine açıklamayla gösteriliyor.
 - iOS cihazlar, worker süreçleri çöktükten sonra artık "Preparing" durumunda takılı kalmıyor. Provider, worker'ı yeniden başlatmadan önce usbmux port relay'inin kapanmasını bekliyordu; ancak cihaz tüneli kurulamadığında relay okunmamış istemci soketlerini sonsuza dek açık tutuyordu. Bu yüzden yeniden başlatma hiç gerçekleşmiyor, cihaz USB'den çıkarılana kadar Preparing'de kalıyordu. Relay durdurulurken artık istemci soketleri kapatılıyor ve en geç 5 saniye sonra devam ediliyor.
 - Bilinçli bir WDA yeniden başlatması (örneğin ekran akışı donduğunda) artık iOS cihaz worker'ını öldürmüyor. WDA MJPEG izleyicisi, WDA yeniden başlarken bağlantı denemelerini saymıyor ve WDA geri geldiğinde (yeniden başlatma takılırsa en geç 2 dakika sonra) taze bir deneme hakkıyla yeniden bağlanıyor.
 - WebDriverAgent kendiliğinden kapandığında (yaklaşık 24–26 saat çalıştıktan sonra görüldü) iOS cihaz worker'ı artık kapanıp kullanıcının oturumunu düşürmek yerine WDA'yı yerinde yeniden başlatıyor. Başladıktan sonraki bir dakika içinde kapanan bir WDA yine worker yeniden başlatmasına bırakılıyor; böylece bozuk bir runner döngüye girmiyor.

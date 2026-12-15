@@ -22,6 +22,10 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
 - Swagger YAML in repo: `lib/units/api/swagger/api_v1.yaml`
 - Swagger docs endpoints are publicly reachable (no Bearer token required to open docs pages).
 
+### AI assistants (MCP)
+
+- MCP endpoint: `https://YOUR_DOMAIN/api/v1/mcp` (same Bearer token). See [AI Assistants (MCP)](./mcp.md).
+
 ### Frequently used endpoints
 
 #### Devices
@@ -127,6 +131,10 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
 - Swagger UI: `https://YOUR_DOMAIN/api/v1/docs`
 - Repodaki Swagger YAML: `lib/units/api/swagger/api_v1.yaml`
 - Swagger doküman endpointleri herkese açık (dokümanı açmak için Bearer token gerekmez).
+
+### AI asistanları (MCP)
+
+- MCP endpoint'i: `https://YOUR_DOMAIN/api/v1/mcp` (aynı Bearer token). Bkz. [AI Assistants (MCP)](./mcp.md).
 
 ### Sık kullanılan endpointler
 

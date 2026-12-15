@@ -52,6 +52,7 @@
     "@devicefarmer/stf-wiki": "1.0.0",
     "@irdk/usbmux": "^0.2.2",
     "@julusian/jpeg-turbo": "3.0.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@node-saml/passport-saml": "5.1.0",
     "@protobuf-ts/runtime": "^2.11.1",
     "@sentry/node": "^10.67.0",
@@ -115,7 +116,8 @@
     "ws": "8.21.1",
     "yargs": "^17.7.2",
     "yauzl": "2.10.0",
-    "zeromq": "6.4.2"
+    "zeromq": "6.4.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@protobuf-ts/plugin": "^2.11.1",
@@ -152,10 +154,10 @@
     "request": "$request",
     "validator": "13.15.35",
     "node-forge": "1.4.0",
-    "axios": "1.18.1"
+    "axios": "1.22.0"
   },
   "config": {
-    "wdaVersion": "17.2.3"
+    "wdaVersion": "17.3.2"
   },
   "engines": {
     "node": ">=22.18.0 <23",
@@ -163,6 +165,6 @@
   },
   "optionalDependencies": {
     "@appium/media-proxy": "1.3.0",
-    "appium-ios-remotexpc": "6.2.3"
+    "appium-ios-remotexpc": "6.2.6"
   }
 }
