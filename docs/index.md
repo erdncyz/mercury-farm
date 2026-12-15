@@ -40,6 +40,7 @@ Full guide: [Getting Started](./getting-started.md).
 ### Parallel and Automation
 
 - [Automation API](./automation-api.md) - reserve devices, name runs, and track them on the **Builds** page
+- [AI Assistants (MCP)](./mcp.md) - let Copilot, Claude, or Cursor find, reserve, and release devices
 - [Parallel Execution](./parallel-execution.md) - multiple devices and CI workers
 
 ### Hardware & Performance
@@ -97,6 +98,7 @@ Ayrıntılı rehber: [Getting Started](./getting-started.md).
 ### Paralel Koşum ve Otomasyon
 
 - [Automation API](./automation-api.md) - cihaz ayırma, koşum adlandırma ve **Builds** sayfasından izleme
+- [AI Assistants (MCP)](./mcp.md) - Copilot, Claude veya Cursor ile cihaz bulma, ayırma ve bırakma
 - [Parallel Execution](./parallel-execution.md) - çoklu cihaz ve CI worker'ları
 
 ### Donanım & Performans

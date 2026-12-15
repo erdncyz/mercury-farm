@@ -226,7 +226,7 @@ WebDriverAgent development moved from `appium/WebDriverAgent` to the
 monorepo. Mercury does not track it in git; `scripts/fetch-wda.sh` downloads
 the Xcode project from the `appium-webdriveragent` npm package into
 `WebDriverAgent/` (gitignored). The pinned version is `config.wdaVersion` in
-`package.json` (currently **17.2.3**). Release bundles and
+`package.json` (currently **17.3.2**). Release bundles and
 `scripts/deploy-ios-provider-runtime.sh` fetch it automatically; the
 `WebDriverAgent Update` workflow opens a weekly PR when a newer version is
 published.
@@ -449,6 +449,7 @@ Key documents:
 - [Appium Setup (EN + TR)](docs/appium-setup.md)
 - [Appium Integration (EN + TR)](docs/appium-integration.md)
 - [Automation API (EN + TR)](docs/automation-api.md)
+- [AI Assistants / MCP (EN + TR)](docs/mcp.md)
 - [Architecture (EN)](docs/architecture.md) / [Mimari (TR)](docs/mimari.md)
 - [Troubleshooting (EN + TR)](docs/troubleshooting.md)
 - [Smart TV (Tizen) Guide (EN + TR)](docs/smart-tv-tizen.md)
