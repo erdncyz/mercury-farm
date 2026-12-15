@@ -55,7 +55,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@node-saml/passport-saml": "5.1.0",
     "@protobuf-ts/runtime": "^2.11.1",
-    "@sentry/node": "^10.67.0",
+    "@sentry/node": "^11.27.0",
     "@u4/adbkit": "^5.1.7",
     "appium-sdb": "^1.0.1-beta.1",
     "basic-auth": "1.1.0",
