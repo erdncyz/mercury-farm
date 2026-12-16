@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed taps and swipes landing in the wrong place when an iOS app rotates. Mercury now converts both gesture endpoints to native screen coordinates in either landscape orientation and upside-down portrait.
 - iOS uygulamalarında ekran döndüğünde dokunma ve kaydırmaların yanlış noktaya gitmesi düzeltildi. Mercury artık her iki yatay yönde ve ters dikey modda hareketin başlangıç ve bitiş noktalarını cihazın ekran koordinatlarına dönüştürüyor.
+- Fixed missed taps after the iOS provider starts in landscape. The browser now receives consistent display dimensions and refreshes orientation on reconnect and after rotation.
+- iOS servisi yatay modda başladığında dokunmaların yanlış algılanması düzeltildi. Ekran ölçüleri artık başlangıç yönünden bağımsız olarak kaydediliyor. Yeniden bağlanınca ve ekran döndüğünde yön bilgisi daha hızlı güncelleniyor.
 
 ## [0.17.0] — 2026-12-16
 
