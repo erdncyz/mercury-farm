@@ -146,6 +146,24 @@ async function makeGestureClient(t, extendedInfo = {width: 1640, height: 2360, s
     return {client, requests}
 }
 
+test('distinguishes both landscape directions when reconnecting to a rotated device', async(t) => {
+    const {client} = await makeGestureClient(t)
+    for (const [z, expected] of [
+        [270, 'LANDSCAPE'],
+        [90, 'UIA_DEVICE_ORIENTATION_LANDSCAPERIGHT'],
+        [-1, 'UIA_DEVICE_ORIENTATION_LANDSCAPERIGHT'],
+        [180, 'UIA_DEVICE_ORIENTATION_PORTRAIT_UPSIDEDOWN'],
+        [0, 'PORTRAIT']
+    ]) {
+        client.handleRequest = async(req) => {
+            assert.equal(req.uri.endsWith('/rotation'), true)
+            return {value: {x: 0, y: 0, z}}
+        }
+        await client.getOrientation()
+        assert.equal(client.orientation, expected)
+    }
+})
+
 test('retains rapid taps during rotation and discards them on a session change', async(t) => {
     const {client, requests} = await makeGestureClient(t, {width: 1206, height: 2622, scale: 3})
     client.size()

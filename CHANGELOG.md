@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.2] — 2026-12-16
+
+### Fixed / Düzeltildi
+
+- Fixed upside-down native iOS video when reconnecting in the opposite landscape direction. Mercury now reads the actual rotation angle from WebDriverAgent.
+- iOS cihaz diğer yatay yöne döndürüldüğünde yeniden bağlantıda görüntünün baş aşağı gelmesi düzeltildi. Mercury artık WebDriverAgent’tan gerçek dönüş açısını alıyor.
+
 ## [0.17.1] — 2026-12-16
 
 ### Fixed / Düzeltildi
