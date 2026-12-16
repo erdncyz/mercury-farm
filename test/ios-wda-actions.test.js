@@ -13,8 +13,17 @@ import wdaClientPlugin, {
     watchWdaMjpeg
 } from '../lib/units/ios-device/plugins/wda/client.js'
 import {asciiparser} from '../lib/units/ios-device/plugins/util/iosutil.js'
-import {resolveInfoSession} from '../lib/units/ios-device/plugins/info/index.js'
+import {displayBaseline, resolveInfoSession} from '../lib/units/ios-device/plugins/info/index.js'
 import db from '../lib/db/index.js'
+
+test('iOS display dimensions stay portrait when a worker starts in landscape', () => {
+    const portrait = {width: 402, height: 874}
+    const landscape = {width: 874, height: 402}
+    assert.deepEqual(displayBaseline(landscape, 'iPhone'), portrait)
+    assert.deepEqual(displayBaseline(portrait, 'iPhone'), portrait)
+    assert.deepEqual(displayBaseline({width: 1180, height: 820}, 'iPad'), {width: 820, height: 1180})
+    assert.deepEqual(displayBaseline(landscape, 'Apple TV'), landscape)
+})
 
 test('device info reuses an active WDA session instead of replacing it', async() => {
     let createCalls = 0
@@ -136,6 +145,27 @@ async function makeGestureClient(t, extendedInfo = {width: 1640, height: 2360, s
     }
     return {client, requests}
 }
+
+test('retains rapid taps during rotation and discards them on a session change', async(t) => {
+    const {client, requests} = await makeGestureClient(t, {width: 1206, height: 2622, scale: 3})
+    client.size()
+    await client.rotation({orientation: 'LANDSCAPE'})
+    client.tap({x: 0.25, y: 0.5})
+    const first = client.touchUp()
+    client.tap({x: 0.75, y: 0.5})
+    const second = client.touchUp()
+    const actions = () => requests.filter(r => r.uri.endsWith('/actions'))
+    assert.equal(actions().length, 0)
+    await Promise.all([first, second])
+    assert.deepEqual(actions().map(r => r.body.actions[0].actions[0].x), [218.5, 655.5])
+
+    await client.rotation({orientation: 'PORTRAIT'})
+    client.tap({x: 0.5, y: 0.5})
+    const stale = client.touchUp()
+    client.sessionId = 'different-session'
+    await stale
+    assert.equal(actions().length, 2)
+})
 
 test('keeps the selected iPad pane coordinates and duration for a long vertical swipe', async(t) => {
     const {client, requests} = await makeGestureClient(t)
