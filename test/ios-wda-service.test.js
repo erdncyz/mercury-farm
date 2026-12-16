@@ -114,6 +114,16 @@ test('re-stamping the WDA project keeps the cache, editing it rebuilds', async(t
     assert.equal(calls.filter(c => c.type === 'build').length, 2)
 })
 
+test('applying the Mercury screen patch invalidates the cached WDA build once', async(t) => {
+    const wdaPath = tempRoot(t)
+    const {calls, service} = createHarness(tempRoot(t), {wdaPath})
+    await service().start(UDID)
+    fs.writeFileSync(path.join(wdaPath, '.mercury-screen-patch'), 'patch-digest')
+    await service().start(UDID)
+    await service().start(UDID)
+    assert.equal(calls.filter(c => c.type === 'build').length, 2)
+})
+
 test('a changed Xcode version invalidates the cached WDA build', async(t) => {
     const root = tempRoot(t)
     const {calls, service} = createHarness(root)

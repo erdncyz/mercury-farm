@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-12-16
+
+### Changed / Değiştirildi
+
+- The device list now shows model images, with phone and tablet illustrations for unrecognized models. Updated cards, search, statistics and navigation make the current user, booking end time and device actions easier to find.
+- Cihaz listesinde modele özel görseller, tanınmayan modellerde telefon ve tablet çizimleri gösteriliyor. Kartlar, arama, istatistikler ve gezinme alanı yenilendi. Kullanıcı, rezervasyon bitişi ve cihaz işlemleri kartlarda daha kolay görülebiliyor.
+- The macOS iOS provider now targets 30 FPS for WDA capture and up to 60 FPS for native mirroring. Use `IOS_SCREEN_FRAME_RATE` and `IOS_SCREEN_MIRROR_FRAME_RATE` to customize these limits independently of Android.
+- macOS iOS sağlayıcısında WDA görüntüsü için 30 FPS, yerel ekran yansıtma için en fazla 60 FPS hedefleniyor. Bu sınırlar Android’den bağımsız olarak `IOS_SCREEN_FRAME_RATE` ve `IOS_SCREEN_MIRROR_FRAME_RATE` ile ayarlanabilir.
+
+### Fixed / Düzeltildi
+
+- Mercury taps and swipes on the main iOS display use screen coordinates directly, avoiding repeated accessibility queries. WebDriverAgent checks for gesture completion more frequently and Mercury logs swipe duration. The build cache tracks the bundled WDA patch.
+- Mercury, iOS ana ekranındaki dokunma ve kaydırmalarda ekran koordinatlarını doğrudan kullanarak tekrarlanan erişilebilirlik sorgularını önlüyor. WebDriverAgent hareketin tamamlanmasını daha sık kontrol ediyor. Kaydırma süresi kaydediliyor ve WDA yaması değiştiğinde derleme önbelleği yenileniyor.
+- Reduced iOS video delay with low-latency VideoToolbox encoding, more even frame pacing and direct browser rendering at source resolution, including rotated screens.
+- Düşük gecikmeli VideoToolbox kodlaması, daha düzenli kare iletimi ve döndürülmüş ekranlar dahil tarayıcıda kaynak çözünürlüğünde doğrudan çizim ile iOS görüntü gecikmesi azaltıldı.
+
 ## [0.16.0] — 2026-12-16
 
 ### Added / Eklendi

@@ -1,0 +1,81 @@
+--- WebDriverAgentLib/Utilities/FBW3CActionsSynthesizer.m
++++ WebDriverAgentLib/Utilities/FBW3CActionsSynthesizer.m
+@@ -895,0 +896,46 @@
++  // Mercury sends screen points in the current interface orientation. Resolving
++  // them again through XCUIElement incurs several snapshots per pointer move.
++  // Keep XCTest's normal coordinate routing for other clients and displays.
++  if ([actionId isEqualToString:@"mercury-screen"] && coordinateContext.screen.isMainScreen
++      && (actionItems.count == 4 || actionItems.count == 5)) {
++    BOOL swipe = actionItems.count == 5;
++    NSDictionary *start = actionItems[0];
++    NSDictionary *end = swipe ? actionItems[3] : start;
++    BOOL valid = YES;
++    for (id item in actionItems) {
++      if (![item isKindOfClass:NSDictionary.class]) {
++        valid = NO;
++        break;
++      }
++    }
++    if (valid && [actionItems[1][@"type"] isEqual:@"pointerDown"]
++        && [actionItems[2][@"type"] isEqual:@"pause"]
++        && [actionItems.lastObject[@"type"] isEqual:@"pointerUp"]
++        && [actionItems[2][@"duration"] isKindOfClass:NSNumber.class]) {
++      for (NSDictionary *move in @[start, end]) {
++        if (![move[@"type"] isEqual:@"pointerMove"] || move[@"origin"] != nil
++            || ![move[@"x"] isKindOfClass:NSNumber.class] || ![move[@"y"] isKindOfClass:NSNumber.class]
++            || ![move[@"duration"] isKindOfClass:NSNumber.class]) {
++          valid = NO;
++          break;
++        }
++      }
++      double hold = [actionItems[2][@"duration"] doubleValue];
++      if (valid && [start[@"duration"] doubleValue] == 0 && hold >= 0 && hold <= 1000
++          && [end[@"duration"] doubleValue] >= 0 && [end[@"duration"] doubleValue] <= 1500) {
++        CGPoint point = CGPointMake([start[@"x"] doubleValue], [start[@"y"] doubleValue]);
++        XCPointerEventPath *path = [[XCPointerEventPath alloc] initForTouchAtPoint:point offset:0];
++        double offset = FBMillisToSeconds(hold);
++        if (swipe) {
++          if (offset > 0) {
++            [path moveToPoint:point atOffset:offset];
++          }
++          offset += FBMillisToSeconds([end[@"duration"] doubleValue]);
++          [path moveToPoint:CGPointMake([end[@"x"] doubleValue], [end[@"y"] doubleValue]) atOffset:offset];
++        }
++        [path liftUpAtOffset:offset];
++        return @[path];
++      }
++    }
++  }
++
+--- WebDriverAgentLib/Utilities/FBRunLoopSpinner.h
++++ WebDriverAgentLib/Utilities/FBRunLoopSpinner.h
+@@ -23,0 +24 @@
+++ (void)spinUntilCompletion:(void (^)(void(^completion)(void)))block interval:(NSTimeInterval)interval;
+--- WebDriverAgentLib/Utilities/FBRunLoopSpinner.m
++++ WebDriverAgentLib/Utilities/FBRunLoopSpinner.m
+@@ -25,4 +25,9 @@
+ + (void)spinUntilCompletion:(void (^)(void(^completion)(void)))block
+ {
++  [self spinUntilCompletion:block interval:FBWaitInterval];
++}
++
+++ (void)spinUntilCompletion:(void (^)(void(^completion)(void)))block interval:(NSTimeInterval)interval
++{
+   __block volatile atomic_bool didFinish = false;
+   block(^{
+@@ -30,5 +35,5 @@
+   });
+   while (!atomic_fetch_and(&didFinish, false)) {
+-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:FBWaitInterval]];
++    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:interval]];
+   }
+ }
+--- WebDriverAgentLib/Utilities/FBXCTestDaemonsProxy.m
++++ WebDriverAgentLib/Utilities/FBXCTestDaemonsProxy.m
+@@ -121,5 +121,5 @@
+       handlerBlock(record, invokeError);
+     }];
+-  }];
++  } interval:[record.name isEqualToString:@"W3C Touch Action"] ? 0.005 : 0.1];
+   if (nil != innerError) {
+     if (error) {
