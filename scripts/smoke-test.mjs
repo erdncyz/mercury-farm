@@ -24,7 +24,10 @@
  *                        messages preserve their payloads through protobuf.
  *   4. Express 5 scan  – static scan for route patterns that Express 5
  *                        rejects (unnamed '*' wildcards, res.send(number)).
- *   5. auth-mock boot  – boots the auth-mock unit and performs a real login
+ *   5. ws ESM scan     – static scan for CJS-only properties (e.g. `.Server`)
+ *                        read off the default `ws` import, which are undefined
+ *                        under ESM and crash device workers at plugin start.
+ *   6. auth-mock boot  – boots the auth-mock unit and performs a real login
  *                        round-trip over HTTP.
  */
 import {spawn} from 'node:child_process'
@@ -170,7 +173,45 @@ await step('Express 5 route pattern scan (lib/)', async() => {
 })
 
 // ---------------------------------------------------------------------------
-// 5. auth-mock boot + login round-trip: boots a real unit (Express route
+// 5. ws ESM scan: ws's ESM entry (wrapper.mjs) default-exports the bare
+//    WebSocket class. `.Server` and friends are only attached by the CJS
+//    index.js, so `import ws from 'ws'; new ws.Server()` works only if some
+//    other module happened to require('ws') first. It broke every iOS device
+//    worker in v0.16.1. The import sweep misses it because the constructor
+//    runs inside syrup plugin bodies, not at import time.
+// ---------------------------------------------------------------------------
+await step('ws ESM default-import scan (lib/)', async() => {
+    const cjsOnly = ['Server', 'WebSocketServer', 'WebSocket', 'createWebSocketStream', 'Receiver', 'Sender', 'PerMessageDeflate']
+    const {default: wsDefault} = await import('ws')
+    const undefinedUnderEsm = cjsOnly.filter(name => wsDefault[name] === undefined)
+    const offenders = []
+    const walk = (dir) => {
+        for (const entry of readdirSync(dir, {withFileTypes: true})) {
+            const full = path.join(dir, entry.name)
+            if (entry.isDirectory()) {
+                walk(full)
+            }
+            else if (/\.(js|mjs|ts)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) {
+                const source = readFileSync(full, 'utf8')
+                const defaultImport = source.match(/import\s+([A-Za-z_$][\w$]*)\s*(?:,\s*\{[^}]*\})?\s*from\s*['"]ws['"]/)
+                if (!defaultImport) {
+                    continue
+                }
+                const usage = new RegExp(`\\b${defaultImport[1].replace(/\$/g, '\\$')}\\.(${cjsOnly.join('|')})\\b`, 'g')
+                for (const match of source.matchAll(usage)) {
+                    offenders.push(`${path.relative(ROOT, full)}: ${match[0]} — use the named export: import {${match[1] === 'Server' ? 'WebSocketServer' : match[1]}} from 'ws'`)
+                }
+            }
+        }
+    }
+    walk(path.join(ROOT, 'lib'))
+    if (offenders.length > 0) {
+        throw new Error(`CJS-only ws properties read from the ESM default import (undefined under ESM: ${undefinedUnderEsm.join(', ') || 'none in this process'}):\n  ${offenders.join('\n  ')}`)
+    }
+})
+
+// ---------------------------------------------------------------------------
+// 6. auth-mock boot + login round-trip: boots a real unit (Express route
 //    registration happens at startup) and exchanges credentials for a JWT.
 // ---------------------------------------------------------------------------
 await step('auth-mock unit boot + JWT round-trip', async() => {
