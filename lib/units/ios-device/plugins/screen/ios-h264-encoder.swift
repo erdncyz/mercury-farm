@@ -109,7 +109,7 @@ final class Encoder {
         return (scaledWidth, scaledHeight)
     }
 
-    private func createSession(width: Int, height: Int) -> Bool {
+    private func createSession(width: Int, height: Int, lowLatency: Bool = true) -> Bool {
         self.width = width
         self.height = height
         self.frameIndex = 0
@@ -144,10 +144,18 @@ final class Encoder {
             return (status, candidate)
         }
 
-        let hardwareSpecification = [
+        // Standard VideoToolbox streams can leave several frames buffered in
+        // Chrome even with reordering off. Request the interactive encoder first.
+        var hardwareSpecification = [
             kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: true
-        ] as CFDictionary
-        var (status, created) = makeSession(specification: hardwareSpecification)
+        ]
+        if #available(macOS 11.3, *), lowLatency {
+            hardwareSpecification[kVTVideoEncoderSpecification_EnableLowLatencyRateControl] = true
+        }
+        var (status, created) = makeSession(specification: hardwareSpecification as CFDictionary)
+        if lowLatency && (status != noErr || created == nil) {
+            return createSession(width: width, height: height, lowLatency: false)
+        }
         if status != noErr || created == nil {
             let softwareSpecification = [
                 kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: false
@@ -169,7 +177,7 @@ final class Encoder {
         // over throughput; an unbounded encoder queue makes interaction appear
         // progressively slower even when the source frame rate is healthy.
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxFrameDelayCount, value: 1 as CFNumber)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_ProfileLevel, value: kVTProfileLevel_H264_Baseline_AutoLevel)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_ProfileLevel, value: lowLatency ? kVTProfileLevel_H264_High_AutoLevel : kVTProfileLevel_H264_Baseline_AutoLevel)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: frameRate as CFNumber)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: (frameRate * 2) as CFNumber)
@@ -183,7 +191,7 @@ final class Encoder {
         if prepareStatus != noErr {
             fputs("Unable to prepare VideoToolbox encoder: \(prepareStatus)\n", stderr)
             finish()
-            return false
+            return lowLatency && createSession(width: width, height: height, lowLatency: false)
         }
         pixelBufferPool = VTCompressionSessionGetPixelBufferPool(created)
         return true

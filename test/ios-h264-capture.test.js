@@ -22,6 +22,20 @@ function makeJpeg(width = 160, height = 240) {
     return jpeg.encode({data, width, height}, 70).data
 }
 
+test('accepts early WDA frames without letting bursts exceed the target rate', t => {
+    const capture = new IosH264Capture({frameRate: 30})
+    const frame = makeJpeg()
+    const accepted = []
+    let now = 0
+    t.mock.method(Date, 'now', () => now)
+    capture.process = {stdin: {writable: true}}
+    capture.enqueueJpegFrame = () => accepted.push(now)
+    for (now of [0, 31, 64, 67, 100, 112, 1000, 1001, 1033]) {
+        capture.onJpegFrame(frame)
+    }
+    assert.deepEqual(accepted, [0, 31, 64, 100, 1000, 1033])
+})
+
 function encodeFrame(binary, frame, timeoutMs = 30000) {
     return new Promise((resolve, reject) => {
         const child = spawn(binary, ['500000', '10', '320'], {stdio: ['pipe', 'pipe', 'pipe']})

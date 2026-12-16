@@ -37,10 +37,17 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 fi
 
 pbxproj="WebDriverAgent.xcodeproj/project.pbxproj"
+patch_file="$SCRIPT_DIR/wda-screen-points.patch"
+patch_hash=""
+# Only patch the release whose gesture implementation we tested.
+if [ "$version" = "17.3.2" ]; then
+  patch_hash="$(shasum -a 256 "$patch_file" | cut -d' ' -f1)"
+fi
 
 # Keep an up-to-date copy untouched so Xcode DerivedData stays valid.
 if [ "$force" -eq 0 ] && [ -f "$dest/$pbxproj" ] && \
-  [ "$(cat "$dest/$VERSION_MARKER" 2>/dev/null || true)" = "$version" ]; then
+  [ "$(cat "$dest/$VERSION_MARKER" 2>/dev/null || true)" = "$version" ] && \
+  [ "$(cat "$dest/.mercury-screen-patch" 2>/dev/null || true)" = "$patch_hash" ]; then
   echo "WebDriverAgent $version is already present in $dest."
   exit 0
 fi
@@ -55,6 +62,11 @@ tar -xzf "$work_dir/$tarball" -C "$work_dir"
 if [ ! -f "$work_dir/package/$pbxproj" ]; then
   echo "ERROR: $PACKAGE_NAME@$version does not contain $pbxproj." >&2
   exit 1
+fi
+
+if [ -n "$patch_hash" ]; then
+  (cd "$work_dir/package" && patch -p0 < "$patch_file")
+  printf '%s\n' "$patch_hash" > "$work_dir/package/.mercury-screen-patch"
 fi
 
 # npm normalizes file times in package tarballs; give the new sources a fresh

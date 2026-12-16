@@ -143,10 +143,11 @@ test('keeps the selected iPad pane coordinates and duration for a long vertical 
 
     assert.equal(requests.length, 1)
     assert.equal(requests[0].uri, 'http://127.0.0.1:8100/session/gesture-session/actions')
+    assert.equal(requests[0].body.actions[0].id, 'mercury-screen')
     assert.deepEqual(requests[0].body.actions[0].actions, [
         {type: 'pointerMove', duration: 0, x: 123, y: 944},
         {type: 'pointerDown', button: 0},
-        {type: 'pause', duration: 40},
+        {type: 'pause', duration: 0},
         {type: 'pointerMove', duration: 120, x: 123, y: 236},
         {type: 'pointerUp'}
     ])
@@ -317,6 +318,7 @@ test('does not classify keyboard actions as pointer gestures', () => {
 
 test('taps with a single down/up pair and no redundant pointer move', () => {
     const body = buildTapActions(120, 340)
+    assert.equal(body.actions[0].id, 'mercury-screen')
     assert.equal(isPointerAction(body), true)
     assert.deepEqual(body.actions[0].actions, [
         {type: 'pointerMove', duration: 0, x: 120, y: 340},

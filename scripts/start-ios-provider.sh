@@ -166,7 +166,8 @@ ios_provider_args=(
   --connect-push tcp://127.0.0.1:7270
   --storage-url http://localhost:7100/
   --screen-jpeg-quality "${SCREEN_JPEG_QUALITY:-15}"
-  --screen-frame-rate "${SCREEN_FRAME_RATE:-15}"
+  --screen-frame-rate "${IOS_SCREEN_FRAME_RATE:-30}"
+  --screen-mirror-frame-rate "${IOS_SCREEN_MIRROR_FRAME_RATE:-60}"
   --screen-webrtc "${SCREEN_WEBRTC_ENABLED:-true}"
   --screen-webrtc-bitrate "${SCREEN_WEBRTC_BITRATE:-1500000}"
   --screen-webrtc-max-size "${SCREEN_WEBRTC_MAX_SIZE:-1280}"
