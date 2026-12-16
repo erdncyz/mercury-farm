@@ -1,6 +1,6 @@
 --- WebDriverAgentLib/Utilities/FBW3CActionsSynthesizer.m
 +++ WebDriverAgentLib/Utilities/FBW3CActionsSynthesizer.m
-@@ -895,0 +896,46 @@
+@@ -895,0 +896,65 @@
 +  // Mercury sends screen points in the current interface orientation. Resolving
 +  // them again through XCUIElement incurs several snapshots per pointer move.
 +  // Keep XCTest's normal coordinate routing for other clients and displays.
@@ -31,7 +31,25 @@
 +      double hold = [actionItems[2][@"duration"] doubleValue];
 +      if (valid && [start[@"duration"] doubleValue] == 0 && hold >= 0 && hold <= 1000
 +          && [end[@"duration"] doubleValue] >= 0 && [end[@"duration"] doubleValue] <= 1500) {
-+        CGPoint point = CGPointMake([start[@"x"] doubleValue], [start[@"y"] doubleValue]);
++        // XCPointerEventPath takes native portrait points, even for a rotated
++        // event record. Invert FBRectFromPortraitCoordinates for both endpoints.
++        UIInterfaceOrientation orientation = self.application.interfaceOrientation;
++        CGAffineTransform transform = CGAffineTransformIdentity;
++        if (UIInterfaceOrientationIsLandscape(orientation) || orientation == UIInterfaceOrientationPortraitUpsideDown) {
++          XCUIScreen *screen = coordinateContext.screen;
++          CGSize pixels = screen.bounds.size;
++          CGFloat scale = screen.scale;
++          CGFloat w = MIN(pixels.width, pixels.height) / scale;
++          CGFloat h = MAX(pixels.width, pixels.height) / scale;
++          if (orientation == UIInterfaceOrientationLandscapeRight) {
++            transform = CGAffineTransformMake(0, 1, -1, 0, w, 0);
++          } else if (orientation == UIInterfaceOrientationLandscapeLeft) {
++            transform = CGAffineTransformMake(0, -1, 1, 0, 0, h);
++          } else {
++            transform = CGAffineTransformMake(-1, 0, 0, -1, w, h);
++          }
++        }
++        CGPoint point = CGPointApplyAffineTransform(CGPointMake([start[@"x"] doubleValue], [start[@"y"] doubleValue]), transform);
 +        XCPointerEventPath *path = [[XCPointerEventPath alloc] initForTouchAtPoint:point offset:0];
 +        double offset = FBMillisToSeconds(hold);
 +        if (swipe) {
@@ -39,7 +57,8 @@
 +            [path moveToPoint:point atOffset:offset];
 +          }
 +          offset += FBMillisToSeconds([end[@"duration"] doubleValue]);
-+          [path moveToPoint:CGPointMake([end[@"x"] doubleValue], [end[@"y"] doubleValue]) atOffset:offset];
++          CGPoint target = CGPointMake([end[@"x"] doubleValue], [end[@"y"] doubleValue]);
++          [path moveToPoint:CGPointApplyAffineTransform(target, transform) atOffset:offset];
 +        }
 +        [path liftUpAtOffset:offset];
 +        return @[path];
