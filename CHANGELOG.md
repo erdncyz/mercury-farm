@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.3] — 2026-12-16
+
+### Fixed / Düzeltildi
+
+- Fixed devices staying in "Preparing" after Homebrew upgrades Node.js while a provider is running. Providers now start device workers with the Node.js on `PATH` when the original binary has been removed.
+- Provider çalışırken Homebrew Node.js'i güncellediğinde cihazların "Preparing" durumunda kalması düzeltildi. Eski Node.js dosyası silinmişse provider artık cihaz süreçlerini `PATH` üzerindeki Node.js ile başlatıyor.
+
 ## [0.17.2] — 2026-12-16
 
 ### Fixed / Düzeltildi
