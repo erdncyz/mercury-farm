@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-12-17
+
+### Added / Eklendi
+
+- Admins can open Usage at `/usage`, expand individual log entries and clear all stored logs after confirmation.
+- Yöneticiler `/usage` üzerinden kullanım verilerine erişebilir, log satırlarının detayını açabilir ve onay vererek kayıtlı tüm logları silebilir.
+
+### Changed / Değişti
+
+- Android and iOS screen quality adapts to the connection. The previous stream stays active until the next encoder has a usable frame. Stalled native iOS streams can switch to WDA.
+- Android ve iOS görüntü kalitesi bağlantıya göre otomatik ayarlanır. Yeni yayın görüntü verene kadar önceki yayın korunur. iOS görüntüsü takıldığında WDA devreye girebilir.
+- The log viewer shows device names when available and counts matching warnings, errors and fatal events across pages. New INFO events are excluded from log storage.
+- Log ekranı bilinen cihaz adlarını gösterir ve tüm sayfalardaki eşleşen WARN, ERROR ve FATAL kayıtlarını sayar. Yeni INFO kayıtları saklanmaz.
+
+### Fixed / Düzeltildi
+
+- Opening or refreshing `/log` loads the admin viewer. Releasing a device returns to Devices even after visiting Logs or Usage.
+- `/log` açıldığında veya yenilendiğinde yönetici ekranı yüklenir. Logs veya Usage üzerinden geçilse bile cihaz bırakıldığında cihaz listesine dönülür.
+
 ## [0.18.1] — 2026-12-17
 
 ### Fixed / Düzeltildi

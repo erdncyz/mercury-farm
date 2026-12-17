@@ -1,12 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createLogBuffer, logsHandler, prepareLogs, trimLogs} from '../lib/units/log/mercury.js'
+import {clearLogsHandler, createLogBuffer, logsHandler, prepareLogs, trimLogs} from '../lib/units/log/mercury.js'
 
-test('limits batches, reserves error capacity, removes secrets and skips debug', async() => {
+test('limits batches, reserves error capacity, removes secrets and skips debug and info', async() => {
     const batches = []
     const {record, flush} = createLogBuffer({insertMany: rows => batches.push(rows)})
     record({priority: 1, message: 'debug'})
     for (let i = 0; i < 2000; i++) record({priority: 3, message: 'info'})
+    record({priority: 4, message: 'info'})
+    await flush()
+    assert.equal(batches.length, 0)
+    for (let i = 0; i < 2000; i++) record({priority: 5, message: 'warning'})
     record({priority: 6, message: 'Authorization: Bearer private'})
     record({priority: 7, serial: 'phone', tag: 'provider', message: 'Device worker failed'})
     assert.equal(batches.length, 0)
@@ -26,7 +30,7 @@ async function request(collection, privilege, query = {}) {
 
 test('denies non-admin access and rejects malformed filters before reading logs', async() => {
     for (const role of [undefined, 'user', 'moderator']) assert.equal(await request(null, role), 403)
-    for (const query of [{before: 'bad'}, {level: 'DBG'}, {q: ['bad']}, {hours: '999'}, {serial: {$ne: ''}}]) {
+    for (const query of [{before: 'bad'}, {level: 'DBG'}, {level: 'INFO'}, {q: ['bad']}, {hours: '999'}, {serial: {$ne: ''}}]) {
         assert.equal(await request(null, 'admin', query), 400)
     }
 })
@@ -42,16 +46,39 @@ test('retention and searches on MongoDB', {skip: !process.env.MERCURY_TEST_MONGO
     await prepareLogs(collection)
     assert.ok((await collection.indexes()).some(index => index.expireAfterSeconds === 604800))
     const {record, flush} = createLogBuffer(collection)
-    for (let i = 0; i < 105; i++) record({priority: 3, serial: 'abc', tag: 'ios', message: 'WDA [12]'})
+    for (let i = 0; i < 105; i++) record({priority: 5, serial: 'abc', tag: 'ios', message: 'WDA [12]'})
     record({priority: 6, serial: 'xyz', message: 'Offline'})
     await flush()
+    await collection.insertOne({time: new Date(), level: 'INFO', message: 'legacy'})
     await trimLogs(collection)
-    const filter = {q: 'wda [12]', serial: 'abc', source: 'ios', level: 'INFO'}
+    const filter = {q: 'wda [12]', serial: 'abc', source: 'ios', level: 'WARN'}
     const first = await request(collection, 'admin', filter)
     assert.equal(first.rows.length, 100)
     assert.equal(first.more, true)
+    assert.deepEqual(first.counts, {total: 105, WARN: 105, ERROR: 0, FATAL: 0})
+    const errors = await request(collection, 'admin', {level: 'ERROR'})
+    assert.equal(errors.rows.length, 1)
+    assert.deepEqual(errors.counts, {total: 106, WARN: 105, ERROR: 1, FATAL: 0})
     const next = await request(collection, 'admin', {...filter, before: first.rows.at(-1).id.toString()})
     assert.equal(next.rows.length, 5)
     assert.equal(next.more, false)
+    assert.deepEqual(next.counts, first.counts)
     assert.equal((await request(collection, 'admin', {q: '.*'})).rows.length, 0)
+})
+
+test('clearing all logs requires an admin and explicit confirmation', async() => {
+    const calls = []
+    const clear = clearLogsHandler({deleteMany: filter => {
+        calls.push(filter)
+        return {deletedCount: 42}
+    }})
+    const res = {set() {}, sendStatus: code => code, json: value => value}
+    const run = (privilege, confirmAll, query = {}) => clear({user: {privilege}, body: {confirmAll}, query}, res)
+    assert.equal(await run('user', true), 403)
+    assert.equal(await run('admin', undefined), 400)
+    assert.equal(await run('admin', 'true'), 400)
+    assert.equal(await run('admin', true, {level: 'WARN'}), 400)
+    assert.deepEqual(calls, [])
+    assert.deepEqual(await run('admin', true), {deletedCount: 42})
+    assert.deepEqual(calls, [{}])
 })
