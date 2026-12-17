@@ -7,6 +7,12 @@ import ImageIO
 
 private let annexBStartCode = Data([0, 0, 0, 1])
 
+// The parent allows one outstanding JPEG. A skipped frame must also release
+// that slot. Type 2 has no payload and never goes to the video decoder.
+private func skipFrame() {
+    FileHandle.standardOutput.write(Data([2, 0, 0, 0, 0]))
+}
+
 private func readExact(_ handle: FileHandle, count: Int) -> Data? {
     var result = Data()
     while result.count < count {
@@ -66,7 +72,7 @@ final class Encoder {
             let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
             let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else {
-            return
+            return skipFrame()
         }
 
         let turned = rotation == 90 || rotation == 270
@@ -76,12 +82,12 @@ final class Encoder {
         )
         if session == nil || dimensions.width != width || dimensions.height != height {
             finish()
-            guard createSession(width: dimensions.width, height: dimensions.height) else { return }
+            guard createSession(width: dimensions.width, height: dimensions.height) else { return skipFrame() }
         }
 
         guard let pixelBuffer = makePixelBuffer(image: image, width: width, height: height),
               let session else {
-            return
+            return skipFrame()
         }
 
         let pts = CMTime(value: frameIndex, timescale: CMTimeScale(frameRate))
@@ -98,6 +104,7 @@ final class Encoder {
         )
         if status != noErr {
             fputs("VideoToolbox encode failed: \(status)\n", stderr)
+            skipFrame()
         }
     }
 
@@ -115,7 +122,7 @@ final class Encoder {
         self.frameIndex = 0
 
         let outputCallback: VTCompressionOutputCallback = { refcon, _, status, _, sampleBuffer in
-                guard status == noErr, let refcon, let sampleBuffer else { return }
+                guard status == noErr, let refcon, let sampleBuffer else { return skipFrame() }
                 Unmanaged<Encoder>.fromOpaque(refcon).takeUnretainedValue().write(sampleBuffer)
             }
         let refcon = Unmanaged.passUnretained(self).toOpaque()
@@ -275,7 +282,7 @@ final class Encoder {
     private func write(_ sampleBuffer: CMSampleBuffer) {
         guard CMSampleBufferDataIsReady(sampleBuffer),
               let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else {
-            return
+            return skipFrame()
         }
         let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
         let attachment = (attachments as? [[CFString: Any]])?.first
@@ -318,7 +325,7 @@ final class Encoder {
             totalLengthOut: &totalLength,
             dataPointerOut: &dataPointer
         ) == kCMBlockBufferNoErr, let dataPointer else {
-            return
+            return skipFrame()
         }
 
         let bytes = UnsafeRawPointer(dataPointer).assumingMemoryBound(to: UInt8.self)
@@ -329,13 +336,13 @@ final class Encoder {
                 Int(bytes[offset + 2]) << 8 |
                 Int(bytes[offset + 3])
             offset += 4
-            guard nalLength > 0, offset + nalLength <= totalLength else { return }
+            guard nalLength > 0, offset + nalLength <= totalLength else { return skipFrame() }
             accessUnit.append(annexBStartCode)
             accessUnit.append(bytes.advanced(by: offset), count: nalLength)
             offset += nalLength
         }
 
-        guard !accessUnit.isEmpty, accessUnit.count <= Int(UInt32.max) else { return }
+        guard !accessUnit.isEmpty, accessUnit.count <= Int(UInt32.max) else { return skipFrame() }
         var output = Data([isKeyframe ? 1 : 0])
         appendUInt32BE(UInt32(accessUnit.count), to: &output)
         output.append(accessUnit)

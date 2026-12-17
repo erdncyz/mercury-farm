@@ -12,6 +12,7 @@ import wireutil from '../../wire/util.js'
 import {
     DeviceRegisteredMessage,
     DeviceAbsentMessage,
+    DeviceLogMessage,
     DeviceStatusMessage,
     DeviceIosIntroductionMessage,
     ProviderIosMessage,
@@ -242,6 +243,11 @@ export default async (options: Options): Promise<void> => {
         },
         onError: async(id, context, error) => {
             log.error('iOS Device process "%s" error: %s', id, error.message)
+            push.send([wireutil.global, wireutil.pack(DeviceLogMessage, {
+                serial: id, timestamp: Date.now() / 1000, pid: process.pid,
+                priority: error.name === 'ExitError' ? 7 : 6,
+                tag: 'ios-provider', identifier: id, message: 'Device worker failed: ' + error.message
+            })])
             push.send([
                 wireutil.global,
                 wireutil.pack(DeviceStatusMessage, {serial: id, status: DeviceStatus.PREPARING})

@@ -1,4 +1,3 @@
-import util from 'util'
 import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
 import {JoinGroupByAdbFingerprintMessage} from '../../../wire/wire.js'
@@ -68,35 +67,41 @@ export default syrup.serial()
             start: () => new Promise((resolve, reject) => {
                 log.info('Starting connect plugin')
 
-                // If Auth failed - the entire unit device will fall
-                // TODO: fix
-                const auth = (key: Key) => new Promise<void>(async(resolve, reject) => {
-                    // TODO: Dangerous, discuss and remove
-                    router.on(AdbKeysUpdatedMessage, () => notify(key))
-                    await notify(key)
-
-                    if (plugin.auth(key)) {
-                        resolve()
+                // Rejoining via AutoGroupMessage can replace the automation
+                // group or its authentication policy on an ADB reconnect.
+                const auth = async(key: Key) => {
+                    if (registeredKeys.has(key.fingerprint)) {
                         return
                     }
+                    pendingKey = key
+                    await notify(key)
+                    if (!plugin.auth(key)) {
+                        throw new Error('Auth failed')
+                    }
+                }
 
-                    // Connection rejected by user-defined auth handler
-                    reject('Auth failed')
-                })
-
-                activeServer = adb.createTcpUsbBridge(plugin.serial, {auth})
-                    .on('listening', () => resolve(plugin.url))
-                    .on('error', reject)
+                let listening = false
+                const server = adb.createTcpUsbBridge(plugin.serial, {auth})
+                    .once('listening', () => {
+                        listening = true
+                        log.info(`Listening on port ${plugin.port}`)
+                        resolve(plugin.url)
+                    })
+                    .on('error', error => {
+                        log.error('ADB bridge error for %s: %s', plugin.serial, error.message)
+                        if (!listening) {
+                            activeServer = null
+                            reject(error)
+                        }
+                    })
                     .on('connection', conn => {
                         // @ts-ignore
                         log.info('New remote ADB connection from %s', conn.remoteAddress)
                         conn.on('userActivity', () => group.keepalive())
                     })
 
-                activeServer!.listen(plugin.port)
-
-                log.info(util.format('Listening on port %d', plugin.port))
-                resolve(plugin.url)
+                activeServer = server
+                server.listen(plugin.port)
             }),
             stop: async() => {
                 if (!activeServer) {
@@ -105,8 +110,7 @@ export default syrup.serial()
 
                 log.info('Stop connect plugin')
 
-                // TODO: Not ideal way, need WireRouter.once
-                router.removeAllListeners(AdbKeysUpdatedMessage)
+                pendingKey = null
 
                 const waitServerClose = new Promise<void>((resolve) => {
                     activeServer!.on('close', () => {
@@ -127,25 +131,30 @@ export default syrup.serial()
             }
         }
 
-        group.on('join', (group, keys) =>
-            plugin.auth = key => {
-                if (keys?.length && !keys.includes(key.fingerprint)) {
-                    log.error('Invalid RSA key. Somebody else took the device')
-                    return false
-                }
-                return true
+        let registeredKeys = new Set<string>()
+        let pendingKey: Key | null = null
+        router.on(AdbKeysUpdatedMessage, () => {
+            if (pendingKey) {
+                void notify(pendingKey).catch(error => log.error('ADB notification failed: %s', error))
             }
-        )
+        })
 
-        group.on('autojoin', (id, joined) =>
-            plugin.auth = key => {
-                if (id === key.fingerprint && joined) {
-                    return true
-                }
-                log.error('Device is already in use')
-                return false
+        group.on('join', (_, keys) => {
+            registeredKeys = new Set(keys)
+            pendingKey = null
+            plugin.auth = key => !registeredKeys.size || registeredKeys.has(key.fingerprint)
+        })
+
+        group.on('autojoin', (id, joined) => {
+            if (!joined && !registeredKeys.size) {
+                plugin.auth = () => false
             }
-        )
+            if (joined) {
+                registeredKeys = new Set([id])
+                pendingKey = null
+                plugin.auth = key => registeredKeys.has(key.fingerprint)
+            }
+        })
 
         connector.init({
             serial: options.serial,
@@ -157,6 +166,8 @@ export default syrup.serial()
 
         lifecycle.observe(() => connector.stop())
         group.on('leave', () => {
+            registeredKeys.clear()
+            pendingKey = null
             connector.stop()
             plugin.auth = (key) => false
         })

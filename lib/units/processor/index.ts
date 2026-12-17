@@ -1,3 +1,4 @@
+import {startLogs} from '../log/mercury.js'
 import Promise from 'bluebird'
 import logger from '../../util/logger.js'
 import wire from '../../wire/index.js'
@@ -74,6 +75,7 @@ export default db.ensureConnectivity(async(options: Options) => {
     }
 
     await db.connect()
+    const record = startLogs(db.collection('mercuryLogs'), logger, 'processor')
 
     // App side
     const appDealer = zmqutil.socket('dealer')
@@ -125,7 +127,7 @@ export default db.ensureConnectivity(async(options: Options) => {
         .on(GroupChangeMessage, defaultWireHandler)
         .on(DeviceGroupChangeMessage, defaultWireHandler)
         .on(GroupUserChangeMessage, defaultWireHandler)
-        .on(DeviceLogMessage, defaultWireHandler)
+        .on(DeviceLogMessage, (_, message) => record(message))
         .on(TransactionProgressMessage, defaultWireHandler)
         .on(TransactionDoneMessage, defaultWireHandler)
         .on(TransactionTreeMessage, defaultWireHandler)
@@ -153,10 +155,12 @@ export default db.ensureConnectivity(async(options: Options) => {
             dbapi.initializeIosDeviceState(options.publicIp, message)
         })
         .on(DevicePresentMessage, async (channel, message, data) => {
+            record({serial: message.serial, tag: 'device', priority: 3, message: 'Device connected'})
             await dbapi.setDevicePresent(message.serial)
             appDealer.send([channel, data])
         })
         .on(DeviceAbsentMessage, async (channel, message, data) => {
+            record({serial: message.serial, tag: 'device', priority: 5, message: 'Device disconnected'})
             await dbapi.setDeviceAbsent(message.serial)
             await UsageModel.finishUsageSession(message.serial, 'absent')
             appDealer.send([channel, data])
@@ -166,6 +170,7 @@ export default db.ensureConnectivity(async(options: Options) => {
             appDealer.send([channel, data])
         })
         .on(DeviceReadyMessage, async (channel, message, data) => {
+            record({serial: message.serial, tag: 'device', priority: 3, message: 'Device ready'})
             await dbapi.setDeviceReady(message.serial, message.channel)
             devDealer.send([message.channel, wireutil.envelope(new wire.ProbeMessage())])
             appDealer.send([channel, data])

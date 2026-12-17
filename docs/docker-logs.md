@@ -58,3 +58,32 @@ docker logs --tail 100 mercury-websocket
 # Show logs from the last 5 minutes / Son 5 dakikanın loglarını göster
 docker logs --since 5m mercury-provider
 ```
+
+## Mercury Logs
+
+Open `https://<Mercury-IP>/log` with an admin account. The Logs link appears
+in the header for admins. The API checks the current account on every request.
+The default mock login accepts an email without proving ownership. Use verified
+authentication on shared networks. The macOS Compose file publishes MongoDB
+and the internal message ports on loopback for the local iOS provider.
+
+The panel reads new events from the processor, API and WebSocket services.
+It includes device connections, disconnects, device worker failures and
+Mercury device plug-in logs. A fatal worker exit does not establish that the
+phone or a mobile application crashed. The panel does not start Logcat or
+iOS syslog streams, import earlier Docker logs or collect OS crash reports.
+
+- Select a severity, click a serial or source for an exact match, or search
+  messages by literal substring. Counts and JSON downloads cover the current
+  page of up to 100 entries. Live refresh runs every five seconds on the visible
+  first page.
+- Each service buffers up to 250 entries per five-second batch, reserving the
+  last 100 slots for warnings and failures. Debug and verbose entries are skipped.
+  Overload can drop events. Unflushed events may be lost on process exit.
+- MongoDB expires records after seven days. The API trims older records above
+  150,000 approximately once per minute. Actual disk usage depends on message
+  sizes, indexes and storage overhead. Treat exports as sensitive.
+
+For a source installation, rebuild with `npm run stack:up:macos` from the root
+with the matching UI checkout. Restart the host iOS provider using the updated
+code to include iOS worker failures.

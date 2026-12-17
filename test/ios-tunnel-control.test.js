@@ -71,3 +71,21 @@ test('the tunnel daemon restarts tunnel-creation on request, at most once per co
     daemon.kill('SIGTERM')
     assert.equal(await exited, 0)
 })
+
+test('tunnel daemon survives a missing Node executable on the launchd PATH', async(t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'mercury-missing-node-'))
+    t.after(() => rm(dir, {recursive: true, force: true}))
+    const daemon = spawn(process.execPath, ['scripts/ios-tunnel-daemon.mjs'], {
+        env: {...process.env, PATH: dir, MERCURY_TUNNEL_CONTROL_PORT: '42998'},
+        stdio: ['ignore', 'pipe', 'pipe']
+    })
+    t.after(() => daemon.kill('SIGKILL'))
+    const exited = new Promise(resolve => daemon.once('exit', resolve))
+    const line = await Promise.race([
+        new Promise(resolve => daemon.stdout.once('data', data => resolve(data.toString()))),
+        exited.then(() => 'exited')
+    ])
+    assert.match(line, /ENOENT/)
+    daemon.kill('SIGTERM')
+    assert.equal(await exited, 0)
+})

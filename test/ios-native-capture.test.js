@@ -260,3 +260,13 @@ test('a tunnel that stays broken after one restart fails startup', async() => {
     await assert.rejects(capture.start(), /ECONNRESET/)
     assert.equal(restarts, 1)
 })
+
+test('display still closes when the tunnel disappears during native capture cleanup', async() => {
+    const capture = new IosNativeH264Capture()
+    let closed = false
+    capture.capture = {stop: async() => { throw new Error('read ECONNRESET') }}
+    capture.display = {close: async() => { closed = true }}
+    capture.stop()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(closed, true)
+})

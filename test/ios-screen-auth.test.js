@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {NoGroupError} from '../lib/util/grouputil.js'
-import {authorizeIosScreen} from '../lib/units/ios-device/plugins/screen/authorize-screen.js'
+import {authorizeIosScreen, trackIosViewers} from '../lib/units/ios-device/plugins/screen/authorize-screen.js'
 
 function options(overrides = {}) {
     return {
@@ -90,4 +90,31 @@ test('rechecks ownership after session startup', async() => {
             isAutomation: () => false},
         startSession: async() => { owned = false }
     })), error => error.code === 1008)
+})
+
+test('closing an automation viewer never stops Appium even after group release', () => {
+    let automation = true
+    const add = trackIosViewers({isAutomation: () => automation}, {sessionId: 'appium'})
+    const leave = add()
+    automation = false
+    assert.equal(leave()(), false)
+})
+
+test('only the last manual viewer can stop the same session after async cleanup', () => {
+    const client = {sessionId: 'manual'}
+    const add = trackIosViewers({isAutomation: () => false}, client)
+    const first = add()
+    const second = add()
+    const stopFirst = first()
+    assert.equal(stopFirst(), false)
+    const stopSecond = second()
+    assert.equal(stopFirst(), false)
+    assert.equal(stopSecond(), true)
+    const third = add()
+    assert.equal(stopSecond(), false)
+    const stopThird = third()
+    assert.equal(stopThird(), true)
+    assert.equal(stopSecond(), false)
+    client.sessionId = 'another-session'
+    assert.equal(stopThird(), false)
 })

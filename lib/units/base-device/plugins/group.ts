@@ -104,6 +104,8 @@ export default syrup.serial()
                 return this.currentGroup
             }
 
+            ownsChannel = (channel: string) => this.currentGroup?.group === channel
+
             isAutomation = () => this.currentUsage === 'automation'
 
             join = async(newGroup: GroupState, timeout: number, usage: string, keys: string[]) => {
@@ -291,25 +293,22 @@ export default syrup.serial()
                 }
             })
 
-        // @ts-ignore
-        channels.on('timeout', async(channel) => {
-            const currentGroup = await plugin.get()
-            if (currentGroup && channel === currentGroup.group) {
-                plugin.leave('automatic_timeout')
-            }
-        })
-
-        lifecycle.observe(async() => {
+        // A queued timeout or shutdown can arrive after a manual release.
+        const leaveIfOwned = async(reason: string, channel?: string) => {
             try {
-                await plugin.leave('device_absent')
+                if (channel && !plugin.ownsChannel(channel)) {
+                    return
+                }
+                await plugin.leave(reason)
             }
             catch (err: any) {
-                log.error('Failed leave from group on process exit: %s', err?.message)
-                if (err instanceof grouputil.NoGroupError) {
-                    return true
+                if (!(err instanceof grouputil.NoGroupError)) {
+                    log.error('Failed to leave group (%s): %s', reason, err?.message)
                 }
             }
-        })
+        }
+        channels.on('timeout', (channel: string) => leaveIfOwned('automatic_timeout', channel))
+        lifecycle.observe(() => leaveIfOwned('device_absent'))
 
         return plugin
     })

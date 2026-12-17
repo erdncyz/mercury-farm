@@ -315,3 +315,62 @@ test('re-encodes a WDA JPEG frame as Annex-B H.264 with VideoToolbox', {timeout:
     assert.ok(nalTypes.includes(8), `missing PPS in NAL types: ${nalTypes}`)
     assert.ok(nalTypes.includes(5), `missing IDR in NAL types: ${nalTypes}`)
 })
+
+test('a rejected JPEG releases the next queued frame with the real Swift encoder', {timeout: 45000}, async(t) => {
+    const capture = new IosH264Capture()
+    capture.openMjpegStream = () => {}
+    t.after(() => capture.stop())
+    const result = Promise.withResolvers()
+    capture.on('error', result.reject)
+    capture.on('packet', packet => {
+        if (!packet.config) result.resolve(packet)
+    })
+    await capture.start()
+    capture.enqueueJpegFrame(Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
+    capture.enqueueJpegFrame(makeJpeg())
+    assert.equal((await result.promise).keyframe, true)
+    assert.equal(capture.encoderRestarts, 0)
+    assert.equal(capture.encoderFrameInFlight, false)
+})
+
+test('a wedged encoder restarts in place and ignores late packets before bounded fallback', async(t) => {
+    t.mock.timers.enable({apis: ['Date', 'setInterval'], now: 1000})
+    const children = []
+    const errors = []
+    const capture = new IosH264Capture({stallTimeoutMs: 3000}, {
+        resolveBinary: async() => 'fake-encoder',
+        spawn: () => {
+            const child = Object.assign(new EventEmitter(), {
+                stdout: new EventEmitter(), stderr: new EventEmitter(),
+                stdin: Object.assign(new EventEmitter(), {writable: true, write: t.mock.fn(), end() {}}),
+                kill: t.mock.fn()
+            })
+            children.push(child)
+            return child
+        }
+    })
+    capture.openMjpegStream = t.mock.fn()
+    capture.on('error', error => errors.push(error))
+    await capture.start()
+    capture.enqueueJpegFrame(Buffer.from('lost'))
+    capture.enqueueJpegFrame(Buffer.from('newest'))
+    children[0].stdout.emit('data', Buffer.from([1, 0]))
+    t.mock.timers.tick(2000)
+    capture.onJpegFrame(Buffer.from('newest'))
+    t.mock.timers.tick(1000)
+    assert.equal(children.length, 2)
+    assert.equal(children[0].kill.mock.callCount(), 1)
+    assert.equal(children[1].stdin.write.mock.calls[0].arguments[0].subarray(4).toString(), 'newest')
+    children[0].emit('exit', null, 'SIGKILL')
+    children[0].stdout.emit('data', Buffer.from([2, 0, 0, 0, 0]))
+    assert.equal(capture.encoderFrameInFlight, true)
+    assert.equal(capture.output.length, 0)
+    for (let i = 0; i < 6; i++) {
+        capture.onJpegFrame(Buffer.from('fresh'))
+        t.mock.timers.tick(1000)
+    }
+    assert.equal(children.length, 3)
+    assert.equal(capture.openMjpegStream.mock.callCount(), 1)
+    assert.equal(errors.length, 1)
+    assert.equal(capture.stopped, true)
+})

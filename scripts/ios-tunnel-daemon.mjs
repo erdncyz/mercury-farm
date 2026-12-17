@@ -32,8 +32,12 @@ const log = message => console.log(`${new Date().toISOString()} mercury-ios-tunn
 
 function startTunnels() {
     // --reconnect-retries 0: recreate a tunnel whose forwarder died, for as long as the device is attached
-    child = spawn(process.execPath, [TUNNEL_SCRIPT, '--watch-devices', '--reconnect-retries', '0'], {stdio: 'inherit'})
-    child.on('exit', (code, signal) => {
+    // launchd sets PATH to the installed Node directory and system paths.
+    // Homebrew removes the versioned process.execPath during upgrades.
+    child = spawn('node', [TUNNEL_SCRIPT, '--watch-devices', '--reconnect-retries', '0'], {stdio: 'inherit'})
+    child.on('error', error => log(`tunnel-creation error: ${error.message}`))
+    // close also fires after a failed spawn, which has no exit event.
+    child.once('close', (code, signal) => {
         child = null
         if (stopping) {
             process.exit(0)
