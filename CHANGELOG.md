@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] — 2026-12-17
+
+### Added / Eklendi
+
+- Admins can search and export recent service and device logs at `/log`. Log entries expire after seven days.
+- Yöneticiler son yedi güne ait servis ve cihaz loglarını `/log` ekranından arayabilir ve dışa aktarabilir.
+
+### Fixed / Düzeltildi
+
+- Prevent duplicate ADB keys, improve Android remote control and MCP session recovery, and ignore expired reservations from earlier sessions.
+- Yinelenen ADB anahtarları engellendi. Android uzaktan kontrolü ve MCP oturum kurtarma iyileştirildi. Eski rezervasyonların yeni oturumları kapatması önlendi.
+- Recover stalled iOS video streams, isolate native capture crashes, and improve WDA, USB tunnel and device version handling.
+- Takılan iOS yayınları için kurtarma eklendi. Görüntü yakalama ayrı sürece taşındı. WDA bağlantısı, USB tüneli ve sürüm tespiti iyileştirildi.
+
+### Changed / Değişti
+
+- macOS Compose binds MongoDB and internal messaging ports to loopback. Check external integrations before upgrading.
+- macOS Compose artık MongoDB ve iç mesajlaşma portlarını yalnızca yerel erişime açıyor. Güncelleme öncesi harici entegrasyonları kontrol edin.
+
 ## [0.17.3] — 2026-12-16
 
 ### Fixed / Düzeltildi

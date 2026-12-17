@@ -1,3 +1,4 @@
+import {migrateAdbKeys} from './adb-keys.js'
 import {Db, MongoServerError} from 'mongodb'
 import logger from '../util/logger.js'
 import tables from './tables.ts'
@@ -45,5 +46,6 @@ export default async function setupDb(conn: Db): Promise<Db> {
         )
     )
 
+    await migrateAdbKeys(conn.collection('users'), log)
     return conn
 }

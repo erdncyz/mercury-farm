@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import net from 'node:net'
+import http from 'node:http'
 import test from 'node:test'
 import wdaClientPlugin, {
     buildAppSwitcherGesture,
@@ -563,4 +564,75 @@ test('carries the per-user iOS screen capture mode over the wire', async() => {
     assert.equal(encode('auto').screenCaptureMode, 'auto')
     assert.equal(encode('').screenCaptureMode, '')
     assert.equal(encode(undefined).screenCaptureMode, undefined)
+})
+
+test('invalid WDA sessions recover once with a fresh URL and never replay mutations', async(t) => {
+    const {client} = await makeGestureClient(t)
+    delete client.handleRequest
+    const calls = []
+    const server = http.createServer((req, res) => {
+        calls.push(req.url)
+        res.setHeader('content-type', 'application/json')
+        if (req.url === '/session/new/rotation') {
+            res.end(JSON.stringify({value: {z: 90}}))
+            return
+        }
+        res.writeHead(404)
+        res.end(JSON.stringify({value: {error: 'invalid session id', message: 'Session does not exist'}}))
+    })
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    t.after(() => {
+        server.close()
+        server.closeAllConnections()
+    })
+    const base = `http://127.0.0.1:${server.address().port}`
+    let starts = 0
+    client.startSession = async() => {
+        starts++
+        client.sessionId = 'new'
+    }
+    const get = {method: 'GET', uri: base + '/session/gesture-session/rotation', json: true}
+    assert.deepEqual(await client.handleRequest(get), {value: {z: 90}})
+    assert.deepEqual(calls, ['/session/gesture-session/rotation', '/session/new/rotation'])
+    client.sessionId = 'gesture-session'
+    await client.handleRequest({...get, method: 'POST'})
+    assert.equal(calls.length, 3)
+    await client.handleRequest({...get, method: 'DELETE'})
+    assert.equal(starts, 2)
+    client.sessionId = 'gesture-session'
+    client.startSession = async() => { throw new Error('unavailable') }
+    assert.equal(await client.handleRequest(get), undefined)
+    assert.equal(calls.length, 5)
+})
+
+test('device info reports the installed iOS version instead of the WDA build SDK', async() => {
+    for (const version of ['26.7.3', '17.4']) {
+        const result = await resolveInfoSession({
+            getStatus: async() => ({sessionId: 'existing', value: {os: {version, sdkVersion: '27.2'}}}),
+            createSession: async() => assert.fail('must preserve the session')
+        })
+        assert.equal(result.sdkVersion, version)
+    }
+})
+
+test('rotation polls back off while WDA is unreachable, then resume on recovery', async(t) => {
+    const {client} = await makeGestureClient(t)
+    let now = 1000
+    t.mock.method(Date, 'now', () => now)
+    let calls = 0
+    client.handleRequest = async() => ++calls <= 2 ? null : {value: {z: 270}}
+    await client.getOrientation()
+    now += 400
+    await client.getOrientation()
+    assert.equal(calls, 1)
+    now += 400
+    await client.getOrientation()
+    now += 800
+    await client.getOrientation()
+    assert.equal(calls, 2)
+    now += 800
+    await client.getOrientation()
+    assert.equal(client.orientation, 'LANDSCAPE')
+    await client.getOrientation()
+    assert.equal(calls, 4)
 })

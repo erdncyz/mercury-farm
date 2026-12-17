@@ -317,3 +317,12 @@ test('drops an idle capture so a new capture mode is not masked by it', async() 
     assert.equal(RecordingCapture.instances[0].stopped, true)
     assert.equal(transport.capture, null)
 })
+
+test('capture failure reaches H.264 WebSocket viewers without a WebRTC peer', () => {
+    const transport = new AndroidWebRtcTransport({serial: 'ios-test'}, {H264Capture: FakeCapture}, {platform: 'iOS'})
+    const messages = []
+    transport.webSocketClients.set('viewer', {readyState: 1, send: data => messages.push(JSON.parse(data))})
+    transport.onCaptureError(new Error('encoder stalled'))
+    assert.equal(messages.length, 1)
+    assert.equal(messages[0].reason, 'capture_failed')
+})

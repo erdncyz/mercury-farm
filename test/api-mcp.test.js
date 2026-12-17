@@ -5,7 +5,7 @@ import test from 'node:test'
 import express from 'express'
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import {createMcpRouter} from '../lib/units/api/mcp.js'
+import {appiumConnection, createMcpRouter} from '../lib/units/api/mcp.js'
 
 async function listen(t, app) {
     const server = http.createServer(app).listen(0, '127.0.0.1')
@@ -30,7 +30,7 @@ async function startFarm(t, {privilege = 'user'} = {}) {
     ]}))
     upstream.get('/api/v1/autotests', (req, res) => res.status(403).json({success: false, description: 'quota reached'}))
     upstream.post('/api/v1/autotests/useDevice', (req, res) =>
-        res.json({success: true, remoteConnectUrl: req.body.serial === 'A1' ? 'farm:12010' : 'farm:18200'}))
+        res.json({success: true, platform: req.body.serial === 'A1' ? 'Android' : undefined, remoteConnectUrl: req.body.serial === 'A1' ? 'farm:12010' : 'farm:18200'}))
     upstream.get('/api/v1/devices/:serial', (req, res) =>
         res.json({device: {serial: req.params.serial, platform: req.params.serial === 'A1' ? 'Android' : 'iOS'}}))
 
@@ -107,17 +107,29 @@ test('reserve_devices maps arguments to the REST API and surfaces API errors', a
 })
 
 test('connect_device returns Appium capabilities for appium-mcp', async(t) => {
-    const client = await connect(t, (await startFarm(t)).mcpUrl)
+    const {mcpUrl, calls} = await startFarm(t)
+    const client = await connect(t, mcpUrl)
     const connectTo = async serial =>
         JSON.parse((await client.callTool({name: 'connect_device', arguments: {serial}})).content[0].text).appium
 
     const android = await connectTo('A1')
     assert.equal(android.platform, 'android')
-    assert.deepEqual(android.setup, ['adb connect farm:12010'])
+    assert.deepEqual(calls.map(call => call.path), ['/api/v1/autotests/useDevice'])
+    assert.deepEqual(android.setup, ['adb connect farm:12010', 'adb -s farm:12010 get-state',
+        'adb -s farm:12010 shell echo mercury-ready'])
+    assert.deepEqual(android.session, {
+        action: 'create', platform: 'android', capabilities: JSON.stringify(android.capabilities)
+    })
     assert.equal(android.capabilities['appium:udid'], 'farm:12010')
 
     const ios = await connectTo('I1')
     assert.equal(ios.platform, 'ios')
+    assert.equal(ios.statusUrl, 'http://farm:18200/status')
+    assert.deepEqual(JSON.parse(ios.session.capabilities), ios.capabilities)
     assert.equal(ios.capabilities['appium:webDriverAgentUrl'], 'http://farm:18200')
     assert.equal(ios.capabilities['appium:useNewWDA'], false)
+})
+
+test('unavailable ADB endpoints do not generate Appium commands', () => {
+    assert.throws(() => appiumConnection('Android', 'unavailable. Contact administrator'), /endpoint unavailable/)
 })

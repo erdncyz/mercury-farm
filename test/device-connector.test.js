@@ -135,7 +135,7 @@ test('concurrent failed starts acknowledge each caller and allow a subsequent re
     assert.equal(starts, 2)
 })
 
-async function createDeviceRequest({respondToConnect = true} = {}) {
+async function createDeviceRequest({respondToConnect = true, start = async() => URL} = {}) {
     const deviceChannel = 'test_device_channel'
     const user = {email: 'test@example.invalid', name: 'Test', group: 'test_group', adbKeys: []}
     const channelRouter = new EventEmitter()
@@ -171,7 +171,7 @@ async function createDeviceRequest({respondToConnect = true} = {}) {
     connector.init({
         serial: SERIAL,
         deviceType: DEVICE_TYPE.IOS,
-        handlers: {start: async() => URL, stop: async() => {}}
+        handlers: {start, stop: async() => {}}
     })
     return {
         connector,
@@ -233,6 +233,16 @@ test('useDevice still fails after 20 seconds when no connection confirmation arr
     t.mock.timers.tick(1)
     await failure
 
+    assert.equal(subscriptions.size, 0)
+    assert.equal(params.channelRouter.eventNames().length, 0)
+})
+
+test('useDevice fails immediately when the provider rejects startup', async(t) => {
+    t.mock.timers.enable({apis: ['setTimeout']})
+    const {subscriptions, params} = await createDeviceRequest({start: async() => {
+        throw new Error('Port already in use')
+    }})
+    await assert.rejects(useDevice(params), error => error === UseDeviceError.FAILED_CONNECT)
     assert.equal(subscriptions.size, 0)
     assert.equal(params.channelRouter.eventNames().length, 0)
 })

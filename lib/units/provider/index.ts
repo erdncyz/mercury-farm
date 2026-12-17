@@ -9,6 +9,7 @@ import ADBObserver, {ADBDevice} from './ADBObserver.js'
 import {
     DeviceRegisteredMessage,
     DeviceAbsentMessage,
+    DeviceLogMessage,
     DeviceIntroductionMessage,
     ProviderMessage,
     DeviceStatusMessage
@@ -108,6 +109,11 @@ export default async (options: Options): Promise<void> => {
         },
         onError: (id, context, error) => {
             log.error('Device process "%s" error: %s', id, error.message)
+            push.send([wireutil.global, wireutil.pack(DeviceLogMessage, {
+                serial: id, timestamp: Date.now() / 1000, pid: process.pid,
+                priority: error.name === 'ExitError' ? 7 : 6,
+                tag: 'provider', identifier: id, message: 'Device worker failed: ' + error.message
+            })])
         },
         onCleanup: (id, context) => {
             // Resolve register if pending

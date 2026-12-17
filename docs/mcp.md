@@ -125,7 +125,11 @@ device, explore the app, report bugs with screenshots, and write the test.
      "remoteConnectUrl": "YOUR_DOMAIN:12010",
      "appium": {
        "platform": "android",
-       "setup": ["adb connect YOUR_DOMAIN:12010"],
+       "setup": [
+         "adb connect YOUR_DOMAIN:12010",
+         "adb -s YOUR_DOMAIN:12010 get-state",
+         "adb -s YOUR_DOMAIN:12010 shell echo mercury-ready"
+       ],
        "capabilities": {
          "platformName": "Android",
          "appium:automationName": "UiAutomator2",
@@ -137,10 +141,15 @@ device, explore the app, report bugs with screenshots, and write the test.
    }
    ```
 
-   The assistant runs `setup` on the Appium MCP machine, then calls Appium MCP
-   `appium_session_management` with `action=create`, `platform` and
-   `capabilities` from this block. For iOS, `setup` is empty and the
-   capabilities point XCUITest to Mercury's WebDriverAgent
+   Run `appium.setup` on the Appium host. For Android, check that the last
+   two commands return `device` and `mercury-ready`. If offline, disconnect
+   only that endpoint and retry once. Stop on failure and record the failed step.
+   Pass the returned `appium.session` directly to `appium_session_management`.
+   It includes `action=create`, `platform` and JSON-encoded `capabilities`.
+   The example above shows the raw capabilities for other clients.
+   For iOS, send a GET request to `appium.statusUrl` from the Appium host
+   with a five-second timeout. Check for HTTP 200 and `value.ready=true`
+   before creating the session. The capabilities point XCUITest to Mercury's WebDriverAgent
    (`appium:webDriverAgentUrl`, `appium:useNewWDA: false`).
 4. To use a central Appium server instead, also pass `remoteServerUrl`
    (for example `http://APPIUM_HOST:4723`); `adb connect` must then run on
@@ -224,11 +233,15 @@ gezer, hataları ekran görüntüsüyle raporlar ve testi yazar.
 2. Android için Appium MCP'nin çalıştığı makinenin `~/.android/adbkey.pub`
    anahtarını **Settings → Keys → ADB Keys** altına kaydedin.
 3. `connect_device`, `remoteConnectUrl` yanında bir `appium` bloğu döner.
-   Asistan `setup` komutlarını (Android'de `adb connect ...`) Appium MCP
-   makinesinde çalıştırır, ardından Appium MCP'nin
-   `appium_session_management` tool'unu `action=create`, bu bloktaki
-   `platform` ve `capabilities` ile çağırır. iOS'ta `setup` boştur;
-   capability'ler XCUITest'i Mercury'nin WebDriverAgent'ına yönlendirir
+   `appium.setup` komutlarını Appium sunucusunda çalıştırın. Android'de
+   son iki komutun `device` ve `mercury-ready` döndürdüğünü kontrol edin.
+   `offline` durumunda yalnızca o cihazın bağlantısını kesip bir kez daha
+   deneyin. Hata sürerse başarısız adımı kaydedin. `appium.session` alanını
+   doğrudan `appium_session_management` aracına verin. Bu alan `action=create`,
+   `platform` ve JSON metnine çevrilmiş `capabilities` içerir. iOS'ta Appium
+   sunucusundan `appium.statusUrl` adresine beş saniye zaman aşımıyla GET
+   isteği gönderin. Oturumu açmadan önce HTTP 200 ve `value.ready=true`
+   döndüğünü doğrulayın. Ayarlar XCUITest'i Mercury'nin WebDriverAgent'ına yönlendirir
    (`appium:webDriverAgentUrl`, `appium:useNewWDA: false`).
 4. Merkezi bir Appium sunucusu kullanacaksanız `remoteServerUrl` de verin
    (örneğin `http://APPIUM_HOST:4723`); bu durumda `adb connect` o makinede
