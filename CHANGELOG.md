@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] — 2026-12-17
+
+### Fixed / Düzeltildi
+
+- Opening or refreshing the admin log viewer at `/log` or `/log/` now loads the UI without an HTTP 500 error.
+- Yönetici log ekranı artık `/log` veya `/log/` adresinden açıldığında ya da yenilendiğinde HTTP 500 hatası vermiyor.
+
 ## [0.18.0] — 2026-12-17
 
 ### Added / Eklendi

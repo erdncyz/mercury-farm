@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {existsSync} from 'node:fs'
 import http from 'node:http'
 import {once} from 'node:events'
 import test from 'node:test'
@@ -62,7 +63,7 @@ test('runtime API responses are not stored while static caches and cookies are p
     })
 })
 
-test('the app unit applies no-store to its real metadata endpoints', async(t) => {
+test('the app unit serves metadata and the log viewer without caching', async(t) => {
     const createServer = http.createServer.bind(http)
     let server
     t.mock.method(http, 'createServer', (...args) => {
@@ -80,4 +81,18 @@ test('the app unit applies no-store to its real metadata endpoints', async(t) =>
         assert.equal(response.headers.get('cache-control'), 'no-store')
         await response.text()
     }
+
+    await t.test('direct log links serve the UI entry point', {
+        skip: !existsSync(new URL('../ui/dist/index.html', import.meta.url)) && 'Requires a built UI'
+    }, async() => {
+        const index = await fetch(baseUrl)
+        assert.equal(index.status, 200)
+        const html = await index.text()
+        for (const path of ['/log', '/log/']) {
+            const response = await fetch(baseUrl + path, {redirect: 'manual'})
+            assert.equal(response.status, 200)
+            assert.match(response.headers.get('cache-control'), /no-store/)
+            assert.equal(await response.text(), html)
+        }
+    })
 })
