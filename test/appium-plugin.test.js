@@ -26,9 +26,14 @@ test('connects the endpoint and waits until ADB reports the device', async() => 
     assert.deepEqual(adb.calls, ['connect farm.local:7401', '-s farm.local:7401 get-state', '-s farm.local:7401 get-state'])
 })
 
+test('the unauthorized state of the key handshake is waited out', async() => {
+    const adb = fakeAdb(['error: device unauthorized.', 'device'])
+    assert.equal(await prepareRemoteAdb(android('farm.local:7401'), adb), 'farm.local:7401')
+})
+
 test('a rejected host key is reported instead of starting UiAutomator2', async() => {
-    const adb = fakeAdb(['error: device unauthorized.'])
-    await assert.rejects(prepareRemoteAdb(android('farm.local:7401'), adb), /ADB key of the Appium host/)
+    const adb = fakeAdb(Array(100).fill('error: device unauthorized.'))
+    await assert.rejects(prepareRemoteAdb(android('farm.local:7401'), {...adb, readyTimeoutMs: 0}), /ADB key of the Appium host/)
 })
 
 test('an endpoint that never becomes ready is reconnected once, then fails', async() => {

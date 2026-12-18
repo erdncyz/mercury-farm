@@ -42,6 +42,9 @@ cd "$APPIUM_HOME"
 
 # Appium registers the drivers and plugins listed in APPIUM_HOME/package.json.
 # --install-links copies Mercury's plugin, so later workspace changes need a rerun.
+# npm keeps a copied plugin whose version did not change; drop it so every
+# release installs its own plugin code.
+rm -rf "$APPIUM_HOME/node_modules/mercury-appium-plugin"
 echo "Installing Appium ${APPIUM_VERSION} into $APPIUM_HOME..."
 npm install --save-exact --no-audit --no-fund --install-links \
   "appium@${APPIUM_VERSION}" \
