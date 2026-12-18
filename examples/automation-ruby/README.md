@@ -45,7 +45,7 @@ appium --address 127.0.0.1 --port 4723 &      # Appium'u başlat (UiAutomator2/X
 export MERCURY_BASE_URL=https://YOUR_DOMAIN
 export MERCURY_TOKEN=...
 export MERCURY_TYPE=android                   # veya ios
-export APPIUM_URL=http://FARM_HOST:4723       # merkezi Appium kullanılıyorsa
+export APPIUM_URL=http://FARM_HOST/appium     # Mercury'nin Appium'u (yerel appium gerekmez)
 
 ruby settings_test_pass.rb   # ✅ Ayarlar → "Genel" → doğrula → PASS (exit 0)
 ruby settings_test_fail.rb   # ❌ olmayan menü → element bulunamaz → FAIL (exit 1)
@@ -189,20 +189,14 @@ kalıbını kullan.
                       Appium ↔ Device
                     (runner makinasından)
 
-    ▶ TOPOLOJI B (Central Appium)
+    ▶ TOPOLOJI B (Mercury'nin Appium'u)
     ┌────────────────────────────────────────────────────┐
-    │ bash: ssh user@farm "adb connect 172.28.1.100:..."│
-    │       (runner'dan farm'a SSH)                      │
-    │                                                     │
     │ Appium session açıyoruz:                           │
-    │  url: http://farm:4723  (central Appium)          │
-    │  udid: 172.28.1.100:5037                          │
+    │  url: http://farm/appium  (Mercury'nin Appium'u)   │
+    │  udid: 172.28.1.100:12010                          │
     │                                                     │
-    │ Appium ← farm sunucusunda                          │
-    │         :4723'de çalışıyor                         │
-    │                                                     │
-    │ adb connect ← farm sunucusunda (çünkü             │
-    │              Appium farm'da)                       │
+    │ adb connect'i Mercury'nin Appium'u farm'da yapar;  │
+    │ runner'da Appium ve adb gerekmez                   │
     └────────────────────────┬─────────────────────────┘
                              ↓
                       Farm's Appium ↔ Device
@@ -265,10 +259,9 @@ kalıbını kullan.
    → Paralel komutlar
    ```
 
-   Android'de bu komut Appium hostunda çalışmalıdır. `parallel_run.rb` bağlantı
-   iskeleti lokal ADB kullanır; merkezi Appium için komutu SSH ile Appium
-   hostunda çalıştır veya `appium_session.rb` kalıbındaki `MERCURY_ADB_SSH`
-   desteğini kullan.
+   Android'de bu komut Appium'un çalıştığı makinede gerekir. Mercury'nin
+   Appium'unu (`APPIUM_URL=http://FARM_HOST/appium`) kullanırken bu adım
+   gerekmez; `adb connect`'i Mercury yapar.
 
 4. **Appium Session**: Her thread'de kendi session'ı
    ```
@@ -321,23 +314,19 @@ ruby settings_test_pass.rb
 ```
 
 ```bash
-# Topoloji B (Appium merkezi — farm sunucusunda)
+# Topoloji B (Mercury'nin Appium'u — farm sunucusunda)
 export MERCURY_BASE_URL=https://farm.example.com
 export MERCURY_TOKEN=abc123...
 export MERCURY_TYPE=android
-export APPIUM_URL=http://farm.example.com:4723  # Farm sunucusunda Appium
-export MERCURY_ADB_SSH=user@farm.example.com    # adb connect farm'da çalışacak
-
-# (Appium farm'da önceden başlatılmış — sudo systemctl start appium)
+export APPIUM_URL=http://farm.example.com/appium  # Mercury'nin Appium'u
+# adb connect'i Mercury'nin Appium'u yapar; MERCURY_ADB_SSH gerekmez
 
 # Gerçek Appium testini koştur
 ruby settings_test_pass.rb
 
 # Kodu içinden:
-#   1. MERCURY_ADB_SSH verilirse adb connect komutu SSH üstünden farm'a gidiyor
-#      Verilmezse cihazın Appium hostunda önceden bağlı olması gerekiyor.
-#   2. Appium URL'si farm'daki Appium'a işaret ediyor
-#   3. Geri kalan flow aynı
+#   1. Appium URL'si Mercury'nin Appium'una işaret ediyor; adb connect'i o yapar
+#   2. Geri kalan flow aynı
 ```
 
 ---

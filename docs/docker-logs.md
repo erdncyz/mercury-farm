@@ -1,5 +1,7 @@
 # Docker Services & Logs Guide
 
+[Documentation index](./index.md)
+
 Mercury stack consists of multiple Docker containers. The table below explains what each service does and how to check its logs.
 
 Mercury stack'i birden fazla Docker container'dan oluşur. Aşağıdaki tablo her servisin ne yaptığını ve loglarına nasıl bakılacağını açıklar.

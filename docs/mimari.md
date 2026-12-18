@@ -1,5 +1,7 @@
 # Mercury Device Farm — Mimari Dokümanı
 
+[Documentation index](./index.md)
+
 > **Versiyon:** 1.5.0  
 > **Platform:** macOS (iOS otomasyon için Xcode gerektiğinden macOS'a optimize)  
 > **Lisans:** Apache-2.0

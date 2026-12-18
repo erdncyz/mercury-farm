@@ -1,5 +1,7 @@
 # Smart TV (Tizen) Guide (EN + TR)
 
+[English](#english) · [Türkçe](#turkce) · [Documentation index](./index.md)
+
 This document explains Smart TV support in Mercury, focused on Tizen-based devices.
 
 ---

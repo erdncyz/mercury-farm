@@ -1,5 +1,7 @@
 # Parallel Execution (EN + TR)
 
+[English](#english) · [Türkçe](#türkçe) · [Documentation index](./index.md)
+
 This guide explains how to run tests in parallel on Mercury for Android and iOS.
 
 ---

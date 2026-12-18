@@ -1,0 +1,131 @@
+# Update and Roll Back (EN + TR)
+
+[English](#english) · [Türkçe](#türkçe) · [Documentation index](./index.md)
+
+---
+
+## English
+
+### Update to the latest release
+
+1. Open Terminal on the Mercury Mac. Over SSH, connect with `ssh -t` so `sudo`
+   can ask for a password.
+2. Run:
+
+   ```bash
+   ~/.mercury-farm/mercury update
+   ```
+
+3. If `sudo` asks for your macOS password, enter it. This happens only when the
+   release brings a newer RemoteXPC tunnel for the iOS 27+ screen.
+4. Check the result:
+
+   ```bash
+   ~/.mercury-farm/mercury version
+   ~/.mercury-farm/mercury status
+   ```
+
+5. Reload open Mercury browser tabs.
+
+### What the update does
+
+- Downloads the latest GitHub Release, verifies its checksum and pins the
+  digest of the matching `ghcr.io/erdncyz/mercury-farm:vX.Y.Z` image.
+- Restarts the Docker services with the new image.
+- On iOS hosts: redeploys the iOS provider, updates the RemoteXPC tunnel,
+  builds the iOS 27+ touch input helper if it is missing, and installs or
+  updates the managed Appium server and its Mercury plugin.
+- Keeps `config/variables.env`, the MongoDB volume and the WebDriverAgent
+  signing team in `.ios-provider.env`, so iOS devices keep working without
+  opening Xcode.
+
+If `status` shows `WDA signing team: not set`, save it once with
+`~/.mercury-farm/mercury wda-signing TEAM_ID` (see
+[iOS devices](./ios-setup.md#step-3--save-the-webdriveragent-signing-team)).
+
+If no password is entered, or there is no terminal, the update still completes
+and prints a warning; iOS 27+ devices then show no screen until you run
+`~/.mercury-farm/mercury ios-tunnel install`.
+
+### Safety
+
+Mercury checks every long-running service and the UI before it completes an
+update. If a check fails, it restores the previous release, image, Docker stack
+and iOS provider. An interrupted update is recovered by the next `mercury`
+command.
+
+### Install or roll back to an exact version
+
+```bash
+curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.20.3
+~/.mercury-farm/mercury up
+~/.mercury-farm/mercury ios-auto     # iOS hosts
+```
+
+Android-only hosts add `--android-only` to the installer and skip `ios-auto`.
+Release notes for every version are in the [CHANGELOG](../CHANGELOG.md) and on
+the [Releases page](https://github.com/erdncyz/mercury-farm/releases).
+
+---
+
+## Türkçe
+
+### En son sürüme güncelle
+
+1. Mercury Mac'inde Terminal'i açın. SSH ile bağlanıyorsanız `sudo`'nun şifre
+   sorabilmesi için `ssh -t` kullanın.
+2. Çalıştırın:
+
+   ```bash
+   ~/.mercury-farm/mercury update
+   ```
+
+3. `sudo` macOS şifrenizi sorarsa girin. Bu yalnızca sürüm iOS 27+ ekranı için
+   daha yeni bir RemoteXPC tüneli getirdiğinde olur.
+4. Sonucu kontrol edin:
+
+   ```bash
+   ~/.mercury-farm/mercury version
+   ~/.mercury-farm/mercury status
+   ```
+
+5. Açık Mercury sekmelerini yenileyin.
+
+### Güncelleme ne yapar
+
+- En son GitHub Release'i indirir, checksum'ını doğrular ve aynı sürümdeki
+  `ghcr.io/erdncyz/mercury-farm:vX.Y.Z` image'ının digest'ini sabitler.
+- Docker servislerini yeni image ile yeniden başlatır.
+- iOS host'larında: iOS provider'ı yeniden kurar, RemoteXPC tünelini günceller,
+  eksikse iOS 27+ dokunma yardımcısını derler, yönetilen Appium sunucusunu ve
+  Mercury eklentisini kurar ya da günceller.
+- `config/variables.env`, MongoDB volume'u ve `.ios-provider.env` içindeki
+  WebDriverAgent imzalama ekibi korunur; iOS cihazlar Xcode açmadan çalışmaya
+  devam eder.
+
+`status` `WDA signing team: not set` gösterirse ekibi bir kez
+`~/.mercury-farm/mercury wda-signing TEAM_ID` ile kaydedin (bkz.
+[iOS cihazlar](./ios-setup.md#adım-3--webdriveragent-imzalama-ekibini-kaydet)).
+
+Şifre girilmezse ya da terminal yoksa güncelleme yine tamamlanır ve bir uyarı
+yazar; iOS 27+ cihazlar `~/.mercury-farm/mercury ios-tunnel install`
+çalıştırılana kadar ekran göstermez.
+
+### Güvenlik
+
+Mercury güncellemeyi bitirmeden önce tüm kalıcı servisleri ve arayüzü kontrol
+eder. Bir kontrol başarısız olursa önceki sürümü, image'ı, Docker stack'i ve iOS
+provider'ı geri yükler. Yarıda kalan güncelleme sonraki `mercury` komutunda
+kurtarılır.
+
+### Belirli bir sürümü kur veya geri dön
+
+```bash
+curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.20.3
+~/.mercury-farm/mercury up
+~/.mercury-farm/mercury ios-auto     # iOS host'ları
+```
+
+Yalnızca Android kullanan host'lar kurucuya `--android-only` ekler ve
+`ios-auto`'yu atlar. Her sürümün notları [CHANGELOG](../CHANGELOG.md) dosyasında
+ve [Releases sayfasında](https://github.com/erdncyz/mercury-farm/releases).
