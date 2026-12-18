@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.2] — 2026-12-19
+
+### Fixed / Düzeltildi
+
+- Appium tests run from other machines no longer fail with `CERTIFICATE_VERIFY_FAILED` / `self signed certificate`. The README and `mercury status` now give the Appium server as `http://<MERCURY_DOMAIN>/appium` (port 80, SSL off) instead of `https://`, explain that port 4723 is only open on the Mercury Mac, and list both errors under troubleshooting.
+- Başka makinelerden çalışan Appium testleri artık `CERTIFICATE_VERIFY_FAILED` / `self signed certificate` hatası almıyor. README ve `mercury status` Appium sunucusunu `https://` yerine `http://<MERCURY_DOMAIN>/appium` (port 80, SSL kapalı) olarak veriyor, 4723 portunun yalnızca Mercury Mac'inde açık olduğunu açıklıyor ve iki hatayı sorun giderme bölümünde listeliyor.
+
 ## [0.20.1] — 2026-12-18
 
 ### Added / Eklendi

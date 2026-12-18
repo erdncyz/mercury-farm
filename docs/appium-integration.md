@@ -50,7 +50,9 @@ add `~/.android/adbkey.pub` of the host in **Settings → Keys**.
 
 Your own tests and the desktop Inspector can use the same server instead of a
 local Appium: Remote Host `<MERCURY_DOMAIN>`, Port `80`, Path `/appium`, SSL off
-(full URL `http://<MERCURY_DOMAIN>/appium`; port `443` with SSL also works).
+(full URL `http://<MERCURY_DOMAIN>/appium`). Do not use port `4723`, which is only
+open on the Mercury Mac, or `https://`: test clients reject Mercury's self-signed
+certificate with `CERTIFICATE_VERIFY_FAILED`.
 Use the capabilities from steps 4A/4B with the `remoteConnectUrl` of step 3.
 
 Like the WDA and ADB endpoints, the managed Appium server has no separate
@@ -370,7 +372,9 @@ Mercury'de kabul edin veya sunucudaki `~/.android/adbkey.pub` dosyasını
 
 Kendi testleriniz ve masaüstü Inspector, yerel Appium yerine aynı sunucuyu
 kullanabilir: Remote Host `<MERCURY_DOMAIN>`, Port `80`, Path `/appium`, SSL kapalı
-(tam adres `http://<MERCURY_DOMAIN>/appium`; SSL ile `443` portu da çalışır).
+(tam adres `http://<MERCURY_DOMAIN>/appium`). Yalnızca Mercury Mac'inde açık olan
+`4723` portunu veya `https://` kullanmayın: test istemcileri Mercury'nin
+self-signed sertifikasını `CERTIFICATE_VERIFY_FAILED` hatasıyla reddeder.
 3. adımdaki `remoteConnectUrl` ile 4A/4B adımlarındaki capability'leri kullanın.
 
 WDA ve ADB adresleri gibi yönetilen Appium sunucusunun da ayrı bir girişi yoktur;
