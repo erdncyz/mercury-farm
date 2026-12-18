@@ -128,6 +128,7 @@ test('connect_device returns Appium capabilities for appium-mcp', async(t) => {
     assert.deepEqual(JSON.parse(ios.session.capabilities), ios.capabilities)
     assert.equal(ios.capabilities['appium:webDriverAgentUrl'], 'http://farm:18200')
     assert.equal(ios.capabilities['appium:useNewWDA'], false)
+    assert.equal(ios.capabilities['appium:udid'], 'I1')
 })
 
 test('unavailable ADB endpoints do not generate Appium commands', () => {

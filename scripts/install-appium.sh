@@ -1,0 +1,95 @@
+#!/bin/bash
+# Installs or updates the Mercury-managed Appium server used by the Appium Inspector
+# tab, and keeps it running with launchd. Never run with sudo.
+#   install-appium.sh              install or update, then (re)start
+#   install-appium.sh --uninstall  stop and remove the launch agent (keeps APPIUM_HOME)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APPIUM_HOME="${APPIUM_HOME:-${MERCURY_HOME:-$HOME/.mercury-farm}/appium}"
+LABEL="com.mercury.appium"
+PLIST_PATH="$HOME/Library/LaunchAgents/${LABEL}.plist"
+USER_UID="$(id -u)"
+
+APPIUM_VERSION="4.1.0"
+XCUITEST_DRIVER_VERSION="13.11.1"
+UIAUTOMATOR2_DRIVER_VERSION="10.8.7"
+INSPECTOR_PLUGIN_VERSION="2026.12.1"
+
+if [ "$(id -u)" -eq 0 ]; then
+  echo "Run without sudo: Appium and its launch agent belong to the logged-in user." >&2
+  exit 1
+fi
+
+if [ "${1:-}" = "--uninstall" ]; then
+  launchctl bootout "gui/${USER_UID}/${LABEL}" >/dev/null 2>&1 || true
+  rm -f "$PLIST_PATH"
+  echo "Removed ${LABEL}. Appium files remain in $APPIUM_HOME."
+  exit 0
+fi
+
+for node_dir in "$HOME/.mercury-farm-runtime/node22/bin" /opt/homebrew/bin /usr/local/bin; do
+  if [ -x "$node_dir/node" ]; then
+    export PATH="$node_dir:$PATH"
+    break
+  fi
+done
+command -v npm >/dev/null || { echo "Node.js 22.23.4+ with npm is required." >&2; exit 1; }
+
+mkdir -p "$APPIUM_HOME"
+cd "$APPIUM_HOME"
+[ -f package.json ] || printf '{\n  "private": true\n}\n' > package.json
+
+# Appium registers the drivers and plugins listed in APPIUM_HOME/package.json.
+# --install-links copies Mercury's plugin, so later workspace changes need a rerun.
+echo "Installing Appium ${APPIUM_VERSION} into $APPIUM_HOME..."
+npm install --save-exact --no-audit --no-fund --install-links \
+  "appium@${APPIUM_VERSION}" \
+  "appium-xcuitest-driver@${XCUITEST_DRIVER_VERSION}" \
+  "appium-uiautomator2-driver@${UIAUTOMATOR2_DRIVER_VERSION}" \
+  "appium-inspector-plugin@${INSPECTOR_PLUGIN_VERSION}" \
+  "$ROOT/lib/appium-plugin"
+install -m 755 "$ROOT/scripts/start-appium.sh" "$APPIUM_HOME/start-appium.sh"
+
+mkdir -p "$(dirname "$PLIST_PATH")"
+cat > "$PLIST_PATH" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>${APPIUM_HOME}/start-appium.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>${APPIUM_HOME}</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+  <key>StandardOutPath</key>
+  <string>${APPIUM_HOME}/appium.log</string>
+  <key>StandardErrorPath</key>
+  <string>${APPIUM_HOME}/appium.log</string>
+</dict>
+</plist>
+PLIST
+
+launchctl bootout "gui/${USER_UID}/${LABEL}" >/dev/null 2>&1 || true
+launchctl bootstrap "gui/${USER_UID}" "$PLIST_PATH"
+launchctl kickstart -k "gui/${USER_UID}/${LABEL}"
+
+for _ in $(seq 1 60); do
+  if curl -fsS --max-time 2 http://127.0.0.1:4723/appium/status >/dev/null 2>&1; then
+    echo "Appium is running. Inspector: https://<mercury-host>/inspector (log: $APPIUM_HOME/appium.log)"
+    exit 0
+  fi
+  sleep 1
+done
+echo "ERROR: Appium did not start. Check $APPIUM_HOME/appium.log" >&2
+exit 1

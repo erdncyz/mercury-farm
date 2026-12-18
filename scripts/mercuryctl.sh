@@ -191,6 +191,8 @@ Commands:
   ios-auto Install or refresh the iOS provider LaunchAgent
   ios-tunnel [install|uninstall|status]
            Manage the root tunnel for the native iOS 27+ screen stream
+  appium [--uninstall]
+           Install or update the managed Appium server for the Appium Inspector tab
   version  Show the installed release and Docker image
   help     Show this help
 EOF
@@ -487,6 +489,9 @@ case "$command_name" in
     ;;
   ios-tunnel)
     exec /bin/bash "$PROJECT_DIR/scripts/ios-tunnel.sh" "$@"
+    ;;
+  appium)
+    exec /bin/bash "$PROJECT_DIR/scripts/install-appium.sh" "$@"
     ;;
   version)
     command_version

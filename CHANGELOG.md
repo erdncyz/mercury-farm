@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-18
+
+### Added / Eklendi
+
+- An **Appium Inspector** tab next to Info opens Appium Inspector in a new browser tab with the session already running, on iOS and Android. Users tap and swipe through the device and copy locators without installing Appium. Stop ends the Appium session and, on iOS, WDA.
+- Info'nun yanındaki **Appium Inspector** sekmesi iOS ve Android'de Appium Inspector'ı oturum açılmış olarak yeni bir tarayıcı sekmesinde açar. Kullanıcı Appium kurmadan cihazda dokunup kaydırabilir ve locator kopyalayabilir. Durdurmak Appium oturumunu ve iOS'ta WDA'yı kapatır.
+- `mercury appium` installs a managed Appium 4.1 server with the XCUITest and UiAutomator2 drivers and the Inspector plugin, served through Mercury at `/appium` and `/inspector`.
+- `mercury appium`, XCUITest ve UiAutomator2 sürücüleri ile Inspector eklentisini içeren yönetilen bir Appium 4.1 sunucusu kurar; sunucu Mercury üzerinden `/appium` ve `/inspector` adreslerinden erişilir.
+- Manual iOS control no longer needs WDA. Simulators use Meta idb; physical iOS 27+ devices use native RemoteXPC video and Fast Input. `scripts/install-ios-native.sh` builds the helpers.
+- Manuel iOS kontrolü artık WDA gerektirmez. Simülatörler Meta idb, fiziksel iOS 27+ cihazlar yerel RemoteXPC görüntüsü ve Fast Input kullanır. Yardımcı araçları `scripts/install-ios-native.sh` derler.
+
+### Changed / Değişti
+
+- WDA starts only for Appium, MCP, REST automation and Inspector. Manual input pauses while automation owns the device, and closing a viewer leaves automation running. MCP adds the device UDID to iOS capabilities.
+- WDA yalnızca Appium, MCP, REST otomasyonu ve Inspector için başlar. Otomasyon cihazı kullanırken manuel giriş durur; izleme ekranını kapatmak otomasyonu durdurmaz. MCP, iOS capability'lerine cihaz UDID'sini ekler.
+
+### Fixed / Düzeltildi
+
+- Fast scrolling on physical iPhones no longer leaves a smaller copy of the screen in the top-left corner: pictures the device scales down to sizes such as 720x1280 are now read correctly.
+- Fiziksel iPhone'larda hızlı kaydırma artık ekranın küçük bir kopyasını sol üst köşede bırakmıyor: cihazın 720x1280 gibi boyutlara küçülttüğü kareler artık doğru okunuyor.
+- `DELETE /api/v1/user/devices/{serial}` responds instead of hanging, and `POST /api/v1/user/devices` works for users without ADB keys.
+- `DELETE /api/v1/user/devices/{serial}` artık askıda kalmadan yanıt veriyor; `POST /api/v1/user/devices` ADB anahtarı olmayan kullanıcılarda da çalışıyor.
+- **Open link or deeplink** sends the URL to the device again.
+- **Open link or deeplink** URL'yi yeniden cihaza gönderiyor.
+
 ## [0.19.0] — 2026-12-17
 
 ### Added / Eklendi

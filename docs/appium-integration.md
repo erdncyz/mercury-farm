@@ -6,6 +6,8 @@ This guide explains how to run Appium with Mercury and how to open Appium Inspec
 
 Quick navigation / Hızlı erişim:
 
+- [English: Built-in Appium Inspector tab](#built-in-appium-inspector-tab)
+- [Türkçe: Yerleşik Appium Inspector sekmesi](#yerleşik-appium-inspector-sekmesi)
 - [English: Android + Appium Inspector](#4a-android--appium-inspector)
 - [English: iOS + Appium Inspector](#4b-ios--appium-inspector)
 - [Türkçe: Android + Appium Inspector](#4a-android--appium-inspector-1)
@@ -14,6 +16,39 @@ Quick navigation / Hızlı erişim:
 ---
 
 ## English
+
+## Built-in Appium Inspector tab
+
+For finding locators you do not need a local Appium or the desktop Inspector.
+Open a device, switch to the **Appium Inspector** tab next to **Info**, and click
+**Start Inspector**. Mercury prepares the device (WDA on iOS, the remote ADB
+endpoint on Android) and opens Appium Inspector in a new browser tab with the
+session already running. Tap and swipe in Inspector to move the device and copy
+element locators. **Stop Inspector** ends the Appium session (and WDA on iOS);
+leaving the device does the same. On iOS, manual input on Mercury's screen pauses
+while Inspector runs. The tab also shows the endpoint and the capabilities for
+your own tests.
+
+Mercury serves Inspector from a managed Appium server on the macOS host, reached
+through Mercury's own address (`/inspector` and `/appium`). Install or update it
+once per host, without sudo:
+
+```bash
+~/.mercury-farm/mercury appium      # release installs
+bash scripts/install-appium.sh      # source checkouts
+```
+
+The script installs Appium 4.1.0, the XCUITest and UiAutomator2 drivers, the
+Inspector plugin and Mercury's plugin into `~/.mercury-farm/appium`, and keeps
+the server running with the `com.mercury.appium` LaunchAgent (log:
+`~/.mercury-farm/appium/appium.log`). Runtime deploys keep it updated.
+`--uninstall` removes the LaunchAgent. Android needs the Android SDK on the host
+(`~/Library/Android/sdk` or `ANDROID_HOME`). Mercury's plugin runs `adb connect`
+for the device. If you registered ADB keys, accept the host's key in Mercury or
+add `~/.android/adbkey.pub` of the host in **Settings → Keys**.
+
+Like the WDA and ADB endpoints, the managed Appium server has no separate
+login; anyone who can reach Mercury can use it.
 
 ## Core idea
 
@@ -294,6 +329,40 @@ See [Automation API](./automation-api.md) for details.
 ---
 
 ## Türkçe
+
+## Yerleşik Appium Inspector sekmesi
+
+Locator bulmak için yerel Appium veya masaüstü Inspector gerekmez. Cihazı açın,
+**Info**'nun yanındaki **Appium Inspector** sekmesine geçin ve **Inspector'ı
+başlat** düğmesine basın. Mercury cihazı hazırlar (iOS'ta WDA, Android'de uzak
+ADB adresi) ve Appium Inspector'ı oturum açılmış olarak yeni bir tarayıcı
+sekmesinde açar. Cihazı hareket ettirmek için Inspector'da dokunup kaydırın,
+element locator'larını kopyalayın. **Inspector'ı durdur** Appium oturumunu (iOS'ta
+WDA'yı da) kapatır; cihazı bırakmak da aynı işi yapar. iOS'ta Inspector açıkken
+Mercury ekranındaki manuel giriş durur. Sekme ayrıca kendi testleriniz için
+adresi ve capability'leri gösterir.
+
+Mercury, Inspector'ı macOS sunucusundaki yönetilen bir Appium üzerinden Mercury'nin
+kendi adresiyle (`/inspector` ve `/appium`) sunar. Her sunucuda bir kez, sudo
+olmadan kurun veya güncelleyin:
+
+```bash
+~/.mercury-farm/mercury appium      # sürüm kurulumları
+bash scripts/install-appium.sh      # kaynak kod kurulumları
+```
+
+Script Appium 4.1.0, XCUITest ve UiAutomator2 sürücülerini, Inspector eklentisini
+ve Mercury eklentisini `~/.mercury-farm/appium` altına kurar ve sunucuyu
+`com.mercury.appium` LaunchAgent'ı ile çalışır tutar (günlük:
+`~/.mercury-farm/appium/appium.log`). Runtime güncellemeleri onu da günceller.
+`--uninstall` LaunchAgent'ı kaldırır. Android için sunucuda Android SDK gerekir
+(`~/Library/Android/sdk` veya `ANDROID_HOME`). Mercury eklentisi cihaz için
+`adb connect` çalıştırır. ADB anahtarı kaydettiyseniz sunucunun anahtarını
+Mercury'de kabul edin veya sunucudaki `~/.android/adbkey.pub` dosyasını
+**Settings → Keys** altına ekleyin.
+
+WDA ve ADB adresleri gibi yönetilen Appium sunucusunun da ayrı bir girişi yoktur;
+Mercury'ye erişebilen herkes kullanabilir.
 
 ## Temel mantık
 

@@ -3,7 +3,8 @@ import test from 'node:test'
 import IosNativeH264Capture, {
     displayCrop,
     NATIVE_STREAM_NO_TUNNEL,
-    NATIVE_STREAM_UNSUPPORTED
+    NATIVE_STREAM_UNSUPPORTED,
+    withPictureSize
 } from '../lib/units/ios-device/plugins/screen/native-h264-capture.js'
 
 const startCode = Buffer.from([0, 0, 0, 1])
@@ -269,4 +270,58 @@ test('display still closes when the tunnel disappears during native capture clea
     capture.stop()
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(closed, true)
+})
+
+// HEVC TRAIL_R slices from an iPhone 17 Pro Max (iOS 27) scrolling fast. The
+// device scales pictures down to 720x1280, whose zero low byte shifts the
+// trailer's emulation prevention away from the pattern remotexpc matches.
+const SLICE = [0x02, 0x01, 0xaf, 0x3d, 0x20, 0x00, 0xf9, 0x80]
+const SCALED_TRAILER = [0x02, 0xd0, 0x05, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x05, 0x28, 0x0b, 0x34, 0x03]
+const FULL_TRAILER = [0x05, 0x30, 0x0b, 0x50, 0x00, 0x00, 0x03, 0x00, 0x00, 0x05, 0x28, 0x0b, 0x34, 0x03]
+
+test('reads the picture size of slices whose trailer escaping remotexpc misses', () => {
+    const unit = {nals: [Buffer.from([...SLICE, ...SCALED_TRAILER])], isKeyFrame: false, timestamp: 1}
+    const sized = withPictureSize(unit)
+    assert.deepEqual(sized.size, {codedWidth: 720, codedHeight: 1280, displayWidth: 1320, displayHeight: 2868})
+    assert.deepEqual(sized.nals, [Buffer.from(SLICE)])
+    assert.equal(sized.timestamp, 1)
+
+    assert.deepEqual(withPictureSize({nals: [Buffer.from([...SLICE, ...FULL_TRAILER])]}).size,
+        {codedWidth: 1328, codedHeight: 2896, displayWidth: 1320, displayHeight: 2868})
+})
+
+test('leaves units with a known size or without a trailer unchanged', () => {
+    const known = {nals: [Buffer.from([...SLICE, ...SCALED_TRAILER])], size: IPHONE_SIZE}
+    assert.equal(withPictureSize(known), known)
+    const plain = {nals: [Buffer.from([...SLICE, 0x12, 0x34, 0x03])]}
+    assert.equal(withPictureSize(plain), plain)
+    const corrupt = Buffer.from([...SLICE, ...SCALED_TRAILER])
+    corrupt[corrupt.length - 8] = 0x01
+    assert.equal(withPictureSize({nals: [corrupt]}).size, undefined)
+})
+
+test('the transcoder receives the picture size of every native unit', async() => {
+    const {loadModules} = fakeModules()
+    const modules = await loadModules()
+    const received = []
+    modules.ScreenStreamCapture.start = async() => ({
+        accessUnits: async function* () {
+            yield {nals: [Buffer.from(IDR)], isKeyFrame: true, timestamp: 0, size: IPHONE_SIZE}
+            yield {nals: [Buffer.from([...SLICE, ...SCALED_TRAILER])], isKeyFrame: false, timestamp: 1}
+        },
+        stop: async() => {}
+    })
+    modules.transcode = (source, options, signal) => (async function* () {
+        for await (const unit of source) {
+            received.push(unit)
+            yield {track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true}
+        }
+        await new Promise(resolve => signal.addEventListener('abort', resolve, {once: true}))
+    })()
+    const capture = new IosNativeH264Capture({serial: 'udid-27'}, {loadModules: async() => modules})
+    await capture.start()
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.deepEqual(received.map(unit => unit.size?.codedWidth), [1216, 720])
+    capture.stop()
 })

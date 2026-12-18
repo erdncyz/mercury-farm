@@ -1,6 +1,6 @@
 {
   "name": "mercury-device-farm",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Mercury Device Farm - Remote Device Management Platform",
   "type": "module",
   "keywords": [
@@ -50,6 +50,8 @@
     "@devicefarmer/stf-device-db": "1.4.0",
     "@devicefarmer/stf-syrup": "2.0.0",
     "@devicefarmer/stf-wiki": "1.0.0",
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
     "@irdk/usbmux": "^0.2.2",
     "@julusian/jpeg-turbo": "3.1.0",
     "@modelcontextprotocol/sdk": "^1.32.2",

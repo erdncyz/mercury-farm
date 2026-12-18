@@ -5,9 +5,10 @@ import {setImmediate} from 'node:timers/promises'
 import dbapi from '../lib/db/api.js'
 import BuildModel from '../lib/db/models/build/index.js'
 import {freeDevices} from '../lib/units/api/controllers/autotests.js'
+import {addUserDeviceV2, deleteUserDeviceBySerial} from '../lib/units/api/controllers/user.js'
 import {Any} from '../lib/wire/google/protobuf/any.js'
 import wireutil from '../lib/wire/util.js'
-import {ConnectStopMessage, Envelope, UngroupMessage} from '../lib/wire/wire.js'
+import {ConnectStopMessage, Envelope, GroupMessage, JoinGroupMessage, UngroupMessage} from '../lib/wire/wire.js'
 
 const GROUP = 'run-group'
 const SERIAL = 'TEST_IOS_DEVICE'
@@ -217,4 +218,63 @@ test('cleanup can be retried after a failed ungroup', async(t) => {
     assert.equal(state.response.statusCode, 200)
     assert.equal(state.deletion.mock.callCount(), 1)
     assert.equal(state.update.mock.callCount(), 1)
+})
+
+for (const [name, internal, success, status] of [
+    ['responds once the device confirms the release', false, true, 200],
+    ['reports a refused release instead of hanging', false, false, 500],
+    ['leaves the response to internal callers', true, true, null]
+]) {
+    test(`user device release ${name}`, async(t) => {
+        const state = setup(t)
+        t.mock.method(dbapi, 'loadDevice', async() => ({
+            serial: SERIAL, channel: 'device_channel', present: true, ready: true,
+            owner: {email: EMAIL}, platform: 'iOS'
+        }))
+        const request = {
+            ...state.request,
+            user: {email: EMAIL, privilege: 'user', groups: {subscribed: []}},
+            params: {serial: SERIAL},
+            ...(internal ? {isInternal: true, serial: SERIAL} : {})
+        }
+        const release = deleteUserDeviceBySerial(request, state.response)
+        await setImmediate()
+        assert.deepEqual(state.events, ['ungroup'])
+        assert.equal(state.response.statusCode, null)
+        state.reply(success)
+        const result = await release
+
+        assert.equal(state.response.statusCode, status)
+        if (internal) {
+            assert.equal(result, true)
+        }
+        else {
+            assert.equal(state.response.body.success, success)
+            assert.equal(state.response.body.description, success ? 'Released (device)' : 'Internal Server Error')
+        }
+        assert.equal(state.subscriptions.size, 0)
+    })
+}
+
+test('a user without ADB keys can reserve a device through the REST API', async(t) => {
+    const state = setup(t)
+    const device = {serial: SERIAL, channel: 'device_channel', present: true, ready: true, owner: null}
+    t.mock.method(dbapi, 'lockDeviceByCurrent', async() => ({modifiedCount: 1, changes: [{new_val: device}]}))
+    t.mock.method(dbapi, 'unlockDevice', async() => {})
+    const sent = []
+    const user = {email: EMAIL, name: 'Tester', group: 'tester-group', groups: {subscribed: []}}
+    const request = {
+        body: {serial: SERIAL},
+        user,
+        options: {...state.request.options, push: {send: ([, data]) => sent.push(Envelope.fromBinary(data).message)}}
+    }
+    await addUserDeviceV2(request, state.response)
+
+    assert.equal(state.response.statusCode, null)
+    assert.deepEqual(Any.unpack(sent[0], GroupMessage).keys, [])
+    state.channelRouter.emit(wireutil.global, wireutil.global, wireutil.pack(JoinGroupMessage, {
+        serial: SERIAL, owner: {email: EMAIL, name: user.name, group: user.group}, usage: 'automation'
+    }))
+    assert.equal(state.response.body.success, true)
+    assert.equal(state.channelRouter.eventNames().length, 0)
 })
