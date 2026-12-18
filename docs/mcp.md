@@ -1,5 +1,7 @@
 # AI Assistants (MCP) (EN + TR)
 
+[English](#english) · [Türkçe](#türkçe) · [Documentation index](./index.md)
+
 Mercury ships a built-in [Model Context Protocol](https://modelcontextprotocol.io)
 server. Connect GitHub Copilot, Claude, Cursor, or any MCP client and drive the
 device farm in plain language: find free devices, reserve them for a run, get
@@ -10,6 +12,8 @@ the remote connect URL, release them, and read Builds and usage history.
 ## English
 
 ### Endpoint and authentication
+
+> **Self-signed certificate:** Mercury generates its own HTTPS certificate, which scripts and test clients reject (`CERTIFICATE_VERIFY_FAILED`). Call the same API over `http://YOUR_DOMAIN` from scripts, or trust the certificate on the client.
 
 - URL: `https://YOUR_DOMAIN/api/v1/mcp` (Streamable HTTP, stateless)
 - Auth: the same access token as the REST API. Create it in **Settings → Keys**
@@ -151,9 +155,9 @@ device, explore the app, report bugs with screenshots, and write the test.
    with a five-second timeout. Check for HTTP 200 and `value.ready=true`
    before creating the session. The capabilities point XCUITest to Mercury's WebDriverAgent
    (`appium:webDriverAgentUrl`, `appium:useNewWDA: false`).
-4. To use a central Appium server instead, also pass `remoteServerUrl`
-   (for example `http://APPIUM_HOST:4723`); `adb connect` must then run on
-   that host. See [Appium Inspector Connection](./appium-integration.md).
+4. To use Mercury's Appium server instead of a local one, also pass
+   `remoteServerUrl: http://YOUR_DOMAIN/appium`; it runs `adb connect` for
+   Android itself. See [Appium](./appium-integration.md).
 
 Example prompt: *"Reserve a free Android device for run `login-explore`,
 connect it with Appium, try logging in with a wrong password, take a
@@ -178,6 +182,8 @@ installing apps through XCUITest) may not work from another machine.
 ## Türkçe
 
 ### Endpoint ve kimlik doğrulama
+
+> **Self-signed sertifika:** Mercury kendi HTTPS sertifikasını üretir; script'ler ve test istemcileri bunu reddeder (`CERTIFICATE_VERIFY_FAILED`). Script'lerden aynı API'yi `http://YOUR_DOMAIN` üzerinden çağırın ya da sertifikayı istemcide güvenilir yapın.
 
 - URL: `https://YOUR_DOMAIN/api/v1/mcp` (Streamable HTTP, durumsuz)
 - Kimlik doğrulama: REST API ile aynı erişim token'ı. **Settings → Keys**
@@ -243,9 +249,9 @@ gezer, hataları ekran görüntüsüyle raporlar ve testi yazar.
    isteği gönderin. Oturumu açmadan önce HTTP 200 ve `value.ready=true`
    döndüğünü doğrulayın. Ayarlar XCUITest'i Mercury'nin WebDriverAgent'ına yönlendirir
    (`appium:webDriverAgentUrl`, `appium:useNewWDA: false`).
-4. Merkezi bir Appium sunucusu kullanacaksanız `remoteServerUrl` de verin
-   (örneğin `http://APPIUM_HOST:4723`); bu durumda `adb connect` o makinede
-   çalışmalıdır. Bkz. [Appium Inspector Connection](./appium-integration.md).
+4. Yerel Appium yerine Mercury'nin Appium sunucusunu kullanacaksanız
+   `remoteServerUrl: http://YOUR_DOMAIN/appium` de verin; Android için
+   `adb connect`'i kendisi yapar. Bkz. [Appium](./appium-integration.md#türkçe).
 
 Örnek komut: *"`login-explore` run'ı için boşta bir Android cihaz ayır,
 Appium ile bağlan, yanlış şifreyle giriş yapmayı dene, hata ekranının

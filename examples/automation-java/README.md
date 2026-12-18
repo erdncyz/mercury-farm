@@ -34,17 +34,14 @@ mvn -q compile exec:java -Dexec.mainClass=mercury.SettingsTestPass   # ✅ PASS 
 mvn -q compile exec:java -Dexec.mainClass=mercury.SettingsTestFail   # ❌ FAIL (exit 1, cihaz yine bırakılır)
 ```
 
-Merkezi Appium kullanmak için `APPIUM_URL=http://APPIUM_HOST:4723` ver. Android
-`adb connect` komutu Appium ile aynı makinede çalışmalıdır; Java yardımcı SSH
-otomasyonu yapmaz, bu nedenle merkezi Appium hostunda bağlantıyı testten önce
-hazırla. O hostun `~/.android/adbkey.pub` anahtarını Mercury'de **Settings →
-Keys → ADB Keys** altında kaydet.
+Yerel Appium yerine Mercury'nin Appium'unu kullanmak için
+`APPIUM_URL=http://YOUR_DOMAIN/appium` ver ve yukarıdaki `appium` komutunu atla;
+Android `adb connect`'ini Mercury yapar. Bkz. [Appium](../../docs/appium-integration.md#türkçe).
 
-For central Appium, set `APPIUM_URL=http://APPIUM_HOST:4723`. Android
-`adb connect` must run on the same machine as Appium; the Java helper does not
-automate SSH, so prepare the connection on the central Appium host before the
-test. Register that host's `~/.android/adbkey.pub` under Mercury **Settings →
-Keys → ADB Keys**.
+To use Mercury's Appium instead of a local one, set
+`APPIUM_URL=http://YOUR_DOMAIN/appium` and skip the `appium` command above;
+Mercury runs Android's `adb connect` itself. See
+[Appium](../../docs/appium-integration.md).
 
 iOS'ta/On iOS, Mercury'nin döndürdüğü şemasız `HOST:PORT` WDA adresi Java
 helper tarafından otomatik olarak `http://HOST:PORT` biçimine getirilir / the

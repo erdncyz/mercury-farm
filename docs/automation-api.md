@@ -3,11 +3,12 @@
 This document explains how to reserve/release devices for automated test runs,
 where Appium fits in, and how runs show up on the **Builds** page.
 
+[English](#english) · [Türkçe](#türkçe) · [Documentation index](./index.md)
+
 Related guides:
 
-- [Appium Setup](./appium-setup.md) — install Appium and the platform drivers
-- [Appium Inspector Connection](./appium-integration.md) — manual/Inspector flow, step by step
-- [Parallel Execution](./parallel-execution.md) — multiple devices and CI workers
+- [Appium and Appium Inspector](./appium-integration.md) — Mercury's Appium server, Inspector, capabilities
+- [Parallel runs](./parallel-execution.md) — multiple devices and CI workers
 
 ---
 
@@ -15,9 +16,10 @@ Related guides:
 
 ### The big picture
 
-Mercury is the **device broker**. Appium is a separate WebDriver server: it can
-run on **your test runner** (Topology A) or centrally on the **farm/Appium host**
-(Topology B). The test client may run on a different machine from Appium.
+Mercury is the **device broker**. Appium is the WebDriver server: use
+**Mercury's Appium** at `http://YOUR_DOMAIN/appium` (Topology A) or run your own
+on the **test runner** (Topology B). The test client may run on a different
+machine from Appium.
 
 ```text
 ┌──────────────────┐   1. reserve / 4. release   ┌─────────────┐
@@ -28,7 +30,7 @@ run on **your test runner** (Topology A) or centrally on the **farm/Appium host*
          ▼
 ┌──────────────────┐   Android: adb connect on this host
 │ Appium server    │   iOS: normalized WDA URL
-│ local or central │ ──────────────────────────▶ real devices
+│ Mercury or local │ ──────────────────────────▶ real devices
 └──────────────────┘
 ```
 
@@ -36,13 +38,9 @@ A full run always follows the same order:
 
 1. **Reserve** devices: `GET /api/v1/autotests?run=NAME&...` — the `run` name is what appears on the **Builds** page.
 2. **Connect**: `POST /api/v1/autotests/useDevice` per device → `remoteConnectUrl` (`adb connect` on Android, `appium:webDriverAgentUrl` on iOS).
-3. **Execute the tests through Appium** — either a local server on the runner or
-  a central server selected with `APPIUM_URL`:
-
-   ```bash
-  # Topology A only; Topology B uses an already-running central Appium.
-   appium --address 127.0.0.1 --port 4723
-   ```
+3. **Execute the tests through Appium** at `APPIUM_URL`: Mercury's Appium
+   (`http://YOUR_DOMAIN/appium`) or a server you start on the runner
+   (`appium --address 127.0.0.1 --port 4723`).
 
 4. **Release** the group in the `finally`/cleanup step: `DELETE /api/v1/autotests?group=GROUP_ID`.
 
@@ -51,40 +49,44 @@ the device screens can be watched live.
 
 ### Where to run Appium (two topologies)
 
-First, an important distinction. If your farm UI is at `https://YOUR_DOMAIN/#/`:
+If your farm UI is at `https://YOUR_DOMAIN/#/`:
 
 | Purpose | Address |
 | --- | --- |
 | Mercury UI (browser) | `https://YOUR_DOMAIN/#/` |
 | Mercury REST API (reserve/release) | `https://YOUR_DOMAIN/api/v1/...` |
-| Appium server (WebDriver) | `http://<appium-host>:4723` — **a separate process, never behind the UI URL** |
+| Mercury's Appium server (WebDriver) | `http://YOUR_DOMAIN/appium` — plain HTTP on port 80 |
 
-**Topology A — Appium on the test runner (default)**
+**Topology A — Mercury's Appium (recommended)**
 
-Appium and the test suite run on your laptop or CI runner; Mercury brokers the
-devices. Install the Appium platform driver (`uiautomator2` or `xcuitest`) on
-that runner.
+Every Mercury Mac runs a managed Appium server with the XCUITest and
+UiAutomator2 drivers ([Appium](./appium-integration.md)). Test code on any
+machine uses `APPIUM_URL=http://YOUR_DOMAIN/appium`; nothing else is installed
+on the runner.
 
-**Topology B — central Appium on the farm host (e.g. `YOUR_DOMAIN`)**
+- **Android:** pass `remoteConnectUrl` as `appium:udid`. Mercury's Appium runs
+  `adb connect` itself and disconnects when the session ends. If the reserving
+  account has ADB keys, add the Mercury Mac's `~/.android/adbkey.pub` under
+  **Settings → Keys → ADB Keys**.
+- **iOS:** pass the WDA endpoint as `appium:webDriverAgentUrl`. Mercury may
+  return bare `HOST:PORT`; normalize it to `http://HOST:PORT` only when no
+  scheme is present. The Ruby helper does this automatically.
+- Do not use `https://` (clients reject the self-signed certificate) or port
+  `4723` (only open on the Mercury Mac).
 
-You can also start Appium on the farm machine itself so testers on other
-machines only need a WebDriver client:
+**Topology B — Appium on the test runner**
 
-```bash
-# on the farm host (YOUR_DOMAIN)
-appium --address 0.0.0.0 --port 4723 --allow-cors
-```
-
-- `--address 0.0.0.0` makes Appium reachable from other machines; open TCP port `4723` on the firewall.
-- Test code on any machine points its WebDriver/Appium URL to `http://YOUR_DOMAIN:4723` (plain HTTP, no `/#/`).
-- **Android caveat:** Appium uses the `adb` of the machine it runs on, so `adb connect $REMOTE_CONNECT_URL` must execute **on the Appium host**. Register that host's `~/.android/adbkey.pub` under **Settings → Keys → ADB Keys** first. The Ruby helper can run the command over SSH when `MERCURY_ADB_SSH=user@YOUR_DOMAIN` is set; otherwise the connection must already exist on the Appium host. Java and Playwright examples do not provide this SSH helper.
-- **iOS:** pass the WDA endpoint as `appium:webDriverAgentUrl`. Mercury may return bare `HOST:PORT`; normalize it to `http://HOST:PORT` only when no scheme is present. The Ruby helper does this automatically.
-- Security note: an open Appium port has no authentication. Keep `4723` restricted to your internal network/VPN.
+Install Appium and its driver on your laptop or CI agent and use
+`APPIUM_URL=http://127.0.0.1:4723`. On Android, `adb connect $REMOTE_CONNECT_URL`
+must then run on that runner, and its `~/.android/adbkey.pub` must be registered
+under **Settings → Keys → ADB Keys**.
 
 Reservation (`run`, `runUrl`) and release calls work the same in both
 topologies, and runs appear on the **Builds** page either way.
 
 ### Base URL and Auth
+
+> **Self-signed certificate:** Mercury generates its own HTTPS certificate, which scripts and test clients reject (`CERTIFICATE_VERIFY_FAILED`). Call the same API over `http://YOUR_DOMAIN` from scripts, or trust the certificate on the client.
 
 All requests use bearer token auth:
 
@@ -233,11 +235,9 @@ import requests
 from appium import webdriver
 from appium.options.android import UiAutomator2Options
 
-BASE = "https://YOUR_DOMAIN"          # Mercury API host (the UI lives at /#/)
-APPIUM = "http://127.0.0.1:4723"       # Topology A: Appium on this machine
-# APPIUM = "http://YOUR_DOMAIN:4723"  # Topology B: central Appium on the farm host
-ADB_SSH = None                         # Topology A
-# ADB_SSH = "user@YOUR_DOMAIN"        # Topology B: SSH target for Appium host
+BASE = "http://YOUR_DOMAIN"           # Mercury API; http, because clients reject the self-signed certificate
+APPIUM = "http://YOUR_DOMAIN/appium"   # Topology A: Mercury's Appium (it runs adb connect)
+# APPIUM = "http://127.0.0.1:4723"    # Topology B: Appium on this machine
 TOKEN = "YOUR_TOKEN"
 headers = {"Authorization": f"Bearer {TOKEN}"}
 
@@ -271,11 +271,10 @@ try:
     use.raise_for_status()
     remote = use.json()["remoteConnectUrl"]
 
-    # 3) Attach ADB — must run on the SAME machine as Appium. Register that
-    #    machine's adbkey.pub under Settings -> Keys -> ADB Keys first.
-    if ADB_SSH:
-        subprocess.run(["ssh", ADB_SSH, "adb", "connect", remote], check=True)
-    else:
+    # 3) Attach ADB — only for your own Appium (Topology B); Mercury's Appium
+    #    connects by itself. Register this machine's adbkey.pub under
+    #    Settings -> Keys -> ADB Keys first.
+    if APPIUM.startswith("http://127.0.0.1"):
         subprocess.run(["adb", "connect", remote], check=True)
 
     # 4) Appium session — while this runs, the run shows as "Running" on Builds
@@ -373,11 +372,10 @@ pool:
 
 variables:
   MERCURY_BASE_URL: 'https://YOUR_DOMAIN'
-  # Topology A: Appium on the CI agent (started below)
-  APPIUM_URL: 'http://127.0.0.1:4723'
-  # Topology B: central Appium on the farm host -- remove the Appium steps below and use:
-  #   APPIUM_URL: 'http://YOUR_DOMAIN:4723'
-  #   MERCURY_ADB_SSH: 'user@YOUR_DOMAIN'   # Android: run adb connect on Appium host
+  # Topology A: Mercury's Appium (no Appium on the agent)
+  APPIUM_URL: 'http://YOUR_DOMAIN/appium'
+  # Topology B: Appium on the CI agent -- use the "Start local Appium" step and:
+  #   APPIUM_URL: 'http://127.0.0.1:4723'
 
 steps:
 - task: UseRubyVersion@0
@@ -389,7 +387,7 @@ steps:
     bundle install
   displayName: Install Ruby dependencies
 
-# Topology A only: install and start Appium on the CI agent
+# Topology B only (skip with Mercury's Appium): install and start Appium on the CI agent
 - script: |
     npm install -g appium
     appium driver install uiautomator2
@@ -404,8 +402,6 @@ steps:
     MERCURY_TOKEN: $(MERCURY_TOKEN)
     MERCURY_TYPE: android
     APPIUM_URL: $(APPIUM_URL)
-    # Topology B only:
-    # MERCURY_ADB_SSH: $(MERCURY_ADB_SSH)
 ```
 
 For multi-device pipelines switch the script to
@@ -420,19 +416,16 @@ Store `MERCURY_TOKEN` as a secret variable.
 
 ### Genel resim
 
-Mercury bir **cihaz broker'ıdır**. Appium ayrı bir WebDriver sunucusudur;
-**test runner'ında** (Topoloji A) veya merkezi **farm/Appium sunucusunda**
-(Topoloji B) çalışabilir. Test istemcisi ile Appium farklı makinelerde olabilir.
+Mercury bir **cihaz broker'ıdır**. Appium WebDriver sunucusudur:
+`http://YOUR_DOMAIN/appium` adresindeki **Mercury'nin Appium'unu** (Topoloji A)
+kullanın ya da **test runner'ında** kendi Appium'unuzu çalıştırın (Topoloji B).
+Test istemcisi ile Appium farklı makinelerde olabilir.
 
 1. **Cihaz ayır**: `GET /api/v1/autotests?run=ISIM&...` — `run` adı **Builds** sayfasında görünen isimdir.
 2. **Bağlan**: her cihaz için `POST /api/v1/autotests/useDevice` → `remoteConnectUrl` (Android'de `adb connect`, iOS'ta `appium:webDriverAgentUrl`).
-3. **Testleri Appium üzerinden koştur** — runner'daki lokal Appium'u veya
-  `APPIUM_URL` ile seçilen merkezi Appium'u kullan:
-
-   ```bash
-  # Yalnız Topoloji A; Topoloji B önceden çalışan merkezi Appium'u kullanır.
-   appium --address 127.0.0.1 --port 4723
-   ```
+3. **Testleri `APPIUM_URL`'deki Appium üzerinden koştur**: Mercury'nin Appium'u
+   (`http://YOUR_DOMAIN/appium`) veya runner'da başlattığın sunucu
+   (`appium --address 127.0.0.1 --port 4723`).
 
 4. **Serbest bırak**: `finally`/cleanup adımında `DELETE /api/v1/autotests?group=GROUP_ID`.
 
@@ -441,42 +434,44 @@ ekranları canlı izlenebilir.
 
 ### Appium nerede çalıştırılır? (iki topoloji)
 
-Önce önemli bir ayrım. Farm UI'ın `https://YOUR_DOMAIN/#/` adresindeyse:
+Farm UI `https://YOUR_DOMAIN/#/` adresindeyse:
 
 | Amaç | Adres |
 | --- | --- |
 | Mercury UI (tarayıcı) | `https://YOUR_DOMAIN/#/` |
 | Mercury REST API (ayır/bırak) | `https://YOUR_DOMAIN/api/v1/...` |
-| Appium sunucusu (WebDriver) | `http://<appium-host>:4723` — **ayrı bir süreçtir, asla UI adresinin arkasında değildir** |
+| Mercury'nin Appium sunucusu (WebDriver) | `http://YOUR_DOMAIN/appium` — 80 portunda düz HTTP |
 
-**Topoloji A — Appium test makinesinde (varsayılan)**
+**Topoloji A — Mercury'nin Appium'u (önerilen)**
 
-Appium ve test paketi kendi bilgisayarında veya CI runner'da çalışır; Mercury
-cihazları aracılar. Appium platform driver'ını (`uiautomator2` veya `xcuitest`)
-bu runner'a kur.
+Her Mercury Mac'i XCUITest ve UiAutomator2 sürücüleriyle yönetilen bir Appium
+sunucusu çalıştırır ([Appium](./appium-integration.md#türkçe)). Herhangi bir
+makinedeki test kodu `APPIUM_URL=http://YOUR_DOMAIN/appium` kullanır; runner'a
+başka bir şey kurulmaz.
 
-**Topoloji B — farm sunucusunda merkezi Appium (örn. `YOUR_DOMAIN`)**
+- **Android:** `remoteConnectUrl`'i `appium:udid` olarak ver. Mercury'nin Appium'u
+  `adb connect`'i kendisi yapar ve oturum bitince bağlantıyı keser. Cihazı ayıran
+  hesabın ADB anahtarları varsa Mercury Mac'inin `~/.android/adbkey.pub`
+  dosyasını **Settings → Keys → ADB Keys**'e ekle.
+- **iOS:** WDA adresini `appium:webDriverAgentUrl` olarak ver. Mercury çıplak
+  `HOST:PORT` döndürebilir; yalnız şema yoksa `http://HOST:PORT` biçimine getir.
+  Ruby yardımcı bunu otomatik yapar.
+- `https://` (istemciler self-signed sertifikayı reddeder) veya `4723` portu
+  (yalnızca Mercury Mac'inde açık) kullanma.
 
-Appium'u farm makinesinin üzerinde de başlatabilirsin; böylece diğer
-makinelerdeki testçilere sadece bir WebDriver istemcisi yeter:
+**Topoloji B — Appium test makinesinde**
 
-```bash
-# farm sunucusunda (YOUR_DOMAIN)
-appium --address 0.0.0.0 --port 4723 --allow-cors
-```
-
-- `--address 0.0.0.0` Appium'u diğer makinelerden erişilebilir yapar; firewall'da TCP `4723` portunu aç.
-- Herhangi bir makinedeki test kodu, WebDriver/Appium URL'si olarak `http://YOUR_DOMAIN:4723` kullanır (düz HTTP, `/#/` yok).
-- **Android'de dikkat:** Appium, üzerinde çalıştığı makinenin `adb`'sini kullanır; `adb connect $REMOTE_CONNECT_URL` bu nedenle **Appium hostunda** çalışmalıdır. Önce o hostun `~/.android/adbkey.pub` anahtarını **Settings → Keys → ADB Keys** altında kaydet. Ruby yardımcı, `MERCURY_ADB_SSH=user@YOUR_DOMAIN` verilirse komutu SSH ile çalıştırır; verilmezse bağlantı Appium hostunda önceden hazır olmalıdır. Java ve Playwright örneklerinde bu SSH yardımcısı yoktur.
-- **iOS:** WDA adresini `appium:webDriverAgentUrl` olarak ver. Mercury çıplak `HOST:PORT` döndürebilir; yalnız şema yoksa `http://HOST:PORT` biçimine getir. Ruby yardımcı bunu otomatik yapar.
-- Güvenlik notu: açık Appium portunda kimlik doğrulama yoktur. `4723` portunu iç ağ/VPN ile sınırla.
+Appium'u ve sürücüsünü kendi bilgisayarına veya CI agent'ına kur ve
+`APPIUM_URL=http://127.0.0.1:4723` kullan. Android'de `adb connect
+$REMOTE_CONNECT_URL` o runner'da çalışmalı ve runner'ın `~/.android/adbkey.pub`
+anahtarı **Settings → Keys → ADB Keys** altında kayıtlı olmalıdır.
 
 Rezervasyon (`run`, `runUrl`) ve bırakma çağrıları her iki topolojide de
 aynıdır; koşumlar her durumda **Builds** sayfasında görünür.
 
-Kurulum için: [Appium Setup](./appium-setup.md) · adım adım akış için: [Appium Inspector Bağlantısı](./appium-integration.md) · çoklu cihaz için: [Parallel Execution](./parallel-execution.md)
-
 ### Temel URL ve Kimlik Doğrulama
+
+> **Self-signed sertifika:** Mercury kendi HTTPS sertifikasını üretir; script'ler ve test istemcileri bunu reddeder (`CERTIFICATE_VERIFY_FAILED`). Script'lerden aynı API'yi `http://YOUR_DOMAIN` üzerinden çağırın ya da sertifikayı istemcide güvenilir yapın.
 
 Tüm istekler bearer token ile yapılır:
 
@@ -613,7 +608,7 @@ curl -X PUT -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/
 
 İngilizce bölümdeki örnekler her iki topolojiyi de destekler; ortam değişkeniyle seçilir:
 
-- **Python (Android)**: [Python end-to-end example](#python-android-end-to-end-example-both-appium-topologies) — `APPIUM` değişkenini `http://127.0.0.1:4723` (Topoloji A) veya `http://YOUR_DOMAIN:4723` (Topoloji B) yap; Topoloji B'de `ADB_SSH` değerini Appium hostuna ayarla.
+- **Python (Android)**: [Python end-to-end example](#python-android-end-to-end-example-both-appium-topologies) — `APPIUM` değişkenini `http://YOUR_DOMAIN/appium` (Topoloji A, Mercury'nin Appium'u) veya `http://127.0.0.1:4723` (Topoloji B) yap.
 - **Ruby (hazır script'ler)** — tıklayıp aç:
   - [examples/automation-ruby/single_run.rb](../examples/automation-ruby/single_run.rb) — **tekli koşum**: 1 cihaz ayır (filtreyle veya serial ile), bağlan, testi koştur, bırak
   - [examples/automation-ruby/parallel_run.rb](../examples/automation-ruby/parallel_run.rb) — **çoklu (paralel) koşum**: N cihazı tek grupta ayır, her cihazı ayrı thread'de koştur, tek sefer bırak

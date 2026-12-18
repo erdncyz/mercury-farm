@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation / Dokümantasyon
+
+- The README is a short hub with demo GIFs for iOS, Android and Appium Inspector, and links to step-by-step guides in English and Turkish: installation, update, iOS devices (iOS 27+ and older), Android devices, Appium, automation, troubleshooting, hardware and screen streaming. Outdated design notes and the local Appium install guide were removed.
+- README; iOS, Android ve Appium Inspector demo GIF'leri ve İngilizce/Türkçe adım adım rehberlere bağlantılar içeren kısa bir giriş sayfası oldu: kurulum, güncelleme, iOS cihazlar (iOS 27+ ve eski), Android cihazlar, Appium, otomasyon, sorun giderme, donanım ve görüntü akışı. Eskimiş tasarım notları ve yerel Appium kurulum rehberi kaldırıldı.
+
 ## [0.20.3] — 2026-12-19
 
 ### Fixed / Düzeltildi

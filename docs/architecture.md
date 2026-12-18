@@ -1,5 +1,7 @@
 # Mercury Device Farm — Architecture Document
 
+[Documentation index](./index.md)
+
 > **Version:** 1.5.0  
 > **Platform:** macOS (optimized for macOS since iOS automation requires Xcode tooling on host)  
 > **License:** Apache-2.0

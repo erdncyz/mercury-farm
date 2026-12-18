@@ -1,231 +1,436 @@
-# iOS Setup (EN + TR)
+# iOS Devices (EN + TR)
 
-This document focuses on iOS-specific setup and troubleshooting.
+[English](#english) · [Türkçe](#türkçe) · [Documentation index](./index.md)
 
 ---
 
 ## English
 
-### What runs where?
+### Which path does a device use?
 
-- Docker services: API/UI/WebSocket/provider (Android path)
-- Host macOS service: iOS provider (`~/.mercury-farm/mercury ios`)
-- Why host: iOS automation depends on Xcode tooling and USB access
+Mercury picks the path from the device's iOS version; you do not configure it.
 
-### Minimum checks
+| Device | Screen in the browser | Touch and keys | Needs on the Mac |
+|---|---|---|---|
+| iPhone/iPad with **iOS 27 or later** | Native CoreDevice stream, full resolution up to 30 fps | Fast Input (CoreDevice HID) | RemoteXPC tunnel, touch input helper |
+| iPhone/iPad **below iOS 27** | WebDriverAgent (WDA) screenshots, about 10–15 fps | WebDriverAgent | WDA signing team |
+| iOS simulators | Meta idb | Meta idb | `idb_companion`, `IOS_ALLOW_SIMULATORS=1` |
+
+Appium, the Appium Inspector tab and MCP always use WebDriverAgent, so **every
+host with physical iPhones needs a WDA signing team**, whatever the iOS version.
+
+### Step 1 — Prepare the Mac
+
+Complete the iOS part of [Installation, step 1](./getting-started.md#step-1--install-the-prerequisites):
+the full Xcode, its license, an Apple ID in **Xcode → Settings → Accounts**, and
+`brew install node libimobiledevice usbmuxd`.
+
+Each iOS version on your devices must be known to Xcode. If a log says
+`iOS X.Y is not installed`, install that platform in
+**Xcode → Settings → Components**. After an Xcode update, open Xcode once.
+
+### Step 2 — Prepare every iPhone/iPad
+
+1. Connect it with a **data** cable, directly or through a powered hub
+   ([Hardware](./hardware.md)).
+2. Unlock it and tap **Trust** on *Trust This Computer?*, then enter the device
+   passcode.
+3. Open **Xcode → Window → Devices and Simulators** once so Xcode pairs with the
+   device and prepares it. Wait until the device no longer shows *Preparing*.
+4. Turn on **Developer Mode**: **Settings → Privacy & Security → Developer Mode**.
+   The device restarts; confirm the prompt after the restart.
+5. Set **Settings → Display & Brightness → Auto-Lock → Never**. A locked device
+   cannot be controlled (*Development services need to be enabled. Ensure that
+   the device is unlocked*).
+6. Check that the Mac sees it:
+
+   ```bash
+   xcrun devicectl list devices     # State: connected
+   idevice_id -l                    # lists the UDID
+   ```
+
+### Step 3 — Save the WebDriverAgent signing team
+
+WebDriverAgent is the XCTest app Mercury builds and installs on the device. List
+the Apple teams of this Mac's signing certificates:
 
 ```bash
-xcodebuild -version
-xcrun devicectl list devices
+~/.mercury-farm/mercury wda-signing
 ```
 
-If no device appears, trust prompt and cable/hub quality are the first things to check.
+```text
+Teams of this Mac's Apple Development certificates:
+  ABCDE12345  Your Company
+```
 
-### Native manual control
-
-From the project root on the provider Mac, use the selected full Xcode installation, XcodeGen, protobuf and Node 22. Build the pinned helpers as the provider user.
+Save one of the 10-character team IDs:
 
 ```bash
-npm ci
-bash scripts/install-ios-native.sh
+~/.mercury-farm/mercury wda-signing ABCDE12345
 ```
 
-Use the optional argument `idb` or `fastinput` to install only one helper. The default location is `~/.mercury-farm/native`. Set `IOS_IDB_COMPANION` and `IOS_FAST_INPUT` to override executable paths. Fast Input depends on private Apple frameworks. Recheck it after Xcode or macOS upgrades.
-
-Deploy API, WebSocket, UI and provider together. The device protocol now distinguishes Inspector and automation requests. Opening a screen never launches WDA. Simulators use Meta idb over a private Unix socket. Real devices use RemoteXPC video and Fast Input. Manual gestures support a single contact. The browser needs WebRTC or WebSocket H.264 decoding.
-
-Appium, MCP and explicit REST remote connections start WDA on demand. For locators open the **Appium Inspector** tab and click **Start Inspector**; Mercury starts WDA and opens Inspector with the session running (see [Appium integration](appium-integration.md#built-in-appium-inspector-tab)). For your own Appium, use the URL shown there as `appium:webDriverAgentUrl`. Use the device UDID and `appium:useNewWDA=false`. The Appium host must be able to resolve the target. Manual input pauses until the endpoint stops or the device is released. Closing a viewer leaves automation running. Physical automation still requires a valid signing certificate and profile. Save the signing team once with `~/.mercury-farm/mercury wda-signing TEAM_ID [BUNDLE_ID]`; run it without arguments to list the teams of the Mac's certificates.
-
-### Start iOS provider (manual)
+If that team already signed WebDriverAgent under a bundle ID, pass it too, so
+the existing provisioning profile is reused:
 
 ```bash
-~/.mercury-farm/mercury ios
+~/.mercury-farm/mercury wda-signing ABCDE12345 com.facebook.WebDriverAgentRunner
 ```
 
-### Start iOS provider (persistent LaunchAgent)
+The setting is stored in `~/.mercury-farm/.ios-provider.env` and kept by every
+update. Do not set the team inside the Xcode project; that copy is replaced on
+updates.
+
+With a **free Apple ID**, iOS asks you to trust the developer app after the
+first build: **Settings → General → VPN & Device Management** → your Apple ID →
+**Trust**. Free provisioning profiles expire after 7 days; Mercury rebuilds WDA
+automatically when a cached build no longer starts.
+
+### Step 4 — Install the iOS services
 
 ```bash
 ~/.mercury-farm/mercury ios-auto
 ```
 
-### Useful runtime variables
+`ios-auto` installs or refreshes, in one step:
 
-- `IOS_PROVIDER_SHARD` (default: `0`)
-- `IOS_PORT_STRIDE` (default: `1000`)
-- `IOS_ALLOW_SIMULATORS` defaults to `1` when idb is installed and no serial filter is set. Set `0` for physical devices only.
-- `IOS_SERIALS` (comma-separated UDIDs)
-- `IOS_WDA_DERIVED_DATA_PATH` (default: `~/Library/Caches/mercury-farm/wda/<hash>`): where WebDriverAgent build caches are stored
-- `IOS_WDA_FORCE_BUILD` (default: `0`): set to `1` to rebuild WebDriverAgent on every automation start
+| Component | Purpose |
+|---|---|
+| iOS provider LaunchAgent | Finds devices and runs one worker per device; starts again after a reboot |
+| RemoteXPC tunnel (root LaunchDaemon) | Native iOS 27+ screen. **Enter your macOS password when `sudo` asks** |
+| Touch input helper (`~/.mercury-farm/native/fastinput-helper`) | Touch and keys on iOS 27+; built once from source with Xcode |
+| Managed Appium server | Appium Inspector tab and Appium tests ([Appium](./appium-integration.md)) |
 
-WebDriverAgent is built once per device with `xcodebuild build-for-testing`. Later starts launch it from that cache with `test-without-building`, so devices start in parallel. Changing the WDA version, Xcode, or signing settings triggers a new build. If a cached build does not start (for example, the provisioning profile expired), it is rebuilt once.
+It prints a warning when no signing team is saved.
 
-Example:
-
-```bash
-IOS_PROVIDER_SHARD=1 IOS_ALLOW_SIMULATORS=0 ~/.mercury-farm/mercury ios
-```
-
-For persistent LaunchAgent settings, add the variables to
-`~/.mercury-farm/config/variables.env`, then run
-`~/.mercury-farm/mercury ios-auto`.
-
-### Simulators and the iPhone Duo
-
-With `IOS_ALLOW_SIMULATORS=1` the provider lists every booted iOS simulator as "<name> (Simulator)". Boot them on the Mac yourself (Xcode, or `xcrun simctl boot <UDID>`); a simulator that shuts down disappears from the list.
-
-Meta idb supplies video, HID, orientation and hinge commands for supported simulators.
-
-### Installing apps
-
-- Real devices: an `.ipa` signed for that device — a Development or Ad Hoc build whose provisioning profile includes the device UDID, or an Enterprise build. App Store and TestFlight builds do not install.
-- Simulators: a `.zip` with the simulator build of the app (`.app`). In Xcode the developer picks "Any iOS Simulator Device", runs Product > Build and zips the `.app` from `Build/Products/Debug-iphonesimulator` in DerivedData.
-- Simulators also take a Development, Ad Hoc or Enterprise `.ipa` built for devices. When the simulator rejects it, Mercury marks the app's arm64 code as simulator code with `vtool`, signs it ad hoc and installs it again. The app's entitlements are dropped, so features that need them (for example push notifications or shared keychain groups) may not work. App Store and TestFlight builds are encrypted and cannot be converted.
-
-### Native screen stream (iOS 27+)
-
-iOS 27 devices can stream their screen natively at full resolution instead of through WDA screenshots. This needs a RemoteXPC tunnel, which runs as a root LaunchDaemon. `mercury ios-auto` and `mercury update` install it, or update it to the version Mercury pins, and ask for the sudo password when they do. Without a terminal (or if sudo is declined) they only print a warning. To manage it by hand:
+### Step 5 — Verify
 
 ```bash
-~/.mercury-farm/mercury ios-tunnel install    # asks for the sudo password, restarts the provider
+~/.mercury-farm/mercury status
 ~/.mercury-farm/mercury ios-tunnel status
 ```
 
-On iOS 27+ devices manual video uses this tunnel; there is no WDA fallback for them. Physical devices below iOS 27 have no native stream, so they keep the WDA screen and input from Mercury 0.19: WDA starts with the device worker, and Appium, MCP and Inspector share that WDA. `mercury ios-tunnel uninstall` removes the tunnel. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+`status` must show the provider `running`, your signing team, the touch helper
+`installed` and Appium `running`. `ios-tunnel status` must say `running` and list
+one tunnel per iOS 27+ device.
 
-A tunnel can go stale while it still looks up: the device then resets every connection into it. When a device's native stream fails that way, its worker asks Mercury's tunnel daemon (`127.0.0.1:42315`) to recreate the tunnels and tries once more, which takes a few seconds; the daemon does this at most once every 2 minutes. Reconnect affected viewers after tunnel repair.
+Devices appear in **Devices** within a few seconds. The first start of a device
+below iOS 27 builds WDA, which takes 1–3 minutes; the device shows **Preparing**
+meanwhile.
 
-### Common problems
+### iOS 27 and later
 
-Provider still auto-starts after Docker is stopped:
+- **Tunnel:** the screen comes from CoreDevice over a RemoteXPC tunnel that runs
+  as root. `ios-auto` and `update` install it. Manage it by hand with
+  `~/.mercury-farm/mercury ios-tunnel install|status|uninstall`. Log:
+  `/Library/Logs/mercury-ios-tunnel.log`. Without the tunnel the screen does not
+  start; there is no WDA fallback for these devices.
+- **Touch input helper:** built from pinned sources the first time `ios-auto`
+  runs (needs access to github.com). It uses private Apple frameworks, so
+  rebuild it after a major Xcode or macOS update:
+
+  ```bash
+  bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput
+  ```
+
+- **WDA** runs only while Appium, the Inspector tab or MCP use the device. Manual
+  input pauses while automation owns the device.
+- If a tunnel goes stale, the worker asks the tunnel daemon to recreate it and
+  retries once. Reopen the device if the screen stays black.
+
+### Below iOS 27
+
+- WDA starts together with the device worker and supplies both the screen and
+  touch. Appium, the Inspector tab and MCP share that WDA.
+- The signing team is required; without it the device keeps returning to
+  **Preparing**.
+- Keep the device unlocked (Auto-Lock **Never**).
+- Optional, experimental: `IOS_SCREEN_CAPTURE_MODE=auto` in
+  `~/.mercury-farm/config/variables.env` uses USB screen mirroring at about
+  30 fps; see [Screen streaming](./streaming.md).
+
+### Simulators and the iPhone Duo
+
+1. Build Meta idb's companion once (needs `brew install xcodegen protobuf`):
+
+   ```bash
+   bash ~/.mercury-farm/current/scripts/install-ios-native.sh idb
+   ```
+
+2. Set `IOS_ALLOW_SIMULATORS=1` in `~/.mercury-farm/config/variables.env` and run
+   `~/.mercury-farm/mercury ios-auto`.
+3. Boot simulators yourself (Xcode, or `xcrun simctl boot <UDID>`). Every booted
+   simulator appears as "<name> (Simulator)"; a shut-down simulator disappears.
+
+The iPhone Duo simulator gets Fold buttons. While it is open, Mercury shows and
+controls its inner screen with [AXe](https://github.com/cameroncooke/AXe), which
+is GPL-3.0 licensed and therefore not shipped with Mercury. Install it once on
+every Mac that runs a Duo simulator:
+
+```bash
+brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
+```
+
+### Installing apps
+
+- **Devices:** an `.ipa` signed for that device: a Development or Ad Hoc build
+  whose provisioning profile includes the device UDID, or an Enterprise build.
+  App Store and TestFlight builds do not install.
+- **Simulators:** a `.zip` with the simulator build (`.app`). In Xcode pick *Any
+  iOS Simulator Device*, run **Product → Build**, and zip the `.app` from
+  `Build/Products/Debug-iphonesimulator` in DerivedData.
+- Simulators also accept a Development, Ad Hoc or Enterprise device `.ipa`.
+  Mercury marks its arm64 code as simulator code with `vtool`, signs it ad hoc
+  and installs it; entitlements such as push notifications or shared keychain
+  groups are dropped.
+
+### Settings
+
+Add these to `~/.mercury-farm/config/variables.env`, then run
+`~/.mercury-farm/mercury ios-auto`.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `IOS_ALLOW_SIMULATORS` | `1` when idb is installed | `0` lists physical devices only |
+| `IOS_SERIALS` | all | Comma-separated UDIDs this provider may use |
+| `IOS_PROVIDER_SHARD` | `0` | Run several providers on one Mac ([Parallel runs](./parallel-execution.md)) |
+| `IOS_PORT_STRIDE` | `1000` | Port offset between shards |
+| `IOS_WDA_DERIVED_DATA_PATH` | `~/Library/Caches/mercury-farm/wda/<hash>` | WebDriverAgent build cache |
+| `IOS_WDA_FORCE_BUILD` | `0` | `1` rebuilds WDA on every start |
+
+Screen quality settings are in [Screen streaming](./streaming.md).
+
+### Logs and stopping the provider
+
+```bash
+tail -f ~/.mercury-farm-runtime/ios-provider.launchd.out.log | grep -v DB_URL_DEBUG
+tail -f ~/.mercury-farm-runtime/ios-provider.launchd.err.log
+```
+
+To stop the iOS provider permanently (it otherwise starts with the Mac):
 
 ```bash
 launchctl bootout gui/$(id -u)/com.mercury.ios-provider || true
 launchctl disable gui/$(id -u)/com.mercury.ios-provider || true
 rm -f "$HOME/Library/LaunchAgents/com.mercury.ios-provider.plist"
-pkill -f "mercury.mjs ios-provider" || true
-pkill -f WebDriverAgentRunner || true
 ```
 
-Running `~/.mercury-farm/mercury ios-auto` later re-enables and reinstalls the
-LaunchAgent.
-
-### Logs
-
-```bash
-tail -f "$HOME/.mercury-farm-runtime/ios-provider.launchd.out.log"
-tail -f "$HOME/.mercury-farm-runtime/ios-provider.launchd.err.log"
-```
+`~/.mercury-farm/mercury ios-auto` installs and enables it again. Error
+messages and fixes are in [Troubleshooting](./troubleshooting.md#ios).
 
 ---
 
 ## Türkçe
 
-### Ne nerede çalışır?
+### Cihaz hangi yolu kullanır?
 
-- Docker servisleri: API/UI/WebSocket/provider (Android yolu)
-- Host macOS servisi: iOS provider (`~/.mercury-farm/mercury ios`)
-- Neden host: iOS otomasyonu Xcode araçları ve USB erişimi gerektirir
+Mercury yolu cihazın iOS sürümüne göre seçer; ayar yapmanız gerekmez.
 
-### Minimum kontroller
+| Cihaz | Tarayıcıdaki ekran | Dokunma ve tuşlar | Mac'te gerekenler |
+|---|---|---|---|
+| **iOS 27 ve üstü** iPhone/iPad | Yerel CoreDevice akışı, tam çözünürlük, 30 fps'e kadar | Fast Input (CoreDevice HID) | RemoteXPC tüneli, dokunma yardımcısı |
+| **iOS 27 altı** iPhone/iPad | WebDriverAgent (WDA) ekran görüntüleri, yaklaşık 10–15 fps | WebDriverAgent | WDA imzalama ekibi |
+| iOS simülatörleri | Meta idb | Meta idb | `idb_companion`, `IOS_ALLOW_SIMULATORS=1` |
+
+Appium, Appium Inspector sekmesi ve MCP her zaman WebDriverAgent kullanır; bu
+yüzden **fiziksel iPhone bağlı her host'ta, iOS sürümü ne olursa olsun, WDA
+imzalama ekibi gerekir**.
+
+### Adım 1 — Mac'i hazırla
+
+[Kurulum, adım 1](./getting-started.md#adım-1--gereksinimleri-kur)'in iOS
+bölümünü tamamlayın: tam Xcode, lisansı, **Xcode → Settings → Accounts**'ta bir
+Apple ID ve `brew install node libimobiledevice usbmuxd`.
+
+Cihazlarınızdaki her iOS sürümünü Xcode tanımalıdır. Logda `iOS X.Y is not
+installed` yazarsa o platformu **Xcode → Settings → Components**'tan kurun.
+Xcode güncellemesinden sonra Xcode'u bir kez açın.
+
+### Adım 2 — Her iPhone/iPad'i hazırla
+
+1. **Veri** kablosuyla doğrudan ya da güçlü bir hub ile bağlayın
+   ([Donanım](./hardware.md#türkçe)).
+2. Kilidini açın, *Bu Bilgisayara Güvenilsin mi?* sorusunda **Güven**'e dokunun
+   ve cihaz şifresini girin.
+3. Xcode'un cihazla eşleşip hazırlaması için **Xcode → Window → Devices and
+   Simulators** penceresini bir kez açın. Cihazda *Preparing* yazısı kaybolana
+   kadar bekleyin.
+4. **Geliştirici Modu**'nu açın: **Ayarlar → Gizlilik ve Güvenlik → Geliştirici
+   Modu**. Cihaz yeniden başlar; açıldıktan sonra soruyu onaylayın.
+5. **Ayarlar → Ekran ve Parlaklık → Otomatik Kilit → Asla** yapın. Kilitli cihaz
+   kontrol edilemez (*Development services need to be enabled. Ensure that the
+   device is unlocked*).
+6. Mac'in cihazı gördüğünü kontrol edin:
+
+   ```bash
+   xcrun devicectl list devices     # State: connected
+   idevice_id -l                    # UDID'yi listeler
+   ```
+
+### Adım 3 — WebDriverAgent imzalama ekibini kaydet
+
+WebDriverAgent, Mercury'nin derleyip cihaza kurduğu XCTest uygulamasıdır. Bu
+Mac'teki imza sertifikalarının Apple ekiplerini listeleyin:
 
 ```bash
-xcodebuild -version
-xcrun devicectl list devices
+~/.mercury-farm/mercury wda-signing
 ```
 
-Cihaz görünmüyorsa önce güven onayı ve kablo/hub kalitesini kontrol edin.
+```text
+Teams of this Mac's Apple Development certificates:
+  ABCDE12345  Your Company
+```
 
-### Yerel manuel kontrol
-
-Sağlayıcının çalıştığı Mac’te tam Xcode, XcodeGen, protobuf ve Node 22 gerekir. Proje kökünde sağlayıcıyı çalıştıran kullanıcıyla yardımcıları derleyin.
+10 karakterlik Team ID'lerden birini kaydedin:
 
 ```bash
-npm ci
-bash scripts/install-ios-native.sh
+~/.mercury-farm/mercury wda-signing ABCDE12345
 ```
 
-Tek yardımcı kurmak için son komuta `idb` veya `fastinput` ekleyin. Varsayılan dizin `~/.mercury-farm/native`. İkili dosyaların konumunu `IOS_IDB_COMPANION` ve `IOS_FAST_INPUT` ile değiştirebilirsiniz. Fast Input özel Apple framework’lerine bağlıdır. Xcode veya macOS güncellemesinden sonra tekrar test edin.
-
-API, WebSocket, UI ve sağlayıcıyı birlikte güncelleyin. Mesaj protokolü artık Inspector ve otomasyon isteklerini ayırır. Ekranı açmak WDA başlatmaz. Simülatörler özel Unix soketi üzerinden Meta idb kullanır. Gerçek cihazlar RemoteXPC görüntüsü ve Fast Input kullanır. Manuel hareketler tek parmak destekler. Tarayıcının WebRTC veya WebSocket üzerinden H.264 oynatabilmesi gerekir.
-
-Appium, MCP ve açık REST bağlantı istekleri WDA’yı gerektiğinde başlatır. Locator için **Appium Inspector** sekmesini açıp **Inspector'ı başlat** düğmesine basın; Mercury WDA'yı başlatır ve Inspector'ı oturum açılmış olarak açar (bkz. [Appium entegrasyonu](appium-integration.md#yerleşik-appium-inspector-sekmesi)). Kendi Appium'unuz için orada görünen adresi `appium:webDriverAgentUrl` olarak verin. Cihaz UDID’sini ve `appium:useNewWDA=false` ayarını kullanın. Appium sunucusu hedef cihazı bulabilmelidir. Bağlantıyı durdurana veya cihazı bırakana kadar manuel giriş durur. İzleme penceresini kapatmak otomasyonu durdurmaz. Fiziksel cihaz otomasyonu için geçerli imzalama sertifikası ve profil gerekir. İmzalama ekibini bir kez `~/.mercury-farm/mercury wda-signing TEAM_ID [BUNDLE_ID]` ile kaydedin; argümansız çalıştırınca Mac'teki sertifikaların ekiplerini listeler.
-
-### iOS provider başlatma (manuel)
+Bu ekip WebDriverAgent'ı daha önce bir bundle ID ile imzaladıysa, mevcut
+provisioning profile'ın kullanılması için onu da verin:
 
 ```bash
-~/.mercury-farm/mercury ios
+~/.mercury-farm/mercury wda-signing ABCDE12345 com.facebook.WebDriverAgentRunner
 ```
 
-### iOS provider başlatma (kalıcı LaunchAgent)
+Ayar `~/.mercury-farm/.ios-provider.env` dosyasına yazılır ve her güncellemede
+korunur. Team'i Xcode projesinin içinde ayarlamayın; o kopya güncellemelerde
+değişir.
+
+**Ücretsiz Apple ID** ile iOS ilk derlemeden sonra geliştirici uygulamasına
+güvenmenizi ister: **Ayarlar → Genel → VPN ve Aygıt Yönetimi** → Apple ID'niz →
+**Güven**. Ücretsiz provisioning profile'ların süresi 7 günde dolar; önbellekteki
+derleme artık başlamazsa Mercury WDA'yı otomatik olarak yeniden derler.
+
+### Adım 4 — iOS servislerini kur
 
 ```bash
 ~/.mercury-farm/mercury ios-auto
 ```
 
-### Önemli runtime değişkenleri
+`ios-auto` tek adımda şunları kurar veya yeniler:
 
-- `IOS_PROVIDER_SHARD` (varsayılan: `0`)
-- `IOS_PORT_STRIDE` (varsayılan: `1000`)
-- `IOS_ALLOW_SIMULATORS` idb kuruluysa ve seri numarası filtresi yoksa `1` olur. Yalnızca fiziksel cihazlar için `0` verin.
-- `IOS_SERIALS` (virgülle ayrılmış UDID)
-- `IOS_WDA_DERIVED_DATA_PATH` (varsayılan: `~/Library/Caches/mercury-farm/wda/<hash>`): WebDriverAgent derleme önbelleğinin konumu
-- `IOS_WDA_FORCE_BUILD` (varsayılan: `0`): `1` yapılırsa WebDriverAgent her otomasyon başlangıcında yeniden derlenir
+| Bileşen | Görevi |
+|---|---|
+| iOS provider LaunchAgent | Cihazları bulur, her cihaz için bir worker çalıştırır; Mac yeniden başlayınca kendisi açılır |
+| RemoteXPC tüneli (root LaunchDaemon) | iOS 27+ yerel ekranı. **`sudo` sorduğunda macOS şifrenizi girin** |
+| Dokunma yardımcısı (`~/.mercury-farm/native/fastinput-helper`) | iOS 27+'da dokunma ve tuşlar; Xcode ile kaynaktan bir kez derlenir |
+| Yönetilen Appium sunucusu | Appium Inspector sekmesi ve Appium testleri ([Appium](./appium-integration.md#türkçe)) |
 
-WebDriverAgent her cihaz için bir kez `xcodebuild build-for-testing` ile derlenir. Sonraki açılışlar bu önbellekten `test-without-building` ile başlar, böylece cihazlar paralel açılır. WDA sürümü, Xcode veya imzalama ayarı değişirse yeniden derlenir. Önbellekteki derleme başlamazsa (örneğin provisioning profile süresi dolduysa) bir kez yeniden derlenir.
+İmzalama ekibi kayıtlı değilse uyarı yazar.
 
-Örnek:
-
-```bash
-IOS_PROVIDER_SHARD=1 IOS_ALLOW_SIMULATORS=0 ~/.mercury-farm/mercury ios
-```
-
-Kalici LaunchAgent ayarlari icin degiskenleri
-`~/.mercury-farm/config/variables.env` dosyasina ekleyip
-`~/.mercury-farm/mercury ios-auto` calistirin.
-
-### Simülatörler ve iPhone Duo
-
-`IOS_ALLOW_SIMULATORS=1` ile provider açık (boot edilmiş) her iOS simülatörünü "<ad> (Simulator)" olarak listeler. Simülatörleri Mac'te kendiniz açın (Xcode veya `xcrun simctl boot <UDID>`); kapatılan simülatör listeden kalkar.
-
-Meta idb desteklenen simülatörlerde görüntü, dokunma, yön ve katlama komutlarını sağlar.
-
-### Uygulama yükleme
-
-- Gerçek cihaz: o cihaz için imzalanmış `.ipa` — provisioning profile'ında cihazın UDID'si olan Development ya da Ad Hoc build veya Enterprise build. App Store ve TestFlight build'leri yüklenmez.
-- Simülatör: uygulamanın simülatör build'ini (`.app`) içeren bir `.zip`. Geliştirici Xcode'da "Any iOS Simulator Device" seçip Product > Build yapar ve DerivedData içindeki `Build/Products/Debug-iphonesimulator` altındaki `.app`'i zipler.
-- Simülatör, cihazlar için alınmış Development, Ad Hoc veya Enterprise `.ipa`'yı da kabul eder. Simülatör bu build'i reddederse Mercury uygulamanın arm64 kodunu `vtool` ile simülatör kodu olarak işaretler, ad-hoc imzalar ve yeniden kurar. Uygulamanın entitlement'ları düşer; bu yüzden bunlara ihtiyaç duyan özellikler (örneğin push bildirimleri veya paylaşılan keychain grupları) çalışmayabilir. App Store ve TestFlight build'leri şifreli olduğu için dönüştürülemez.
-
-### Yerel ekran akışı (iOS 27+)
-
-iOS 27 cihazlar ekranlarını WDA ekran görüntüleri yerine tam çözünürlükte yerel olarak aktarabilir. Bunun için root LaunchDaemon olarak çalışan bir RemoteXPC tüneli gerekir. `mercury ios-auto` ve `mercury update` tüneli kurar ya da Mercury'nin sabitlediği sürüme günceller; bunu yaparken sudo şifresini sorar. Terminal yoksa (veya sudo reddedilirse) yalnızca uyarı yazar. Elle yönetmek için:
+### Adım 5 — Doğrula
 
 ```bash
-~/.mercury-farm/mercury ios-tunnel install    # sudo şifresini sorar, provider'ı yeniden başlatır
+~/.mercury-farm/mercury status
 ~/.mercury-farm/mercury ios-tunnel status
 ```
 
-iOS 27+ cihazlarda manuel görüntü bu tüneli kullanır; bu cihazlarda WDA yedek görüntü kaynağı olarak kullanılmaz. iOS 27 altındaki fiziksel cihazlarda yerel akış yoktur; bu cihazlar Mercury 0.19'daki WDA görüntü ve dokunma yolunu kullanmaya devam eder: WDA cihaz worker'ıyla birlikte başlar, Appium, MCP ve Inspector aynı WDA'yı paylaşır. `mercury ios-tunnel uninstall` tüneli kaldırır. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+`status` provider'ı `running`, imzalama ekibinizi, dokunma yardımcısını
+`installed` ve Appium'u `running` göstermelidir. `ios-tunnel status` `running`
+demeli ve her iOS 27+ cihaz için bir tünel listelemelidir.
 
-Tünel çalışıyor görünürken bozulabilir: cihaz bu durumda tünelin içinden gelen her bağlantıyı sıfırlar. Bir cihazın yerel akışı bu şekilde düşerse worker, Mercury'nin tünel daemon'undan (`127.0.0.1:42315`) tünelleri yeniden kurmasını ister ve bir kez daha dener; bu birkaç saniye sürer. Daemon bunu en fazla 2 dakikada bir yapar. Tünel düzeldikten sonra etkilenen görüntüleyicileri yeniden açın.
+Cihazlar birkaç saniye içinde **Devices** sayfasında görünür. iOS 27 altı bir
+cihazın ilk açılışında WDA derlenir; bu 1–3 dakika sürer ve cihaz bu sırada
+**Preparing** görünür.
 
-### Sık sorun
+### iOS 27 ve üstü
 
-Docker dursa da provider otomatik açılıyorsa:
+- **Tünel:** ekran, root olarak çalışan bir RemoteXPC tüneli üzerinden
+  CoreDevice'tan gelir. `ios-auto` ve `update` onu kurar. Elle yönetmek için
+  `~/.mercury-farm/mercury ios-tunnel install|status|uninstall`. Log:
+  `/Library/Logs/mercury-ios-tunnel.log`. Tünel yoksa ekran açılmaz; bu
+  cihazlarda WDA yedeği yoktur.
+- **Dokunma yardımcısı:** `ios-auto` ilk çalıştığında sabitlenmiş kaynaktan
+  derlenir (github.com erişimi gerekir). Apple'ın özel framework'lerini
+  kullandığı için büyük Xcode veya macOS güncellemelerinden sonra yeniden
+  derleyin:
+
+  ```bash
+  bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput
+  ```
+
+- **WDA** yalnızca Appium, Inspector sekmesi veya MCP cihazı kullanırken
+  çalışır. Otomasyon cihazı kullanırken manuel giriş durur.
+- Tünel bozulursa worker tünel daemon'undan tüneli yeniden kurmasını ister ve bir
+  kez daha dener. Ekran siyah kalırsa cihazı yeniden açın.
+
+### iOS 27 altı
+
+- WDA cihaz worker'ıyla birlikte başlar; hem ekranı hem dokunmayı sağlar.
+  Appium, Inspector sekmesi ve MCP aynı WDA'yı paylaşır.
+- İmzalama ekibi zorunludur; yoksa cihaz sürekli **Preparing**'e döner.
+- Cihazın kilidini açık tutun (Otomatik Kilit **Asla**).
+- İsteğe bağlı, deneysel: `~/.mercury-farm/config/variables.env` içinde
+  `IOS_SCREEN_CAPTURE_MODE=auto`, USB ekran yansıtmayla yaklaşık 30 fps verir;
+  bkz. [Görüntü akışı](./streaming.md#türkçe).
+
+### Simülatörler ve iPhone Duo
+
+1. Meta idb companion'ı bir kez derleyin (`brew install xcodegen protobuf`
+   gerekir):
+
+   ```bash
+   bash ~/.mercury-farm/current/scripts/install-ios-native.sh idb
+   ```
+
+2. `~/.mercury-farm/config/variables.env` dosyasına `IOS_ALLOW_SIMULATORS=1`
+   ekleyip `~/.mercury-farm/mercury ios-auto` çalıştırın.
+3. Simülatörleri kendiniz açın (Xcode veya `xcrun simctl boot <UDID>`). Açık her
+   simülatör "<ad> (Simulator)" olarak görünür; kapanan simülatör listeden kalkar.
+
+iPhone Duo simülatörüne Katlama butonları gelir. Duo açıkken Mercury iç ekranı
+[AXe](https://github.com/cameroncooke/AXe) ile gösterir ve kontrol eder. AXe
+GPL-3.0 lisanslı olduğu için Mercury ile dağıtılmaz; Duo simülatörü çalıştıran
+her Mac'e bir kez kurun:
+
+```bash
+brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
+```
+
+### Uygulama yükleme
+
+- **Cihazlar:** o cihaz için imzalanmış `.ipa`: provisioning profile'ında cihazın
+  UDID'si olan Development ya da Ad Hoc build veya Enterprise build. App Store ve
+  TestFlight build'leri yüklenmez.
+- **Simülatörler:** simülatör build'ini (`.app`) içeren bir `.zip`. Xcode'da *Any
+  iOS Simulator Device* seçip **Product → Build** yapın ve DerivedData içindeki
+  `Build/Products/Debug-iphonesimulator` altındaki `.app`'i zipleyin.
+- Simülatörler cihaz için alınmış Development, Ad Hoc veya Enterprise `.ipa`'yı da
+  kabul eder. Mercury arm64 kodunu `vtool` ile simülatör kodu olarak işaretler,
+  ad hoc imzalar ve kurar; push bildirimi veya paylaşılan keychain grubu gibi
+  entitlement'lar düşer.
+
+### Ayarlar
+
+Bunları `~/.mercury-farm/config/variables.env` dosyasına ekleyip
+`~/.mercury-farm/mercury ios-auto` çalıştırın.
+
+| Değişken | Varsayılan | Etkisi |
+|---|---|---|
+| `IOS_ALLOW_SIMULATORS` | idb kuruluysa `1` | `0` yalnızca fiziksel cihazları listeler |
+| `IOS_SERIALS` | hepsi | Bu provider'ın kullanacağı UDID'ler (virgülle) |
+| `IOS_PROVIDER_SHARD` | `0` | Aynı Mac'te birden fazla provider ([Paralel koşum](./parallel-execution.md)) |
+| `IOS_PORT_STRIDE` | `1000` | Shard'lar arası port farkı |
+| `IOS_WDA_DERIVED_DATA_PATH` | `~/Library/Caches/mercury-farm/wda/<hash>` | WebDriverAgent derleme önbelleği |
+| `IOS_WDA_FORCE_BUILD` | `0` | `1` her başlangıçta WDA'yı yeniden derler |
+
+Görüntü kalitesi ayarları [Görüntü akışı](./streaming.md#türkçe) sayfasında.
+
+### Loglar ve provider'ı durdurma
+
+```bash
+tail -f ~/.mercury-farm-runtime/ios-provider.launchd.out.log | grep -v DB_URL_DEBUG
+tail -f ~/.mercury-farm-runtime/ios-provider.launchd.err.log
+```
+
+iOS provider'ı kalıcı olarak durdurmak için (aksi halde Mac ile birlikte başlar):
 
 ```bash
 launchctl bootout gui/$(id -u)/com.mercury.ios-provider || true
 launchctl disable gui/$(id -u)/com.mercury.ios-provider || true
 rm -f "$HOME/Library/LaunchAgents/com.mercury.ios-provider.plist"
-pkill -f "mercury.mjs ios-provider" || true
-pkill -f WebDriverAgentRunner || true
 ```
 
-Daha sonra `~/.mercury-farm/mercury ios-auto` calistirmak LaunchAgent'i yeniden
-etkinlestirir ve kurar.
-
-### Loglar
-
-```bash
-tail -f "$HOME/.mercury-farm-runtime/ios-provider.launchd.out.log"
-tail -f "$HOME/.mercury-farm-runtime/ios-provider.launchd.err.log"
-```
+`~/.mercury-farm/mercury ios-auto` onu yeniden kurar ve açar. Hata mesajları ve
+çözümleri [Sorun giderme](./troubleshooting.md#ios-1) sayfasında.

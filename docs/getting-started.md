@@ -1,291 +1,273 @@
-# Getting Started (EN + TR)
+# Installation (EN + TR)
 
-This is the canonical runbook to bring Mercury up on macOS.
+[English](#english) · [Türkçe](#türkçe) · [Documentation index](./index.md)
 
 ---
 
 ## English
 
-### How it works
+### How Mercury runs
 
-Mercury runs in two parts:
+| Part | Runs | Started by |
+|---|---|---|
+| Web UI, API, database and the **Android** provider | Docker Desktop on the Mac | `mercury up` |
+| **iOS** provider, RemoteXPC tunnel, Appium server | Natively on the Mac (Xcode needs USB access) | `mercury ios-auto` |
 
-- **Docker stack** (all backend services + the **Android** provider) — started
-  with `~/.mercury-farm/mercury up`, using the prebuilt image from GHCR.
-- **iOS provider on the host** — installed with
-  `~/.mercury-farm/mercury ios-auto`.
-  It must run outside Docker because iOS automation needs Xcode / WebDriverAgent
-  on the Mac.
+A GitHub Release supplies the host files and pins the matching
+`ghcr.io/erdncyz/mercury-farm:vX.Y.Z` image by digest, so both parts always run
+the same version. You do not clone this repository.
 
-The GitHub Release supplies host files. Its matching `vX.Y.Z` GHCR image supplies
-the backend and compiled UI. The installer keeps both parts on the same version.
+Run every command **in Terminal on the Mac that the devices are plugged into**,
+as the logged-in user. Do not prefix them with `sudo`; commands that need
+administrator rights ask for your macOS password themselves.
 
-### 1) Prerequisites
+### Step 1 — Install the prerequisites
+
+Install [Homebrew](https://brew.sh/) if `brew --version` fails, then:
 
 ```bash
 brew install --cask docker
 brew install --cask android-platform-tools
+open -a Docker        # wait until Docker Desktop reports that it is running
 ```
 
-For iOS support, also install:
+**iOS hosts only:**
 
-```bash
-brew install node
-brew install libimobiledevice usbmuxd
-xcode-select --install
-```
+1. Install the full **Xcode** from the App Store. The Command Line Tools alone
+   cannot build WebDriverAgent. Open Xcode once and let it install its
+   components.
+2. Select Xcode and accept its license:
 
-Open Docker Desktop and Xcode at least once after installation.
+   ```bash
+   sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+   sudo xcodebuild -license accept
+   xcodebuild -runFirstLaunch
+   ```
 
-### 2) Install Mercury
+3. In **Xcode → Settings → Accounts**, add the Apple ID of the team that signs
+   WebDriverAgent. A free Apple ID works for a few devices.
+4. Install the host tools:
+
+   ```bash
+   brew install node libimobiledevice usbmuxd
+   ```
+
+### Step 2 — Install Mercury
 
 ```bash
 curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash
 ```
 
-For Android only:
+Android only (no Node.js or Xcode needed):
 
 ```bash
 curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --android-only
 ```
 
-The installer verifies the release archive checksum and installs versioned host
-files under `~/.mercury-farm`. No repository clone or UI source is needed.
+The installer verifies the release checksum and installs into `~/.mercury-farm`.
+npm deprecation warnings during the install are expected.
 
-### 3) Start Core Stack (prebuilt Docker image)
+### Step 3 — Start the services
 
 ```bash
 ~/.mercury-farm/mercury up
 ```
 
-This detects your domain, pulls the exact image selected by the release, and
-starts all containers without a local build.
+The first run pulls the Docker image and can take several minutes. The command
+ends with `Mercury is running at https://<address>`; that is the address users
+open.
 
-### 4) Start iOS Provider (Host)
+### Step 4 — Connect devices
 
-```bash
-~/.mercury-farm/mercury ios-auto
-```
+- **Android:** follow [Android devices](./android-setup.md). In short: turn on
+  USB debugging and accept the Mac's RSA key on the phone.
+- **iOS:** follow [iOS devices](./ios-setup.md). In short: trust the Mac, turn
+  on Developer Mode, save the WebDriverAgent signing team and run
+  `~/.mercury-farm/mercury ios-auto`.
 
-Use `~/.mercury-farm/mercury ios` instead to run it in the foreground.
-
-### 5) Verify
+### Step 5 — Verify
 
 ```bash
 ~/.mercury-farm/mercury status
 ```
 
-### 6) Open UI
+All Docker services must be `Up`. On an iOS host the end of the output reads:
 
-Mercury is configured with dynamic domain detection (`MERCURY_DOMAIN`).
-Open with your detected host IP/domain (not only localhost):
-
-- `https://<MERCURY_DOMAIN>`
-
-Example:
-
-- `https://192.168.x.xxx`
-
-Note:
-
-- In Mock auth mode, `Name` and `Email` fields are empty by default.
-- Each user should fill their own values.
-- There is no fixed admin account in Mock auth; the first logged-in user is created as admin.
-
-### Restart Commands
-
-Full stack:
-
-```bash
-~/.mercury-farm/mercury up
+```text
+iOS provider LaunchAgent: running
+WDA signing team: ABCDE12345
+iOS 27+ touch input helper: installed
+Appium server: running (http://<MERCURY_DOMAIN>/appium)
 ```
 
-Docker services only:
+Anything else is covered in [Troubleshooting](./troubleshooting.md).
 
-```bash
-docker restart mercury-provider mercury-websocket mercury-nginx
-```
+### Step 6 — Open the UI and log in
 
-### Update
+Open `https://<MERCURY_DOMAIN>` (example: `https://192.168.1.100`). The
+certificate is generated locally, so the browser warns once; accept it.
 
-When a new stable version is released, run:
+Mercury uses mock login: type any name and email. The first user to log in on a
+new installation becomes **admin**; the demo admin is name `Mercury`, email
+`mercury@test.com`.
 
-```bash
-~/.mercury-farm/mercury update
-```
+### Where things are
 
-This updates the release files, backend, and compiled UI together. It preserves
-configuration and Docker volumes. An installed iOS LaunchAgent is refreshed too.
-Mercury completes the update only after all long-running services and the UI
-are healthy. A failed update is rolled back; an interrupted update is recovered
-on the next `mercury` command.
+| Path | Content |
+|---|---|
+| `~/.mercury-farm/mercury` | The `mercury` command |
+| `~/.mercury-farm/config/variables.env` | Settings (domain, ports, streaming); apply with `mercury up` and `mercury ios-auto` |
+| `~/.mercury-farm/.ios-provider.env` | WebDriverAgent signing team (`mercury wda-signing`) |
+| `~/.mercury-farm-runtime/` | Running iOS provider and its logs (recreated on every deploy) |
+| `~/.mercury-farm/appium/` | Managed Appium server and `appium.log` |
 
-### Install or Roll Back to an Exact Version
+### `mercury` commands
 
-```bash
-curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.0.47
-~/.mercury-farm/mercury up
-~/.mercury-farm/mercury ios-auto  # when iOS support is enabled
-```
-
-For an Android-only rollback, add `--android-only` to the installer command and
-omit `ios-auto`.
-
-### Release Channels
-
-- GitHub Releases are the user-facing downloads.
-- Git tags identify immutable source revisions.
-- GHCR packages contain the backend and compiled UI.
-- `stable` and `latest` point to the newest stable image, but the installer pins
-  that release's immutable image digest for reproducible updates.
-
-### Logs and Troubleshooting
-
-See dedicated guide:
-
-- [Troubleshooting (EN + TR)](./troubleshooting.md)
+| Command | What it does |
+|---|---|
+| `up` | Start or refresh the Docker services |
+| `down` | Stop the Docker services (data is kept) |
+| `status` | Docker services, iOS provider, signing team, touch helper and Appium |
+| `logs [service]` | Follow Docker service logs |
+| `update` | Install the latest release ([Update](./update.md)) |
+| `ios-auto` | Install or refresh the iOS provider, tunnel, touch helper and Appium |
+| `ios` | Run the iOS provider in the foreground (debugging) |
+| `ios-tunnel install\|status\|uninstall` | Manage the RemoteXPC tunnel for iOS 27+ |
+| `wda-signing [TEAM_ID [BUNDLE_ID]]` | List the Mac's signing teams, or save one |
+| `appium [--uninstall]` | Install or repair the managed Appium server |
+| `version` | Installed release and image |
 
 ---
 
-## Turkce
+## Türkçe
 
-Bu dokuman, Mercury'yi macOS ortaminda ayaga kaldirmak icin ana calistirma rehberidir.
+### Mercury nasıl çalışır
 
-### Nasil calisir
+| Parça | Nerede çalışır | Başlatan |
+|---|---|---|
+| Web arayüzü, API, veritabanı ve **Android** provider | Mac'teki Docker Desktop | `mercury up` |
+| **iOS** provider, RemoteXPC tüneli, Appium sunucusu | Doğrudan Mac'te (Xcode USB erişimi ister) | `mercury ios-auto` |
 
-Mercury iki parcadan olusur:
+GitHub Release host dosyalarını getirir ve aynı sürümdeki
+`ghcr.io/erdncyz/mercury-farm:vX.Y.Z` image'ını digest ile sabitler; iki parça
+her zaman aynı sürümde çalışır. Repoyu clone etmezsiniz.
 
-- **Docker stack** (tum backend servisleri + **Android** provider) —
-  `~/.mercury-farm/mercury up` ile baslar; GHCR'daki hazir imaji kullanir.
-- **Host uzerinde iOS provider** —
-  `~/.mercury-farm/mercury ios-auto` ile kurulur.
-  Docker disinda calismak zorundadir cunku iOS otomasyonu Mac uzerinde
-  Xcode / WebDriverAgent gerektirir.
+Tüm komutları **cihazların takılı olduğu Mac'te, Terminal'de**, oturum açmış
+kullanıcıyla çalıştırın. Başlarına `sudo` yazmayın; yönetici yetkisi gereken
+komutlar macOS şifrenizi kendileri sorar.
 
-GitHub Release host dosyalarini, ayni `vX.Y.Z` etiketli GHCR image ise backend
-ile derlenmis UI'yi saglar. Kurucu iki parcayi ayni surumde tutar.
+### Adım 1 — Gereksinimleri kur
 
-### 1) On Kosullar
+`brew --version` hata verirse önce [Homebrew](https://brew.sh/)'u kurun, sonra:
 
 ```bash
 brew install --cask docker
 brew install --cask android-platform-tools
+open -a Docker        # Docker Desktop çalışıyor diyene kadar bekleyin
 ```
 
-iOS destegi icin ek olarak:
+**Yalnızca iOS host'ları:**
 
-```bash
-brew install node
-brew install libimobiledevice usbmuxd
-xcode-select --install
-```
+1. App Store'dan tam **Xcode**'u kurun. Command Line Tools tek başına
+   WebDriverAgent'ı derleyemez. Xcode'u bir kez açın ve bileşenlerini kurmasına
+   izin verin.
+2. Xcode'u seçin ve lisansını kabul edin:
 
-Kurulumdan sonra Docker Desktop ve Xcode'u en az bir kez acin.
+   ```bash
+   sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+   sudo xcodebuild -license accept
+   xcodebuild -runFirstLaunch
+   ```
 
-### 2) Mercury'yi Kur
+3. **Xcode → Settings → Accounts** bölümüne WebDriverAgent'ı imzalayacak ekibin
+   Apple ID'sini ekleyin. Birkaç cihaz için ücretsiz Apple ID yeterlidir.
+4. Host araçlarını kurun:
+
+   ```bash
+   brew install node libimobiledevice usbmuxd
+   ```
+
+### Adım 2 — Mercury'yi kur
 
 ```bash
 curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash
 ```
 
-Yalnizca Android icin:
+Yalnızca Android (Node.js ve Xcode gerekmez):
 
 ```bash
 curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --android-only
 ```
 
-Kurucu release arsivinin checksum degerini dogrular ve surumlu host dosyalarini
-`~/.mercury-farm` altina kurar. Repo clone etmek veya UI kaynagini indirmek gerekmez.
+Kurucu sürüm checksum'ını doğrular ve `~/.mercury-farm` altına kurar. Kurulum
+sırasındaki npm deprecation uyarıları normaldir.
 
-### 3) Cekirdek Stack'i Baslat (hazir Docker imaji)
+### Adım 3 — Servisleri başlat
 
 ```bash
 ~/.mercury-farm/mercury up
 ```
 
-Bu komut domain'i tespit eder, release'in sabitledigi image digest'ini ceker ve
-yerel build yapmadan tum container'lari baslatir.
+İlk çalıştırma Docker image'ını indirir ve birkaç dakika sürebilir. Komut
+`Mercury is running at https://<adres>` satırıyla biter; kullanıcıların açacağı
+adres budur.
 
-### 4) iOS Provider'i Baslat (Host)
+### Adım 4 — Cihazları bağla
 
-```bash
-~/.mercury-farm/mercury ios-auto
-```
+- **Android:** [Android cihazlar](./android-setup.md#türkçe) rehberini izleyin.
+  Kısaca: USB hata ayıklamayı açın ve telefonda Mac'in RSA anahtarını kabul edin.
+- **iOS:** [iOS cihazlar](./ios-setup.md#türkçe) rehberini izleyin. Kısaca:
+  Mac'e güvenin, Geliştirici Modu'nu açın, WebDriverAgent imzalama ekibini
+  kaydedin ve `~/.mercury-farm/mercury ios-auto` çalıştırın.
 
-On planda calistirmak icin `~/.mercury-farm/mercury ios` kullanin.
-
-### 5) Dogrula
+### Adım 5 — Doğrula
 
 ```bash
 ~/.mercury-farm/mercury status
 ```
 
-### 6) Arayuzu Ac
+Tüm Docker servisleri `Up` olmalıdır. iOS host'unda çıktının sonu şöyledir:
 
-Mercury, domain'i dinamik belirler (`MERCURY_DOMAIN`).
-Sadece localhost degil, tespit edilen host IP/domain ile acin:
-
-- `https://<MERCURY_DOMAIN>`
-
-Ornek:
-
-- `https://192.168.1.103`
-
-Not:
-
-- Mock auth modunda `Name` ve `Email` alanlari varsayilan olarak bos gelir.
-- Her kullanici kendi bilgilerini doldurmalidir.
-- Mock auth modunda sabit bir admin hesabi yoktur; ilk giris yapan kullanici admin olarak olusur.
-
-### Yeniden Baslatma Komutlari
-
-Tum stack:
-
-```bash
-~/.mercury-farm/mercury up
+```text
+iOS provider LaunchAgent: running
+WDA signing team: ABCDE12345
+iOS 27+ touch input helper: installed
+Appium server: running (http://<MERCURY_DOMAIN>/appium)
 ```
 
-Sadece Docker servisleri:
+Farklı bir sonuç için [Sorun giderme](./troubleshooting.md#türkçe)'ye bakın.
 
-```bash
-docker restart mercury-provider mercury-websocket mercury-nginx
-```
+### Adım 6 — Arayüzü aç ve giriş yap
 
-### Guncelleme
+`https://<MERCURY_DOMAIN>` adresini açın (örnek: `https://192.168.1.100`).
+Sertifika yerel olarak üretildiği için tarayıcı bir kez uyarır; kabul edin.
 
-Yeni stabil surum yayinlandiginda:
+Mercury mock giriş kullanır: herhangi bir ad ve e-posta yazın. Yeni bir
+kurulumda ilk giriş yapan kullanıcı **admin** olur; demo admin adı `Mercury`,
+e-postası `mercury@test.com`'dur.
 
-```bash
-~/.mercury-farm/mercury update
-```
+### Dosyalar nerede
 
-Bu komut release dosyalarini, backend'i ve derlenmis UI'yi birlikte gunceller.
-Ayarlar ile Docker volume'lari korunur. Kurulu iOS LaunchAgent da yenilenir.
-Mercury ancak tum kalici servisler ve UI saglikliysa guncellemeyi tamamlar.
-Basarisiz guncelleme geri alinir; yarida kesilen guncelleme sonraki `mercury`
-komutunda kurtarilir.
+| Yol | İçerik |
+|---|---|
+| `~/.mercury-farm/mercury` | `mercury` komutu |
+| `~/.mercury-farm/config/variables.env` | Ayarlar (domain, portlar, görüntü akışı); `mercury up` ve `mercury ios-auto` ile uygulanır |
+| `~/.mercury-farm/.ios-provider.env` | WebDriverAgent imzalama ekibi (`mercury wda-signing`) |
+| `~/.mercury-farm-runtime/` | Çalışan iOS provider ve logları (her deploy'da yeniden oluşturulur) |
+| `~/.mercury-farm/appium/` | Yönetilen Appium sunucusu ve `appium.log` |
 
-### Tam Bir Surumu Kurma veya Geri Donme
+### `mercury` komutları
 
-```bash
-curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.0.47
-~/.mercury-farm/mercury up
-~/.mercury-farm/mercury ios-auto  # iOS destegi aciksa
-```
-
-Yalnizca Android geri donusu icin installer komutuna `--android-only` ekleyin ve
-`ios-auto` adimini calistirmayin.
-
-### Yayin Kanallari
-
-- GitHub Release kullanicinin indirdigi kurulum paketidir.
-- Git tag degismez kaynak surumunu isaretler.
-- GHCR package backend ile derlenmis UI'yi icerir.
-- `stable` ve `latest` en yeni stabil image'i gosterir; kurucu ise tekrarlanabilir
-  guncelleme icin o surumun degismez image digest'ini sabitler.
-
-### Loglar ve Sorun Giderme
-
-Ayrintili hata/cozum rehberi:
-
-- [Troubleshooting (EN + TR)](./troubleshooting.md)
+| Komut | Ne yapar |
+|---|---|
+| `up` | Docker servislerini başlatır veya yeniler |
+| `down` | Docker servislerini durdurur (veriler korunur) |
+| `status` | Docker servisleri, iOS provider, imzalama ekibi, dokunma yardımcısı ve Appium |
+| `logs [servis]` | Docker servis loglarını izler |
+| `update` | En son sürümü kurar ([Güncelleme](./update.md#türkçe)) |
+| `ios-auto` | iOS provider, tünel, dokunma yardımcısı ve Appium'u kurar veya yeniler |
+| `ios` | iOS provider'ı ön planda çalıştırır (hata ayıklama) |
+| `ios-tunnel install\|status\|uninstall` | iOS 27+ için RemoteXPC tünelini yönetir |
+| `wda-signing [TEAM_ID [BUNDLE_ID]]` | Mac'teki imzalama ekiplerini listeler veya birini kaydeder |
+| `appium [--uninstall]` | Yönetilen Appium sunucusunu kurar veya onarır |
+| `version` | Kurulu sürüm ve image |

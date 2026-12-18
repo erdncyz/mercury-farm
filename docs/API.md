@@ -1,5 +1,7 @@
 # API Reference (EN + TR)
 
+[English](#english) · [Türkçe](#türkçe) · [Documentation index](./index.md)
+
 This is a practical quick reference for Mercury REST API.
 
 ---
@@ -7,6 +9,8 @@ This is a practical quick reference for Mercury REST API.
 ## English
 
 ### Authentication
+
+> **Self-signed certificate:** Mercury generates its own HTTPS certificate, which scripts and test clients reject (`CERTIFICATE_VERIFY_FAILED`). Call the same API over `http://YOUR_DOMAIN` from scripts, or trust the certificate on the client.
 
 Generate access token from UI (`Settings -> Keys`) and use:
 
@@ -117,6 +121,8 @@ the Builds page.
 ## Türkçe
 
 ### Kimlik doğrulama
+
+> **Self-signed sertifika:** Mercury kendi HTTPS sertifikasını üretir; script'ler ve test istemcileri bunu reddeder (`CERTIFICATE_VERIFY_FAILED`). Script'lerden aynı API'yi `http://YOUR_DOMAIN` üzerinden çağırın ya da sertifikayı istemcide güvenilir yapın.
 
 UI'dan (`Settings -> Keys`) token üretin ve şu şekilde kullanın:
 

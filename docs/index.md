@@ -1,116 +1,87 @@
-# Documentation Index (EN + TR)
+# Mercury Documentation
 
-Use this page as the single entry point for Mercury documentation.
+[English](#english) · [Türkçe](#türkçe) · [README](../README.md)
 
 ---
 
 ## English
 
-### Quick Install (Docker image)
+### Get started
 
-```bash
-curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash
-~/.mercury-farm/mercury up
-```
+| Guide | What is inside |
+|---|---|
+| [Installation](./getting-started.md) | Prerequisites, install, start, verify, log in, `mercury` commands |
+| [Update and roll back](./update.md) | Update to the latest release, what it changes, install an exact version |
+| [Troubleshooting](./troubleshooting.md) | Error messages and fixes for Docker, iOS, Android, Appium and updates |
 
-For iOS, run `~/.mercury-farm/mercury ios-auto` after installing Xcode and the
-host prerequisites. Use installer option `--android-only` when iOS is not needed.
+### Devices
 
-Full guide: [Getting Started](./getting-started.md).
+| Guide | What is inside |
+|---|---|
+| [iOS devices](./ios-setup.md) | iOS 27+ vs. older devices, device preparation, WDA signing, tunnel, simulators, app install |
+| [Android devices](./android-setup.md) | USB debugging, Android TV, ADB keys, Android SDK for Appium |
+| [Hardware and network](./hardware.md) | Mac models, USB hubs, cables, network |
+| [Screen streaming](./streaming.md) | How each device streams, quality settings, WebRTC ports |
+| [Smart TV (Tizen)](./smart-tv-tizen.md) | Samsung Tizen TVs |
+| [ESP32 touch](./esp32.md) | Optional ESP32 HID touch for iOS |
 
-### Start Here
+### Testing and automation
 
-- [Getting Started](./getting-started.md)
-- [Troubleshooting](./troubleshooting.md)
+| Guide | What is inside |
+|---|---|
+| [Appium and Appium Inspector](./appium-integration.md) | Mercury's Appium server URL, Inspector in the browser, capabilities, CI flow |
+| [Automation API](./automation-api.md) | Reserve and release devices, Builds page, Ruby/Java/Playwright/Python examples |
+| [Parallel runs](./parallel-execution.md) | Several devices, iOS sharding, CI matrix |
+| [AI assistants (MCP)](./mcp.md) | Let Copilot, Claude or Cursor reserve and use devices |
+| [API reference](./API.md) | Authentication, endpoints, Swagger |
 
-### iOS
+### Reference
 
-- [iOS Setup](./ios-setup.md)
-- [ESP32 Notes](./esp32.md)
-
-### Appium
-
-- [Appium Setup](./appium-setup.md) - install Appium, Inspector, and platform drivers
-- [Appium Inspector Connection](./appium-integration.md) - reserve and inspect Mercury Android/iOS devices
-
-### Smart TV
-
-- [Smart TV (Tizen) Guide](./smart-tv-tizen.md)
-
-### Parallel and Automation
-
-- [Automation API](./automation-api.md) - reserve devices, name runs, and track them on the **Builds** page
-- [AI Assistants (MCP)](./mcp.md) - let Copilot, Claude, or Cursor find, reserve, and release devices
-- [Parallel Execution](./parallel-execution.md) - multiple devices and CI workers
-
-### Hardware & Performance
-
-- [Hardware Recommendations](../README.md#hardware-recommendations-android--ios-fleet) - Mac mini, USB hubs, device specs for production setups
-- [H.264/WebRTC Feature Plan](./h264-webrtc-feature-plan.md) - current streaming tech, roadmap, and gate-based decision framework for WebRTC migration
-
-### Architecture
-
-- [Architecture](./architecture.md) - system design, component overview, and data flow
-- [Docker Services & Logs](./docker-logs.md) - container reference and debugging
-
-### API Reference
-
-- [API Reference](./API.md)
+| Guide | What is inside |
+|---|---|
+| [Architecture](./architecture.md) | Components and data flow |
+| [Docker services and logs](./docker-logs.md) | Containers and which log to read |
+| [Maintainers](./maintainers.md) | Build from source, WebDriverAgent, publishing releases |
+| [Changelog](../CHANGELOG.md) | Changes in every release |
 
 ---
 
 ## Türkçe
 
-Bu sayfayı Mercury dokümantasyonu için ana giriş noktası olarak kullanın.
+### Başlarken
 
-### Hızlı Kurulum (Docker imajı)
+| Rehber | İçerik |
+|---|---|
+| [Kurulum](./getting-started.md#türkçe) | Gereksinimler, kurulum, başlatma, doğrulama, giriş, `mercury` komutları |
+| [Güncelleme ve geri dönüş](./update.md#türkçe) | En son sürüme güncelleme, neleri değiştirdiği, belirli sürümü kurma |
+| [Sorun giderme](./troubleshooting.md#türkçe) | Docker, iOS, Android, Appium ve güncelleme hataları ve çözümleri |
 
-```bash
-curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash
-~/.mercury-farm/mercury up
-```
+### Cihazlar
 
-iOS icin Xcode ve host gereksinimlerini kurduktan sonra
-`~/.mercury-farm/mercury ios-auto` calistirin. iOS gerekmiyorsa kurucuyu
-`--android-only` secenegiyle kullanin.
+| Rehber | İçerik |
+|---|---|
+| [iOS cihazlar](./ios-setup.md#türkçe) | iOS 27+ ve eski cihazlar, cihaz hazırlığı, WDA imzalama, tünel, simülatörler, uygulama yükleme |
+| [Android cihazlar](./android-setup.md#türkçe) | USB hata ayıklama, Android TV, ADB anahtarları, Appium için Android SDK |
+| [Donanım ve ağ](./hardware.md#türkçe) | Mac modelleri, USB hub'lar, kablolar, ağ |
+| [Görüntü akışı](./streaming.md#türkçe) | Cihazların yayın yöntemi, kalite ayarları, WebRTC portları |
+| [Smart TV (Tizen)](./smart-tv-tizen.md) | Samsung Tizen TV'ler |
+| [ESP32 dokunma](./esp32.md) | iOS için isteğe bağlı ESP32 HID dokunma |
 
-Ayrıntılı rehber: [Getting Started](./getting-started.md).
+### Test ve otomasyon
 
-### İlk Başlangıç
+| Rehber | İçerik |
+|---|---|
+| [Appium ve Appium Inspector](./appium-integration.md#türkçe) | Mercury'nin Appium adresi, tarayıcıda Inspector, capability'ler, CI akışı |
+| [Automation API](./automation-api.md#türkçe) | Cihaz ayırma ve bırakma, Builds sayfası, Ruby/Java/Playwright/Python örnekleri |
+| [Paralel koşum](./parallel-execution.md) | Birden fazla cihaz, iOS sharding, CI matrisi |
+| [Yapay zekâ asistanları (MCP)](./mcp.md) | Copilot, Claude veya Cursor ile cihaz ayırma ve kullanma |
+| [API referansı](./API.md) | Kimlik doğrulama, endpoint'ler, Swagger |
 
-- [Getting Started](./getting-started.md)
-- [Troubleshooting](./troubleshooting.md)
+### Referans
 
-### iOS
-
-- [iOS Setup](./ios-setup.md)
-- [ESP32 Notes](./esp32.md)
-
-### Appium
-
-- [Appium Kurulumu](./appium-setup.md) - Appium, Inspector ve platform driver kurulumu
-- [Appium Inspector Bağlantısı](./appium-integration.md) - Mercury Android/iOS cihaz ayırma ve inceleme
-
-### Smart TV
-
-- [Smart TV (Tizen) Guide](./smart-tv-tizen.md)
-
-### Paralel Koşum ve Otomasyon
-
-- [Automation API](./automation-api.md) - cihaz ayırma, koşum adlandırma ve **Builds** sayfasından izleme
-- [AI Assistants (MCP)](./mcp.md) - Copilot, Claude veya Cursor ile cihaz bulma, ayırma ve bırakma
-- [Parallel Execution](./parallel-execution.md) - çoklu cihaz ve CI worker'ları
-
-### Donanım & Performans
-
-- [Donanım Önerileri](../README.md#donanim-onerileri-android-ve-ios-filo) - Mac mini, USB hub'lar, üretim ortamı cihaz özellikleri
-- [H.264/WebRTC Özellik Planı](./h264-webrtc-feature-plan.md) - mevcut streaming teknolojisi, yol haritası, WebRTC geçişi için kapı-temelli karar çerçevesi
-
-### Mimari
-
-- [Mimari](./mimari.md) - sistem tasarımı, bileşen özeti ve veri akışı
-- [Docker Servisleri & Loglar](./docker-logs.md) - container referansı ve debugging
-
-### API Referansı
-
-- [API Reference](./API.md)
+| Rehber | İçerik |
+|---|---|
+| [Mimari](./mimari.md) | Bileşenler ve veri akışı |
+| [Docker servisleri ve loglar](./docker-logs.md) | Container'lar ve hangi loga bakılacağı |
+| [Bakımcılar](./maintainers.md#bakımcılar-tr) | Kaynaktan derleme, WebDriverAgent, sürüm yayınlama |
+| [Değişiklik günlüğü](../CHANGELOG.md) | Her sürümdeki değişiklikler |

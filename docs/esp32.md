@@ -1,5 +1,7 @@
 # ESP32 Notes (EN + TR)
 
+[English](#english) · [Türkçe](#türkçe) · [Documentation index](./index.md)
+
 ESP32 support is optional.
 Use it only if your iOS interaction model requires external touch/mouse-like control.
 
