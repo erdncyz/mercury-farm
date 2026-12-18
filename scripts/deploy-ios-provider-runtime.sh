@@ -187,6 +187,11 @@ rm -rf "$BACKUP_DIR"
 # here so hosts get it without a manual step; this never fails the deploy.
 /bin/bash "$RUNTIME_DIR/scripts/ios-tunnel.sh" ensure || true
 
+# Keep an installed managed Appium (Appium Inspector tab) in step with this release.
+if launchctl print "gui/${USER_UID}/com.mercury.appium" >/dev/null 2>&1; then
+  /bin/bash "$RUNTIME_DIR/scripts/install-appium.sh" || echo "WARNING: Could not update the managed Appium server." >&2
+fi
+
 echo "Done."
 echo "Workspace: $PROJECT_DIR"
 echo "Runtime: $RUNTIME_DIR"

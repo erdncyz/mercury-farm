@@ -16,10 +16,25 @@ This document focuses on iOS-specific setup and troubleshooting.
 
 ```bash
 xcodebuild -version
-idevice_id -l
+xcrun devicectl list devices
 ```
 
 If no device appears, trust prompt and cable/hub quality are the first things to check.
+
+### Native manual control
+
+From the project root on the provider Mac, use the selected full Xcode installation, XcodeGen, protobuf and Node 22. Build the pinned helpers as the provider user.
+
+```bash
+npm ci
+bash scripts/install-ios-native.sh
+```
+
+Use the optional argument `idb` or `fastinput` to install only one helper. The default location is `~/.mercury-farm/native`. Set `IOS_IDB_COMPANION` and `IOS_FAST_INPUT` to override executable paths. Fast Input depends on private Apple frameworks. Recheck it after Xcode or macOS upgrades.
+
+Deploy API, WebSocket, UI and provider together. The device protocol now distinguishes Inspector and automation requests. Opening a screen never launches WDA. Simulators use Meta idb over a private Unix socket. Real devices use RemoteXPC video and Fast Input. Manual gestures support a single contact. The browser needs WebRTC or WebSocket H.264 decoding.
+
+Appium, MCP and explicit REST remote connections start WDA on demand. For locators open the **Appium Inspector** tab and click **Start Inspector**; Mercury starts WDA and opens Inspector with the session running (see [Appium integration](appium-integration.md#built-in-appium-inspector-tab)). For your own Appium, use the URL shown there as `appium:webDriverAgentUrl`. Use the device UDID and `appium:useNewWDA=false`. The Appium host must be able to resolve the target. Manual input pauses until the endpoint stops or the device is released. Closing a viewer leaves automation running. Physical automation still requires a valid signing certificate and profile.
 
 ### Start iOS provider (manual)
 
@@ -37,13 +52,10 @@ If no device appears, trust prompt and cable/hub quality are the first things to
 
 - `IOS_PROVIDER_SHARD` (default: `0`)
 - `IOS_PORT_STRIDE` (default: `1000`)
-- `IOS_ALLOW_SIMULATORS` (default: `0`)
+- `IOS_ALLOW_SIMULATORS` defaults to `1` when idb is installed and no serial filter is set. Set `0` for physical devices only.
 - `IOS_SERIALS` (comma-separated UDIDs)
-- `IOS_WDA_REQUEST_TIMEOUT_MS`
-- `IOS_WDA_SESSION_TIMEOUT_MS`
-- `IOS_WDA_LEAN_MODE`
 - `IOS_WDA_DERIVED_DATA_PATH` (default: `~/Library/Caches/mercury-farm/wda/<hash>`): where WebDriverAgent build caches are stored
-- `IOS_WDA_FORCE_BUILD` (default: `0`): set to `1` to rebuild WebDriverAgent on every device start
+- `IOS_WDA_FORCE_BUILD` (default: `0`): set to `1` to rebuild WebDriverAgent on every automation start
 
 WebDriverAgent is built once per device with `xcodebuild build-for-testing`. Later starts launch it from that cache with `test-without-building`, so devices start in parallel. Changing the WDA version, Xcode, or signing settings triggers a new build. If a cached build does not start (for example, the provisioning profile expired), it is rebuilt once.
 
@@ -61,15 +73,7 @@ For persistent LaunchAgent settings, add the variables to
 
 With `IOS_ALLOW_SIMULATORS=1` the provider lists every booted iOS simulator as "<name> (Simulator)". Boot them on the Mac yourself (Xcode, or `xcrun simctl boot <UDID>`); a simulator that shuts down disappears from the list.
 
-The iPhone Duo simulator (Xcode 27) gets Fold buttons (Closed, Partially open, Fully open) in the device panel. WebDriverAgent only sees the Duo's outer screen, so the open Duo is shown and controlled with [AXe](https://github.com/cameroncooke/AXe), a separate command-line tool (GPL-3.0, not shipped with Mercury). Install it on the Mac once:
-
-```bash
-brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
-```
-
-The open Duo streams at about 3–4 fps (AXe's screenshot rate). The closed Duo and every other simulator use WebDriverAgent as before. Without AXe, the open Duo shows the outer screen, which is black.
-
-The Rotate left and Rotate right buttons under Fold, and the Portrait and Landscape buttons above the screen, turn the Duo. WebDriverAgent cannot rotate the open Duo's inner screen, so Mercury turns it with AXe; an app that supports only portrait stays in portrait.
+Meta idb supplies video, HID, orientation and hinge commands for supported simulators.
 
 ### Installing apps
 
@@ -86,9 +90,9 @@ iOS 27 devices can stream their screen natively at full resolution instead of th
 ~/.mercury-farm/mercury ios-tunnel status
 ```
 
-Without the tunnel, or on iOS 26 and older, the provider keeps using WDA MJPEG; for iOS 27 devices its log says that the tunnel is missing. `mercury ios-tunnel uninstall` removes it. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+Manual video requires iOS 27+ and a working tunnel. There is no WDA fallback. `mercury ios-tunnel uninstall` removes it. Log: `/Library/Logs/mercury-ios-tunnel.log`.
 
-A tunnel can go stale while it still looks up: the device then resets every connection into it. When a device's native stream fails that way, its worker asks Mercury's tunnel daemon (`127.0.0.1:42315`) to recreate the tunnels and tries once more, which takes a few seconds; the daemon does this at most once every 2 minutes. Other devices streaming natively at that moment switch to WDA MJPEG until their viewer is reopened.
+A tunnel can go stale while it still looks up: the device then resets every connection into it. When a device's native stream fails that way, its worker asks Mercury's tunnel daemon (`127.0.0.1:42315`) to recreate the tunnels and tries once more, which takes a few seconds; the daemon does this at most once every 2 minutes. Reconnect affected viewers after tunnel repair.
 
 ### Common problems
 
@@ -126,10 +130,25 @@ tail -f "$HOME/.mercury-farm-runtime/ios-provider.launchd.err.log"
 
 ```bash
 xcodebuild -version
-idevice_id -l
+xcrun devicectl list devices
 ```
 
 Cihaz görünmüyorsa önce güven onayı ve kablo/hub kalitesini kontrol edin.
+
+### Yerel manuel kontrol
+
+Sağlayıcının çalıştığı Mac’te tam Xcode, XcodeGen, protobuf ve Node 22 gerekir. Proje kökünde sağlayıcıyı çalıştıran kullanıcıyla yardımcıları derleyin.
+
+```bash
+npm ci
+bash scripts/install-ios-native.sh
+```
+
+Tek yardımcı kurmak için son komuta `idb` veya `fastinput` ekleyin. Varsayılan dizin `~/.mercury-farm/native`. İkili dosyaların konumunu `IOS_IDB_COMPANION` ve `IOS_FAST_INPUT` ile değiştirebilirsiniz. Fast Input özel Apple framework’lerine bağlıdır. Xcode veya macOS güncellemesinden sonra tekrar test edin.
+
+API, WebSocket, UI ve sağlayıcıyı birlikte güncelleyin. Mesaj protokolü artık Inspector ve otomasyon isteklerini ayırır. Ekranı açmak WDA başlatmaz. Simülatörler özel Unix soketi üzerinden Meta idb kullanır. Gerçek cihazlar RemoteXPC görüntüsü ve Fast Input kullanır. Manuel hareketler tek parmak destekler. Tarayıcının WebRTC veya WebSocket üzerinden H.264 oynatabilmesi gerekir.
+
+Appium, MCP ve açık REST bağlantı istekleri WDA’yı gerektiğinde başlatır. Locator için **Appium Inspector** sekmesini açıp **Inspector'ı başlat** düğmesine basın; Mercury WDA'yı başlatır ve Inspector'ı oturum açılmış olarak açar (bkz. [Appium entegrasyonu](appium-integration.md#yerleşik-appium-inspector-sekmesi)). Kendi Appium'unuz için orada görünen adresi `appium:webDriverAgentUrl` olarak verin. Cihaz UDID’sini ve `appium:useNewWDA=false` ayarını kullanın. Appium sunucusu hedef cihazı bulabilmelidir. Bağlantıyı durdurana veya cihazı bırakana kadar manuel giriş durur. İzleme penceresini kapatmak otomasyonu durdurmaz. Fiziksel cihaz otomasyonu için geçerli imzalama sertifikası ve profil gerekir.
 
 ### iOS provider başlatma (manuel)
 
@@ -147,13 +166,10 @@ Cihaz görünmüyorsa önce güven onayı ve kablo/hub kalitesini kontrol edin.
 
 - `IOS_PROVIDER_SHARD` (varsayılan: `0`)
 - `IOS_PORT_STRIDE` (varsayılan: `1000`)
-- `IOS_ALLOW_SIMULATORS` (varsayılan: `0`)
+- `IOS_ALLOW_SIMULATORS` idb kuruluysa ve seri numarası filtresi yoksa `1` olur. Yalnızca fiziksel cihazlar için `0` verin.
 - `IOS_SERIALS` (virgülle ayrılmış UDID)
-- `IOS_WDA_REQUEST_TIMEOUT_MS`
-- `IOS_WDA_SESSION_TIMEOUT_MS`
-- `IOS_WDA_LEAN_MODE`
 - `IOS_WDA_DERIVED_DATA_PATH` (varsayılan: `~/Library/Caches/mercury-farm/wda/<hash>`): WebDriverAgent derleme önbelleğinin konumu
-- `IOS_WDA_FORCE_BUILD` (varsayılan: `0`): `1` yapılırsa WebDriverAgent her cihaz açılışında yeniden derlenir
+- `IOS_WDA_FORCE_BUILD` (varsayılan: `0`): `1` yapılırsa WebDriverAgent her otomasyon başlangıcında yeniden derlenir
 
 WebDriverAgent her cihaz için bir kez `xcodebuild build-for-testing` ile derlenir. Sonraki açılışlar bu önbellekten `test-without-building` ile başlar, böylece cihazlar paralel açılır. WDA sürümü, Xcode veya imzalama ayarı değişirse yeniden derlenir. Önbellekteki derleme başlamazsa (örneğin provisioning profile süresi dolduysa) bir kez yeniden derlenir.
 
@@ -171,15 +187,7 @@ Kalici LaunchAgent ayarlari icin degiskenleri
 
 `IOS_ALLOW_SIMULATORS=1` ile provider açık (boot edilmiş) her iOS simülatörünü "<ad> (Simulator)" olarak listeler. Simülatörleri Mac'te kendiniz açın (Xcode veya `xcrun simctl boot <UDID>`); kapatılan simülatör listeden kalkar.
 
-iPhone Duo simülatörüne (Xcode 27) cihaz panelinde Katlama butonları gelir (Kapalı, Yarı açık, Tam açık). WebDriverAgent Duo'nun yalnızca dış ekranını görür; bu yüzden açık Duo, ayrı bir komut satırı aracı olan [AXe](https://github.com/cameroncooke/AXe) ile gösterilir ve kontrol edilir (GPL-3.0, Mercury ile gelmez). Mac'e bir kez kurun:
-
-```bash
-brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
-```
-
-Açık Duo yaklaşık 3–4 fps akar (AXe'nin ekran görüntüsü hızı). Kapalı Duo ve diğer simülatörler eskisi gibi WebDriverAgent kullanır. AXe yoksa açık Duo'da kapalı olan dış ekran, yani siyah görüntü görünür.
-
-Katlama'nın altındaki Sola döndür ve Sağa döndür butonları ile ekranın üstündeki Dikey ve Yatay butonları Duo'yu döndürür. WebDriverAgent açık Duo'nun iç ekranını döndüremez; bu yüzden Mercury iç ekranı AXe ile döndürür. Yalnızca dikey destekleyen bir uygulama dikey kalır.
+Meta idb desteklenen simülatörlerde görüntü, dokunma, yön ve katlama komutlarını sağlar.
 
 ### Uygulama yükleme
 
@@ -196,9 +204,9 @@ iOS 27 cihazlar ekranlarını WDA ekran görüntüleri yerine tam çözünürlü
 ~/.mercury-farm/mercury ios-tunnel status
 ```
 
-Tünel yoksa veya cihaz iOS 26 ve öncesindeyse provider WDA MJPEG kullanmaya devam eder; iOS 27 cihazlar için logda tünelin eksik olduğu yazar. `mercury ios-tunnel uninstall` tüneli kaldırır. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+Manuel görüntü için iOS 27+ ve çalışan bir tünel gerekir. WDA yedek görüntü kaynağı olarak kullanılmaz. `mercury ios-tunnel uninstall` tüneli kaldırır. Log: `/Library/Logs/mercury-ios-tunnel.log`.
 
-Tünel çalışıyor görünürken bozulabilir: cihaz bu durumda tünelin içinden gelen her bağlantıyı sıfırlar. Bir cihazın yerel akışı bu şekilde düşerse worker, Mercury'nin tünel daemon'undan (`127.0.0.1:42315`) tünelleri yeniden kurmasını ister ve bir kez daha dener; bu birkaç saniye sürer. Daemon bunu en fazla 2 dakikada bir yapar. O sırada yerel akış kullanan diğer cihazlar, görüntüleyicileri yeniden açılana kadar WDA MJPEG'e geçer.
+Tünel çalışıyor görünürken bozulabilir: cihaz bu durumda tünelin içinden gelen her bağlantıyı sıfırlar. Bir cihazın yerel akışı bu şekilde düşerse worker, Mercury'nin tünel daemon'undan (`127.0.0.1:42315`) tünelleri yeniden kurmasını ister ve bir kez daha dener; bu birkaç saniye sürer. Daemon bunu en fazla 2 dakikada bir yapar. Tünel düzeldikten sonra etkilenen görüntüleyicileri yeniden açın.
 
 ### Sık sorun
 

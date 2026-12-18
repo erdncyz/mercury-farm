@@ -107,9 +107,19 @@ IOS_EFFECTIVE_SCREEN_WS_RANGE_MAX=$((IOS_SCREEN_WS_RANGE_MAX + SHARD_OFFSET))
 
 cd "$PROJECT_DIR"
 
-# 1 => Simulators enabled
-# 0 => Physical-only mode (default for stability)
+NATIVE_DIR="${MERCURY_HOME:-$HOME/.mercury-farm}/native"
+export IOS_IDB_COMPANION="${IOS_IDB_COMPANION:-$NATIVE_DIR/idb_companion}"
+export IOS_FAST_INPUT="${IOS_FAST_INPUT:-$NATIVE_DIR/fastinput-helper}"
 ALLOW_SIMULATORS="${IOS_ALLOW_SIMULATORS:-0}"
+if [[ -z "${IOS_ALLOW_SIMULATORS:-}" && -z "${IOS_SERIALS:-}" && -x "$IOS_IDB_COMPANION" ]]; then
+  ALLOW_SIMULATORS=1
+fi
+if [[ "$ALLOW_SIMULATORS" == 1 && ! -x "$IOS_IDB_COMPANION" ]]; then
+  echo "Simulator control unavailable. Run bash scripts/install-ios-native.sh idb" >&2
+fi
+if [[ ! -x "$IOS_FAST_INPUT" ]]; then
+  echo "Physical input unavailable. Run bash scripts/install-ios-native.sh fastinput" >&2
+fi
 
 # Physical device filter only applies in physical-only mode.
 IOS_SERIAL_ARGS=()
@@ -123,28 +133,14 @@ if [ "$ALLOW_SIMULATORS" = "0" ]; then
   fi
 fi
 
-echo "Cleaning up old WebDriverAgent processes..."
-pkill -f WebDriverAgentRunner || true
-
 echo "Starting Mercury iOS Provider..."
 echo "  Provider: ${IOS_PROVIDER_NAME}"
 echo "  Shard: ${IOS_PROVIDER_SHARD} (offset: ${SHARD_OFFSET})"
 echo "  Domain: ${MERCURY_DOMAIN}:${MERCURY_PORT}"
-echo "  Simulators: ${ALLOW_SIMULATORS}"
-echo "  Touch watchdog timeout: ${IOS_TOUCH_ACTION_TIMEOUT_MS}ms"
-echo "  WDA request timeout: ${IOS_WDA_REQUEST_TIMEOUT_MS}ms"
-echo "  WDA session timeout: ${IOS_WDA_SESSION_TIMEOUT_MS}ms"
-echo "  Type key delay: ${IOS_TYPE_KEY_DELAY_MS}ms"
-echo "  WDA MJPEG quality: ${IOS_WDA_MJPEG_QUALITY}"
-echo "  WDA MJPEG scaling: ${IOS_WDA_MJPEG_SCALING}%"
+echo "  Simulators: ${ALLOW_SIMULATORS} (Meta idb). Physical: RemoteXPC + Fast Input. WDA: automation only."
 echo "  WDA signing team: ${IOS_WDA_DEVELOPMENT_TEAM:-auto/not configured}"
 echo "  H.264/WebRTC: ${SCREEN_WEBRTC_ENABLED:-true} (${SCREEN_WEBRTC_BITRATE:-1500000} bps, max ${SCREEN_WEBRTC_MAX_SIZE:-1280}px)"
 echo "  WebRTC advertised IP: ${SCREEN_WEBRTC_PUBLIC_IP}"
-echo "  WDA lean mode: ${IOS_WDA_LEAN_MODE}"
-echo "  WDA tree cache: ${IOS_WDA_TREE_CACHE_MS}ms"
-echo "  WDA waitForIdleTimeout: ${IOS_WDA_WAIT_FOR_IDLE_TIMEOUT}s"
-echo "  WDA animationCoolOffTimeout: ${IOS_WDA_ANIMATION_COOLOFF_TIMEOUT}s"
-echo "  WDA element attrs: ${IOS_WDA_ELEMENT_RESPONSE_ATTRIBUTES}"
 echo "  Action timeout recovery threshold: ${IOS_ACTION_TIMEOUT_RECOVERY_THRESHOLD}"
 echo "  Touch recovery cooldown: ${IOS_TOUCH_RECOVERY_COOLDOWN_MS}ms"
 echo "  Port ranges:"

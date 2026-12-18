@@ -149,6 +149,19 @@ later and check it with:
 ~/.mercury-farm/mercury ios-tunnel status    # "running" and one tunnel per device
 ```
 
+#### Appium Inspector in the browser (optional)
+
+The **Appium Inspector** tab of a device opens Appium Inspector in a new browser
+tab with a session already running, so users can tap through the device and copy
+locators without installing Appium. Install the managed Appium server once per
+host, without sudo:
+
+```bash
+~/.mercury-farm/mercury appium
+```
+
+See [Appium integration](docs/appium-integration.md#built-in-appium-inspector-tab).
+
 #### iOS simulators and the iPhone Duo (optional)
 
 Set `IOS_ALLOW_SIMULATORS=1` in `~/.mercury-farm/config/variables.env` and run

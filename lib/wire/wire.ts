@@ -1886,6 +1886,10 @@ export interface ScreenCaptureMessage {
  * @generated from protobuf message ConnectStartMessage
  */
 export interface ConnectStartMessage {
+    /**
+     * @generated from protobuf field: optional string purpose = 1
+     */
+    purpose?: string;
 }
 /**
  * @generated from protobuf message ConnectGetForwardUrlMessage
@@ -1896,6 +1900,10 @@ export interface ConnectGetForwardUrlMessage {
  * @generated from protobuf message ConnectStopMessage
  */
 export interface ConnectStopMessage {
+    /**
+     * @generated from protobuf field: optional string purpose = 1
+     */
+    purpose?: string;
 }
 /**
  * @generated from protobuf message AccountAddMenuMessage
@@ -9436,7 +9444,9 @@ export const ScreenCaptureMessage = new ScreenCaptureMessage$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ConnectStartMessage$Type extends MessageType<ConnectStartMessage> {
     constructor() {
-        super("ConnectStartMessage", []);
+        super("ConnectStartMessage", [
+            { no: 1, name: "purpose", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+        ]);
     }
     create(value?: PartialMessage<ConnectStartMessage>): ConnectStartMessage {
         const message = globalThis.Object.create((this.messagePrototype!));
@@ -9449,6 +9459,9 @@ class ConnectStartMessage$Type extends MessageType<ConnectStartMessage> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
+                case /* optional string purpose */ 1:
+                    message.purpose = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -9461,6 +9474,9 @@ class ConnectStartMessage$Type extends MessageType<ConnectStartMessage> {
         return message;
     }
     internalBinaryWrite(message: ConnectStartMessage, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* optional string purpose = 1; */
+        if (message.purpose !== undefined)
+            writer.tag(1, WireType.LengthDelimited).string(message.purpose);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9512,7 +9528,9 @@ export const ConnectGetForwardUrlMessage = new ConnectGetForwardUrlMessage$Type(
 // @generated message type with reflection information, may provide speed optimized methods
 class ConnectStopMessage$Type extends MessageType<ConnectStopMessage> {
     constructor() {
-        super("ConnectStopMessage", []);
+        super("ConnectStopMessage", [
+            { no: 1, name: "purpose", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+        ]);
     }
     create(value?: PartialMessage<ConnectStopMessage>): ConnectStopMessage {
         const message = globalThis.Object.create((this.messagePrototype!));
@@ -9525,6 +9543,9 @@ class ConnectStopMessage$Type extends MessageType<ConnectStopMessage> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
+                case /* optional string purpose */ 1:
+                    message.purpose = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -9537,6 +9558,9 @@ class ConnectStopMessage$Type extends MessageType<ConnectStopMessage> {
         return message;
     }
     internalBinaryWrite(message: ConnectStopMessage, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* optional string purpose = 1; */
+        if (message.purpose !== undefined)
+            writer.tag(1, WireType.LengthDelimited).string(message.purpose);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
