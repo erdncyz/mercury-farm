@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.3] — 2026-12-19
+
+### Fixed / Düzeltildi
+
+- An Android device no longer drops with *Device was disconnected* when an ADB client with an unaccepted key connects to its remote endpoint, for example the Mercury Mac's own `adb` reconnecting to an endpoint from an earlier Appium session. Mercury now closes only that connection; before, the rejection ended the whole device worker.
+- Kabul edilmemiş anahtarla bir ADB istemcisi cihazın uzak adresine bağlandığında (örneğin Mercury Mac'inin kendi `adb`'si önceki bir Appium oturumunun adresine yeniden bağlandığında) Android cihaz artık *Device was disconnected* hatasıyla düşmüyor. Mercury yalnızca o bağlantıyı kapatıyor; önceden ret tüm cihaz worker'ını sonlandırıyordu.
+- Android tests through Mercury's Appium (`http://<MERCURY_DOMAIN>/appium`) start again. The Appium plugin waits for the ADB key handshake instead of failing on its first `unauthorized` state, and disconnects the device endpoint when the session ends.
+- Mercury'nin Appium'u (`http://<MERCURY_DOMAIN>/appium`) üzerinden Android testleri yeniden başlıyor. Appium eklentisi ilk `unauthorized` durumunda hata vermek yerine ADB anahtar el sıkışmasını bekliyor ve oturum bitince cihaz adresinin bağlantısını kesiyor.
+- `mercury update` and `mercury appium` install the Appium plugin of the new release. npm kept the old copy because the plugin's version did not change.
+- `mercury update` ve `mercury appium` yeni sürümün Appium eklentisini kuruyor. Eklentinin sürümü değişmediği için npm eski kopyayı tutuyordu.
+
 ## [0.20.2] — 2026-12-19
 
 ### Fixed / Düzeltildi
