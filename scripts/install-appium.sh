@@ -81,6 +81,12 @@ cat > "$PLIST_PATH" <<PLIST
 PLIST
 
 launchctl bootout "gui/${USER_UID}/${LABEL}" >/dev/null 2>&1 || true
+# bootout returns before a running Appium has exited; bootstrapping it again
+# meanwhile fails with "Bootstrap failed: 5: Input/output error".
+for _ in $(seq 1 30); do
+  launchctl print "gui/${USER_UID}/${LABEL}" >/dev/null 2>&1 || break
+  sleep 1
+done
 launchctl bootstrap "gui/${USER_UID}" "$PLIST_PATH"
 launchctl kickstart -k "gui/${USER_UID}/${LABEL}"
 

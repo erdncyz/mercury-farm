@@ -34,7 +34,7 @@ Use the optional argument `idb` or `fastinput` to install only one helper. The d
 
 Deploy API, WebSocket, UI and provider together. The device protocol now distinguishes Inspector and automation requests. Opening a screen never launches WDA. Simulators use Meta idb over a private Unix socket. Real devices use RemoteXPC video and Fast Input. Manual gestures support a single contact. The browser needs WebRTC or WebSocket H.264 decoding.
 
-Appium, MCP and explicit REST remote connections start WDA on demand. For locators open the **Appium Inspector** tab and click **Start Inspector**; Mercury starts WDA and opens Inspector with the session running (see [Appium integration](appium-integration.md#built-in-appium-inspector-tab)). For your own Appium, use the URL shown there as `appium:webDriverAgentUrl`. Use the device UDID and `appium:useNewWDA=false`. The Appium host must be able to resolve the target. Manual input pauses until the endpoint stops or the device is released. Closing a viewer leaves automation running. Physical automation still requires a valid signing certificate and profile.
+Appium, MCP and explicit REST remote connections start WDA on demand. For locators open the **Appium Inspector** tab and click **Start Inspector**; Mercury starts WDA and opens Inspector with the session running (see [Appium integration](appium-integration.md#built-in-appium-inspector-tab)). For your own Appium, use the URL shown there as `appium:webDriverAgentUrl`. Use the device UDID and `appium:useNewWDA=false`. The Appium host must be able to resolve the target. Manual input pauses until the endpoint stops or the device is released. Closing a viewer leaves automation running. Physical automation still requires a valid signing certificate and profile. Save the signing team once with `~/.mercury-farm/mercury wda-signing TEAM_ID [BUNDLE_ID]`; run it without arguments to list the teams of the Mac's certificates.
 
 ### Start iOS provider (manual)
 
@@ -90,7 +90,7 @@ iOS 27 devices can stream their screen natively at full resolution instead of th
 ~/.mercury-farm/mercury ios-tunnel status
 ```
 
-Manual video requires iOS 27+ and a working tunnel. There is no WDA fallback. `mercury ios-tunnel uninstall` removes it. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+On iOS 27+ devices manual video uses this tunnel; there is no WDA fallback for them. Physical devices below iOS 27 have no native stream, so they keep the WDA screen and input from Mercury 0.19: WDA starts with the device worker, and Appium, MCP and Inspector share that WDA. `mercury ios-tunnel uninstall` removes the tunnel. Log: `/Library/Logs/mercury-ios-tunnel.log`.
 
 A tunnel can go stale while it still looks up: the device then resets every connection into it. When a device's native stream fails that way, its worker asks Mercury's tunnel daemon (`127.0.0.1:42315`) to recreate the tunnels and tries once more, which takes a few seconds; the daemon does this at most once every 2 minutes. Reconnect affected viewers after tunnel repair.
 
@@ -148,7 +148,7 @@ Tek yardımcı kurmak için son komuta `idb` veya `fastinput` ekleyin. Varsayıl
 
 API, WebSocket, UI ve sağlayıcıyı birlikte güncelleyin. Mesaj protokolü artık Inspector ve otomasyon isteklerini ayırır. Ekranı açmak WDA başlatmaz. Simülatörler özel Unix soketi üzerinden Meta idb kullanır. Gerçek cihazlar RemoteXPC görüntüsü ve Fast Input kullanır. Manuel hareketler tek parmak destekler. Tarayıcının WebRTC veya WebSocket üzerinden H.264 oynatabilmesi gerekir.
 
-Appium, MCP ve açık REST bağlantı istekleri WDA’yı gerektiğinde başlatır. Locator için **Appium Inspector** sekmesini açıp **Inspector'ı başlat** düğmesine basın; Mercury WDA'yı başlatır ve Inspector'ı oturum açılmış olarak açar (bkz. [Appium entegrasyonu](appium-integration.md#yerleşik-appium-inspector-sekmesi)). Kendi Appium'unuz için orada görünen adresi `appium:webDriverAgentUrl` olarak verin. Cihaz UDID’sini ve `appium:useNewWDA=false` ayarını kullanın. Appium sunucusu hedef cihazı bulabilmelidir. Bağlantıyı durdurana veya cihazı bırakana kadar manuel giriş durur. İzleme penceresini kapatmak otomasyonu durdurmaz. Fiziksel cihaz otomasyonu için geçerli imzalama sertifikası ve profil gerekir.
+Appium, MCP ve açık REST bağlantı istekleri WDA’yı gerektiğinde başlatır. Locator için **Appium Inspector** sekmesini açıp **Inspector'ı başlat** düğmesine basın; Mercury WDA'yı başlatır ve Inspector'ı oturum açılmış olarak açar (bkz. [Appium entegrasyonu](appium-integration.md#yerleşik-appium-inspector-sekmesi)). Kendi Appium'unuz için orada görünen adresi `appium:webDriverAgentUrl` olarak verin. Cihaz UDID’sini ve `appium:useNewWDA=false` ayarını kullanın. Appium sunucusu hedef cihazı bulabilmelidir. Bağlantıyı durdurana veya cihazı bırakana kadar manuel giriş durur. İzleme penceresini kapatmak otomasyonu durdurmaz. Fiziksel cihaz otomasyonu için geçerli imzalama sertifikası ve profil gerekir. İmzalama ekibini bir kez `~/.mercury-farm/mercury wda-signing TEAM_ID [BUNDLE_ID]` ile kaydedin; argümansız çalıştırınca Mac'teki sertifikaların ekiplerini listeler.
 
 ### iOS provider başlatma (manuel)
 
@@ -204,7 +204,7 @@ iOS 27 cihazlar ekranlarını WDA ekran görüntüleri yerine tam çözünürlü
 ~/.mercury-farm/mercury ios-tunnel status
 ```
 
-Manuel görüntü için iOS 27+ ve çalışan bir tünel gerekir. WDA yedek görüntü kaynağı olarak kullanılmaz. `mercury ios-tunnel uninstall` tüneli kaldırır. Log: `/Library/Logs/mercury-ios-tunnel.log`.
+iOS 27+ cihazlarda manuel görüntü bu tüneli kullanır; bu cihazlarda WDA yedek görüntü kaynağı olarak kullanılmaz. iOS 27 altındaki fiziksel cihazlarda yerel akış yoktur; bu cihazlar Mercury 0.19'daki WDA görüntü ve dokunma yolunu kullanmaya devam eder: WDA cihaz worker'ıyla birlikte başlar, Appium, MCP ve Inspector aynı WDA'yı paylaşır. `mercury ios-tunnel uninstall` tüneli kaldırır. Log: `/Library/Logs/mercury-ios-tunnel.log`.
 
 Tünel çalışıyor görünürken bozulabilir: cihaz bu durumda tünelin içinden gelen her bağlantıyı sıfırlar. Bir cihazın yerel akışı bu şekilde düşerse worker, Mercury'nin tünel daemon'undan (`127.0.0.1:42315`) tünelleri yeniden kurmasını ister ve bir kez daha dener; bu birkaç saniye sürer. Daemon bunu en fazla 2 dakikada bir yapar. Tünel düzeldikten sonra etkilenen görüntüleyicileri yeniden açın.
 

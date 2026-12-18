@@ -187,9 +187,25 @@ rm -rf "$BACKUP_DIR"
 # here so hosts get it without a manual step; this never fails the deploy.
 /bin/bash "$RUNTIME_DIR/scripts/ios-tunnel.sh" ensure || true
 
-# Keep an installed managed Appium (Appium Inspector tab) in step with this release.
-if launchctl print "gui/${USER_UID}/com.mercury.appium" >/dev/null 2>&1; then
-  /bin/bash "$RUNTIME_DIR/scripts/install-appium.sh" || echo "WARNING: Could not update the managed Appium server." >&2
+# Touch input on iOS 27+ devices needs Fast Input. Without it their screen shows
+# but taps are ignored, so build it once per host.
+NATIVE_DIR="${MERCURY_HOME:-$HOME/.mercury-farm}/native"
+if [ ! -x "$NATIVE_DIR/fastinput-helper" ]; then
+  echo "Building the iOS 27+ touch input helper (fastinput-helper)..."
+  /bin/bash "$RUNTIME_DIR/scripts/install-ios-native.sh" fastinput ||
+    echo "WARNING: Could not build fastinput-helper; iOS 27+ devices will not take input. Retry: bash $RUNTIME_DIR/scripts/install-ios-native.sh fastinput" >&2
+fi
+
+# The Appium Inspector tab and Appium tests through Mercury need the managed Appium server.
+/bin/bash "$RUNTIME_DIR/scripts/install-appium.sh" ||
+  echo "WARNING: Could not install the managed Appium server. Retry: ~/.mercury-farm/mercury appium" >&2
+
+# A fresh WebDriverAgent project has no team, so every iOS device below 27 and
+# every Appium session fails until one is saved.
+if ! grep -Eq '^IOS_WDA_DEVELOPMENT_TEAM=[A-Z0-9]{10}' "$RUNTIME_DIR/.ios-provider.env" 2>/dev/null &&
+  ! grep -Eq 'DEVELOPMENT_TEAM = [A-Z0-9]{10};' "$RUNTIME_DIR/$WDA_PBXPROJ" 2>/dev/null; then
+  echo "WARNING: No WebDriverAgent signing team is set; iOS devices below iOS 27 and Appium on iOS will fail." >&2
+  /bin/bash "$RUNTIME_DIR/scripts/wda-signing.sh" >&2 || true
 fi
 
 echo "Done."

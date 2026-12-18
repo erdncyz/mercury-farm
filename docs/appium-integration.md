@@ -30,8 +30,9 @@ while Inspector runs. The tab also shows the endpoint and the capabilities for
 your own tests.
 
 Mercury serves Inspector from a managed Appium server on the macOS host, reached
-through Mercury's own address (`/inspector` and `/appium`). Install or update it
-once per host, without sudo:
+through Mercury's own address (`/inspector` and `/appium`). `mercury ios-auto`
+and `mercury update` install and update it on iOS hosts. Install it by hand on
+Android-only hosts, or to repair it, without sudo:
 
 ```bash
 ~/.mercury-farm/mercury appium      # release installs
@@ -46,6 +47,11 @@ the server running with the `com.mercury.appium` LaunchAgent (log:
 (`~/Library/Android/sdk` or `ANDROID_HOME`). Mercury's plugin runs `adb connect`
 for the device. If you registered ADB keys, accept the host's key in Mercury or
 add `~/.android/adbkey.pub` of the host in **Settings → Keys**.
+
+Your own tests and the desktop Inspector can use the same server instead of a
+local Appium: Remote Host `<MERCURY_DOMAIN>`, Port `80`, Path `/appium`, SSL off
+(full URL `http://<MERCURY_DOMAIN>/appium`; port `443` with SSL also works).
+Use the capabilities from steps 4A/4B with the `remoteConnectUrl` of step 3.
 
 Like the WDA and ADB endpoints, the managed Appium server has no separate
 login; anyone who can reach Mercury can use it.
@@ -343,8 +349,9 @@ Mercury ekranındaki manuel giriş durur. Sekme ayrıca kendi testleriniz için
 adresi ve capability'leri gösterir.
 
 Mercury, Inspector'ı macOS sunucusundaki yönetilen bir Appium üzerinden Mercury'nin
-kendi adresiyle (`/inspector` ve `/appium`) sunar. Her sunucuda bir kez, sudo
-olmadan kurun veya güncelleyin:
+kendi adresiyle (`/inspector` ve `/appium`) sunar. iOS sunucularında
+`mercury ios-auto` ve `mercury update` onu kurar ve günceller. Yalnızca Android
+kullanan sunucularda veya onarmak için sudo olmadan elle kurun:
 
 ```bash
 ~/.mercury-farm/mercury appium      # sürüm kurulumları
@@ -360,6 +367,11 @@ ve Mercury eklentisini `~/.mercury-farm/appium` altına kurar ve sunucuyu
 `adb connect` çalıştırır. ADB anahtarı kaydettiyseniz sunucunun anahtarını
 Mercury'de kabul edin veya sunucudaki `~/.android/adbkey.pub` dosyasını
 **Settings → Keys** altına ekleyin.
+
+Kendi testleriniz ve masaüstü Inspector, yerel Appium yerine aynı sunucuyu
+kullanabilir: Remote Host `<MERCURY_DOMAIN>`, Port `80`, Path `/appium`, SSL kapalı
+(tam adres `http://<MERCURY_DOMAIN>/appium`; SSL ile `443` portu da çalışır).
+3. adımdaki `remoteConnectUrl` ile 4A/4B adımlarındaki capability'leri kullanın.
 
 WDA ve ADB adresleri gibi yönetilen Appium sunucusunun da ayrı bir girişi yoktur;
 Mercury'ye erişebilen herkes kullanabilir.

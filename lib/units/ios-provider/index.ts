@@ -4,6 +4,7 @@ import lifecycle from '../../util/lifecycle.js'
 import * as usbmux from '@irdk/usbmux'
 import {openPort} from './redirect-ports.js'
 import {createUsbDetachGuard} from './usb-detach-guard.js'
+import {watchUsbmux} from './usbmux-listener.js'
 import {Esp32Touch} from '../ios-device/plugins/touch/esp32touch.js'
 import IOSSimObserver from './IOSSimObserver.js'
 import {ChildProcess} from 'node:child_process'
@@ -545,9 +546,7 @@ export default async (options: Options): Promise<void> => {
     }
 
     // TODO: add option.onlySimulators (default: false)
-    const usbObserver = usbmux.createListener()
-    usbObserver.on('attached', onAttach)
-    usbObserver.on('detached', onDetach)
+    const usbObserver = watchUsbmux({usbmux, onAttach, onDetach, log})
 
     log.info('Listening for devices')
     if (ESP32_DISABLED) {
@@ -566,7 +565,7 @@ export default async (options: Options): Promise<void> => {
         usbDetachGuard.stop()
 
         stats(false)
-        usbObserver.destroy()
+        usbObserver.stop()
 
         // Clean up processes first so onCleanup can still publish DeviceAbsent.
         await processManager.cleanup()
