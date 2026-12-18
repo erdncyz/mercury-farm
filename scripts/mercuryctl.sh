@@ -454,7 +454,7 @@ command_status() {
   fi
 
   if curl -fsS --max-time 3 http://127.0.0.1:4723/appium/status >/dev/null 2>&1; then
-    echo "Appium server: running (https://$(read_env MERCURY_DOMAIN)/appium)"
+    echo "Appium server: running (http://$(read_env MERCURY_DOMAIN)/appium)"
   elif [[ -f "$HOME/Library/LaunchAgents/com.mercury.appium.plist" ]]; then
     echo "Appium server: not responding (run: ~/.mercury-farm/mercury appium)"
   else

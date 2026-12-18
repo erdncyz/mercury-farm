@@ -188,7 +188,7 @@ On an iOS host the end of `status` should read:
 iOS provider LaunchAgent: running
 WDA signing team: ABCDE12345
 iOS 27+ touch input helper: installed
-Appium server: running (https://<MERCURY_DOMAIN>/appium)
+Appium server: running (http://<MERCURY_DOMAIN>/appium)
 ```
 
 `ios-tunnel status` should say `running` and list one tunnel per iOS 27+ device.
@@ -385,7 +385,7 @@ Replace `<MERCURY_DOMAIN>` with the address of your Mercury, e.g. `192.168.1.100
 | What | URL |
 |---|---|
 | Appium Inspector in the browser | `https://<MERCURY_DOMAIN>/inspector` |
-| Appium server for tests and the desktop Inspector | `http://<MERCURY_DOMAIN>/appium` (or `https://<MERCURY_DOMAIN>/appium`) |
+| Appium server for tests and the desktop Inspector | `http://<MERCURY_DOMAIN>/appium` |
 | Health check | `http://<MERCURY_DOMAIN>/appium/status` returns `"ready": true` |
 
 The Appium server has no separate login: anyone who can reach Mercury can use
@@ -411,9 +411,18 @@ Point the client at Mercury's Appium server:
 | Field | Value |
 |---|---|
 | Remote Host | `<MERCURY_DOMAIN>` |
-| Remote Port | `80` (or `443`) |
+| Remote Port | `80` |
 | Remote Path | `/appium` |
-| SSL | Off for port 80; on for port 443 (accept the self-signed certificate) |
+| SSL | Off |
+
+Full server URL: `http://<MERCURY_DOMAIN>/appium`, e.g. `http://192.168.1.100/appium`.
+
+- **Do not use port `4723`.** Appium listens only on the Mercury Mac itself;
+  other machines reach it through Mercury's `/appium` path on port 80.
+- **Do not use `https://`.** Mercury's certificate is self-signed. Browsers let
+  you accept it, but Appium clients (Python, Java, WebdriverIO, the desktop
+  Inspector) reject it with `CERTIFICATE_VERIFY_FAILED` / `self signed
+  certificate` before the request reaches Appium.
 
 Get the device endpoint either way:
 
@@ -504,6 +513,8 @@ WDA signing team, the touch input helper and Appium.
 | An iOS 27+ screen shows but taps do nothing; the log says `fastinput-helper ENOENT` or `Physical input unavailable` | Run `~/.mercury-farm/mercury ios-auto`, or `bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput`. |
 | The log says `iOS X.Y is not installed. Please download and install the platform` | Install that iOS platform in **Xcode → Settings → Components**. |
 | The log says `Development services need to be enabled`, `Device is busy (Connecting to …)` or the device must be unlocked | Unlock the device, keep **Auto-Lock** at **Never**, check **Developer Mode**, and wait until Xcode finishes preparing the device (the first time after an iOS update). |
+| A test fails with `SSL`, `CERTIFICATE_VERIFY_FAILED`, `self signed certificate` or `PKIX path building failed` | The client uses `https://`. Use `http://<MERCURY_DOMAIN>/appium` (port 80, SSL off). |
+| A test cannot connect to `<MERCURY_DOMAIN>:4723` (timeout or connection refused) | Port 4723 is only open on the Mercury Mac. Use `http://<MERCURY_DOMAIN>/appium`. |
 | **Could not start Appium Inspector**, or the Inspector tab opens without a session | Run `~/.mercury-farm/mercury appium`, then check `curl http://127.0.0.1:4723/appium/status` on the Mac and `~/.mercury-farm/appium/appium.log`. On iOS the WDA signing team must be saved. |
 | `~/.mercury-farm/current/WebDriverAgent` is empty (releases v0.4.1–v0.4.2) | `bash ~/.mercury-farm/current/scripts/fetch-wda.sh --force`, then `~/.mercury-farm/mercury ios-auto`. |
 
@@ -808,7 +819,7 @@ iOS host'unda `status` çıktısının sonu şöyle olmalıdır:
 iOS provider LaunchAgent: running
 WDA signing team: ABCDE12345
 iOS 27+ touch input helper: installed
-Appium server: running (https://<MERCURY_DOMAIN>/appium)
+Appium server: running (http://<MERCURY_DOMAIN>/appium)
 ```
 
 `ios-tunnel status` `running` demeli ve her iOS 27+ cihaz için bir tünel
@@ -887,7 +898,7 @@ aşağıya bakın).
 | Ne | URL |
 |---|---|
 | Tarayıcıda Appium Inspector | `https://<MERCURY_DOMAIN>/inspector` |
-| Testler ve masaüstü Inspector için Appium sunucusu | `http://<MERCURY_DOMAIN>/appium` (veya `https://<MERCURY_DOMAIN>/appium`) |
+| Testler ve masaüstü Inspector için Appium sunucusu | `http://<MERCURY_DOMAIN>/appium` |
 | Sağlık kontrolü | `http://<MERCURY_DOMAIN>/appium/status` `"ready": true` döner |
 
 Appium sunucusunun ayrı bir girişi yoktur: cihaz endpoint'lerinde olduğu gibi
@@ -914,9 +925,18 @@ Inspector çalışırken sekme cihaz endpoint'ini ve capability'leri de gösteri
 | Alan | Değer |
 |---|---|
 | Remote Host | `<MERCURY_DOMAIN>` |
-| Remote Port | `80` (veya `443`) |
+| Remote Port | `80` |
 | Remote Path | `/appium` |
-| SSL | Port 80 için kapalı; 443 için açık (self-signed sertifikayı kabul edin) |
+| SSL | Kapalı |
+
+Tam sunucu adresi: `http://<MERCURY_DOMAIN>/appium`, örn. `http://192.168.1.100/appium`.
+
+- **`4723` portunu kullanmayın.** Appium yalnızca Mercury Mac'inin kendisinde
+  dinler; diğer makineler ona 80 portundaki `/appium` yolundan ulaşır.
+- **`https://` kullanmayın.** Mercury'nin sertifikası self-signed'dır. Tarayıcı
+  kabul etmenize izin verir ama Appium istemcileri (Python, Java, WebdriverIO,
+  masaüstü Inspector) istek Appium'a ulaşmadan `CERTIFICATE_VERIFY_FAILED` /
+  `self signed certificate` hatasıyla reddeder.
 
 Cihaz endpoint'ini iki yoldan alabilirsiniz:
 
@@ -990,6 +1010,8 @@ imzalama ekibi, dokunma yardımcısı ve Appium durumunu gösterir.
 | iOS 27+ ekran görünüyor ama dokunma çalışmıyor; logda `fastinput-helper ENOENT` veya `Physical input unavailable` | `~/.mercury-farm/mercury ios-auto` ya da `bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput` çalıştırın. |
 | Logda `iOS X.Y is not installed. Please download and install the platform` | O iOS platformunu **Xcode → Settings → Components**'tan kurun. |
 | Logda `Development services need to be enabled`, `Device is busy (Connecting to …)` veya cihazın kilidinin açılması gerektiği yazıyor | Cihazın kilidini açın, **Otomatik Kilit**'i **Asla** yapın, **Geliştirici Modu**'nu kontrol edin ve Xcode'un cihazı hazırlamasını bekleyin (iOS güncellemesinden sonraki ilk bağlantıda). |
+| Test `SSL`, `CERTIFICATE_VERIFY_FAILED`, `self signed certificate` veya `PKIX path building failed` hatası veriyor | İstemci `https://` kullanıyor. `http://<MERCURY_DOMAIN>/appium` kullanın (port 80, SSL kapalı). |
+| Test `<MERCURY_DOMAIN>:4723` adresine bağlanamıyor (zaman aşımı veya connection refused) | 4723 portu yalnızca Mercury Mac'inde açıktır. `http://<MERCURY_DOMAIN>/appium` kullanın. |
 | **Could not start Appium Inspector** ya da Inspector sekmesi oturumsuz açılıyor | `~/.mercury-farm/mercury appium` çalıştırın; Mac'te `curl http://127.0.0.1:4723/appium/status` ve `~/.mercury-farm/appium/appium.log`'u kontrol edin. iOS'ta WDA imzalama ekibi kayıtlı olmalıdır. |
 | `~/.mercury-farm/current/WebDriverAgent` boş (v0.4.1–v0.4.2 sürümleri) | `bash ~/.mercury-farm/current/scripts/fetch-wda.sh --force`, ardından `~/.mercury-farm/mercury ios-auto`. |
 
