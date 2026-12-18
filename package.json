@@ -87,7 +87,7 @@
     "markdown-serve": "0.10.0",
     "minimatch": "3.1.5",
     "mjpeg-consumer": "2.0.0",
-    "mongodb": "6.13.0",
+    "mongodb": "7.9.0",
     "my-local-ip": "1.0.0",
     "node-simctl": "^7.7.5",
     "nsyslog-parser": "^0.10.1",
