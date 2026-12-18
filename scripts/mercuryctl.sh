@@ -193,6 +193,8 @@ Commands:
            Manage the root tunnel for the native iOS 27+ screen stream
   appium [--uninstall]
            Install or update the managed Appium server for the Appium Inspector tab
+  wda-signing [TEAM_ID [BUNDLE_ID]]
+           Show or save the Apple team that signs WebDriverAgent on this host
   version  Show the installed release and Docker image
   help     Show this help
 EOF
@@ -415,6 +417,10 @@ command_update() {
       rollback_update
       return 1
     fi
+  elif [[ -f "$HOME/Library/LaunchAgents/com.mercury.appium.plist" ]]; then
+    # The iOS deploy refreshes Appium itself; Android-only hosts refresh it here.
+    /bin/bash "${INSTALL_ROOT}/current/scripts/install-appium.sh" ||
+      echo "WARNING: Could not update the managed Appium server. Retry: ~/.mercury-farm/mercury appium" >&2
   fi
 
   UPDATE_IN_PROGRESS=0
@@ -435,8 +441,24 @@ command_status() {
 
   if launchctl print "gui/$(id -u)/com.mercury.ios-provider" >/dev/null 2>&1; then
     echo "iOS provider LaunchAgent: running"
+    local team
+    team="$(sed -n 's/^IOS_WDA_DEVELOPMENT_TEAM=//p' "$HOME/.mercury-farm-runtime/.ios-provider.env" 2>/dev/null | tail -n 1)"
+    echo "WDA signing team: ${team:-not set (run: ~/.mercury-farm/mercury wda-signing)}"
+    if [[ -x "${INSTALL_ROOT}/native/fastinput-helper" ]]; then
+      echo "iOS 27+ touch input helper: installed"
+    else
+      echo "iOS 27+ touch input helper: missing (run: ~/.mercury-farm/mercury ios-auto)"
+    fi
   else
     echo "iOS provider LaunchAgent: not installed"
+  fi
+
+  if curl -fsS --max-time 3 http://127.0.0.1:4723/appium/status >/dev/null 2>&1; then
+    echo "Appium server: running (https://$(read_env MERCURY_DOMAIN)/appium)"
+  elif [[ -f "$HOME/Library/LaunchAgents/com.mercury.appium.plist" ]]; then
+    echo "Appium server: not responding (run: ~/.mercury-farm/mercury appium)"
+  else
+    echo "Appium server: not installed (run: ~/.mercury-farm/mercury appium)"
   fi
 }
 
@@ -492,6 +514,9 @@ case "$command_name" in
     ;;
   appium)
     exec /bin/bash "$PROJECT_DIR/scripts/install-appium.sh" "$@"
+    ;;
+  wda-signing)
+    MERCURY_HOME="$INSTALL_ROOT" exec /bin/bash "$PROJECT_DIR/scripts/wda-signing.sh" "$@"
     ;;
   version)
     command_version

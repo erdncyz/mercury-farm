@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1] — 2026-12-18
+
+### Added / Eklendi
+
+- `mercury wda-signing` lists the Apple teams of the Mac's signing certificates, and `mercury wda-signing TEAM_ID [BUNDLE_ID]` saves the team that signs WebDriverAgent. The setting survives updates, so nobody has to set the team in Xcode again.
+- `mercury wda-signing` Mac'teki imza sertifikalarının Apple ekiplerini listeler; `mercury wda-signing TEAM_ID [BUNDLE_ID]` WebDriverAgent'ı imzalayacak ekibi kaydeder. Ayar güncellemelerde korunur; ekibi Xcode'da yeniden ayarlamak gerekmez.
+- `mercury ios-auto` and `mercury update` now finish the iOS setup in one step: they also build the iOS 27+ touch input helper when it is missing, install or update the managed Appium server, and warn when no signing team is saved. `mercury status` shows the signing team, the input helper and Appium.
+- `mercury ios-auto` ve `mercury update` artık iOS kurulumunu tek adımda tamamlıyor: eksikse iOS 27+ dokunma yardımcısını derliyor, yönetilen Appium sunucusunu kuruyor veya güncelliyor ve imzalama ekibi kayıtlı değilse uyarıyor. `mercury status` imzalama ekibini, dokunma yardımcısını ve Appium'u gösteriyor.
+- The README walks through installation and updates step by step, explains how to use Appium through Mercury (`http://<MERCURY_DOMAIN>/appium`, Inspector at `/inspector`) and lists fixes for common iOS and Appium errors.
+- README kurulumu ve güncellemeyi adım adım anlatıyor, Mercury üzerinden Appium kullanımını (`http://<MERCURY_DOMAIN>/appium`, Inspector `/inspector`) açıklıyor ve sık görülen iOS ve Appium hatalarının çözümlerini listeliyor.
+
+### Fixed / Düzeltildi
+
+- Physical iPhones and iPads below iOS 27 show their screen and take input again. Since 0.20 they were listed but showed "Unable to start the device screen stream", because the native screen stream needs iOS 27. They use WDA for manual control as in 0.19; iOS 27+ devices and simulators keep the native path.
+- iOS 27 altındaki fiziksel iPhone ve iPad'ler yeniden ekran gösteriyor ve dokunmayı alıyor. 0.20'den beri listede görünüyor ama "Unable to start the device screen stream" hatası veriyorlardı, çünkü yerel ekran akışı iOS 27 gerektiriyor. Bu cihazlar manuel kontrolde 0.19'daki gibi WDA kullanıyor; iOS 27+ cihazlar ve simülatörler yerel yolda kalıyor.
+- The iOS provider finds devices again after macOS restarts usbmuxd. Before, every iPhone disappeared from the list until the provider was restarted.
+- iOS provider, macOS usbmuxd'yi yeniden başlattıktan sonra cihazları yeniden buluyor. Önceden provider yeniden başlatılana kadar tüm iPhone'lar listeden kayboluyordu.
+- **Appium Inspector** works again after `mercury update`. The update could stop the managed Appium server and fail to start it again, and later updates then skipped it, so Inspector never opened a session.
+- **Appium Inspector** `mercury update` sonrasında yeniden çalışıyor. Güncelleme yönetilen Appium sunucusunu durdurup yeniden başlatamayabiliyordu, sonraki güncellemeler de onu atlıyordu; bu yüzden Inspector oturum açamıyordu.
+
 ## [0.20.0] — 2026-12-18
 
 ### Added / Eklendi

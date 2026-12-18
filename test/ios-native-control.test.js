@@ -5,6 +5,7 @@ import {setImmediate} from 'node:timers/promises'
 import {FastInput} from '../lib/units/ios-device/plugins/native/fast-input.js'
 import {ManualControl} from '../lib/units/ios-device/plugins/native/control.js'
 import {AutomationRunner} from '../lib/units/ios-device/plugins/wda/automation.js'
+import {createGestureTracker, usesWdaManualControl} from '../lib/units/ios-device/plugins/wda/manual.js'
 import connectorModule, {DEVICE_TYPE} from '../lib/units/base-device/support/connector.js'
 import {WireRouter} from '../lib/wire/router.js'
 import wireutil from '../lib/wire/util.js'
@@ -128,4 +129,41 @@ test('Home uses the bottom edge and releases the contact even when a move fails'
     }
     await assert.rejects(input.button('home'), /transport lost/)
     assert.deepEqual(commands.map(line => line.split(' ').slice(0, 2).join(' ')), ['edge down', 'edge move', 'edge up'])
+})
+
+test('physical devices below iOS 27 keep WDA manual control', () => {
+    assert.equal(usesWdaManualControl({deviceInfo: {os_version: 'iOS 18.4'}}), true)
+    assert.equal(usesWdaManualControl({deviceInfo: {os_version: 'iOS 26.7'}}), true)
+    assert.equal(usesWdaManualControl({deviceInfo: {os_version: 'iOS 0.0'}}), true)
+    assert.equal(usesWdaManualControl({deviceInfo: {os_version: 'iOS 27.2'}}), false)
+    assert.equal(usesWdaManualControl({isSimulator: true, deviceInfo: {os_version: 'iOS 18.6'}}), false)
+})
+
+test('streamed touches become one WDA tap or swipe when the finger lifts', () => {
+    let now = 0
+    const gestures = createGestureTracker(() => now)
+
+    gestures.down({x: 0.5, y: 0.5, contact: 0})
+    gestures.move({x: 0.501, y: 0.501, contact: 0})
+    assert.equal(gestures.up({contact: 0}), null)
+
+    gestures.down({x: 0.5, y: 0.8, contact: 0})
+    gestures.move({x: 0.5, y: 0.6, contact: 0})
+    gestures.move({x: 0.9, y: 0.9, contact: 1})
+    now = 1000
+    assert.deepEqual(gestures.up({contact: 0}), {fromX: 0.5, fromY: 0.8, toX: 0.5, toY: 0.6, duration: 0.12})
+
+    now = 2000
+    gestures.down({x: 0.5, y: 0.8, contact: 0})
+    gestures.move({x: 0.5, y: 0.45, contact: 0})
+    now = 2100
+    assert.equal(gestures.up({contact: 0}).duration, 0.1)
+
+    assert.equal(gestures.down({x: 0.1, y: 0.1, contact: 1}), false)
+    assert.equal(gestures.up({contact: 1}), false)
+
+    gestures.down({x: 0.5, y: 0.8, contact: 0})
+    gestures.swiped()
+    gestures.move({x: 0.5, y: 0.2, contact: 0})
+    assert.equal(gestures.up({contact: 0}), null)
 })

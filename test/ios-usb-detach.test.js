@@ -4,6 +4,8 @@ import {once} from 'node:events'
 import test from 'node:test'
 import {createUsbDetachGuard} from '../lib/units/ios-provider/usb-detach-guard.js'
 import {createRelayStopper, openPort} from '../lib/units/ios-provider/redirect-ports.js'
+import {watchUsbmux} from '../lib/units/ios-provider/usbmux-listener.js'
+import {EventEmitter} from 'node:events'
 
 test('keeps the worker and relays during a brief USB re-enumeration', t => {
     t.mock.timers.enable({apis: ['setTimeout']})
@@ -95,4 +97,41 @@ test('a relay that fails before it is ready releases its listen port', async() =
         rebound.listen(port, resolve)
     })
     await new Promise(r => rebound.close(r))
+})
+
+function fakeUsbmux() {
+    const listeners = []
+    return {
+        listeners,
+        devices: {},
+        createListener() {
+            const listener = new EventEmitter()
+            listener.destroy = () => listener.emit('close')
+            listeners.push(listener)
+            return listener
+        }
+    }
+}
+
+test('listens again after usbmuxd restarts and forgets devices it can no longer track', t => {
+    t.mock.timers.enable({apis: ['setTimeout']})
+    const usbmux = fakeUsbmux()
+    const attached = []
+    const log = {warn() {}}
+    const watcher = watchUsbmux({usbmux, onAttach: udid => attached.push(udid), onDetach() {}, log})
+
+    usbmux.devices.iphone = {SerialNumber: 'iphone'}
+    usbmux.listeners[0].emit('error', new Error('ECONNRESET'))
+    usbmux.listeners[0].emit('close')
+    assert.deepEqual(usbmux.devices, {})
+    assert.equal(usbmux.listeners.length, 1)
+
+    t.mock.timers.tick(2000)
+    assert.equal(usbmux.listeners.length, 2)
+    usbmux.listeners[1].emit('attached', 'iphone')
+    assert.deepEqual(attached, ['iphone'])
+
+    watcher.stop()
+    t.mock.timers.tick(10000)
+    assert.equal(usbmux.listeners.length, 2)
 })
