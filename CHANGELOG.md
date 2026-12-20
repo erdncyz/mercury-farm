@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] — 2026-12-20
+
+### Added / Eklendi
+
+- `mercury auth` shows or changes how users sign in. `mercury auth ldap` asks for the company directory details (the service account password is asked hidden), saves them in `config/variables.env` and restarts the sign-in and web services; `mercury auth mock` goes back to signing in with any name and email. Settings survive `mercury update`. Before, LDAP needed hand edits to `docker-compose-macos.yaml` that an update replaced.
+- `mercury auth` kullanıcıların nasıl giriş yaptığını gösteriyor veya değiştiriyor. `mercury auth ldap` şirket dizini bilgilerini soruyor (servis hesabı şifresi gizli soruluyor), bunları `config/variables.env` içine kaydediyor ve giriş ile web servislerini yeniden başlatıyor; `mercury auth mock` herhangi bir ad ve e-postayla girişe geri dönüyor. Ayarlar `mercury update` sonrasında korunuyor. Önceden LDAP, güncellemenin üzerine yazdığı `docker-compose-macos.yaml` dosyasında elle değişiklik gerektiriyordu.
+- LDAP over `ldaps://` works with a company certificate authority: `mercury auth ldap --ca-file FILE`.
+- `ldaps://` üzerinden LDAP, şirketin kendi sertifika otoritesiyle çalışıyor: `mercury auth ldap --ca-file DOSYA`.
+- LDAP admins: `--admin-user` names users or emails that become admins when they sign in, and members of the `--admin-group` directory group become admins even if they signed in before joining it. Admins given in Mercury keep the role. Before, nobody could become an admin after switching to LDAP unless the group mapping matched at their first sign-in.
+- LDAP adminleri: `--admin-user` giriş yaptığında admin olacak kullanıcı adlarını veya e-postaları belirliyor; `--admin-group` dizin grubunun üyeleri, gruba katılmadan önce giriş yapmış olsalar bile admin oluyor. Mercury'de verilen admin yetkisi korunuyor. Önceden LDAP'a geçildikten sonra, grup eşlemesi ilk girişte tutmadıysa kimse admin olamıyordu.
+
+### Fixed / Düzeltildi
+
+- The LDAP sign-in service no longer stops when the directory cannot be reached or its certificate is not trusted; the sign-in fails and the reason is logged.
+- LDAP giriş servisi, dizine ulaşılamadığında veya sertifikasına güvenilmediğinde artık durmuyor; giriş başarısız oluyor ve nedeni loglanıyor.
+
+### Documentation / Dokümantasyon
+
+- New [Sign-in methods](docs/authentication.md) guide in English and Turkish: mock or LDAP sign-in, the details to ask your directory administrator, who becomes an admin and common LDAP errors.
+- İngilizce ve Türkçe yeni [Giriş yöntemleri](docs/authentication.md#türkçe) rehberi: mock veya LDAP girişi, dizin yöneticisinden istenecek bilgiler, kimin admin olduğu ve sık görülen LDAP hataları.
+
 ## [0.21.0] — 2026-12-20
 
 ### Added / Eklendi

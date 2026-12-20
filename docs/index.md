@@ -11,6 +11,7 @@
 | Guide | What is inside |
 |---|---|
 | [Installation](./getting-started.md) | Prerequisites, install, start, verify, log in, `mercury` commands |
+| [Sign-in methods](./authentication.md) | Mock login or your company LDAP directory, `mercury auth` |
 | [Update and roll back](./update.md) | Update to the latest release, what it changes, install an exact version |
 | [Troubleshooting](./troubleshooting.md) | Error messages and fixes for Docker, iOS, Android, Appium and updates |
 
@@ -53,6 +54,7 @@
 | Rehber | İçerik |
 |---|---|
 | [Kurulum](./getting-started.md#türkçe) | Gereksinimler, kurulum, başlatma, doğrulama, giriş, `mercury` komutları |
+| [Giriş yöntemleri](./authentication.md#türkçe) | Mock giriş veya şirketinizin LDAP dizini, `mercury auth` |
 | [Güncelleme ve geri dönüş](./update.md#türkçe) | En son sürüme güncelleme, neleri değiştirdiği, belirli sürümü kurma |
 | [Sorun giderme](./troubleshooting.md#türkçe) | Docker, iOS, Android, Appium ve güncelleme hataları ve çözümleri |
 

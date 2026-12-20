@@ -163,11 +163,15 @@ jobs:
             scripts/ios-tunnel.sh \
             scripts/install-appium.sh \
             scripts/start-appium.sh \
-            scripts/android-toolchain.sh
+            scripts/android-toolchain.sh \
+            scripts/auth-config.sh
           sh -n scripts/generate-ssl.sh
 
           node --test \
             test/network-auto-config.test.js \
+            test/auth-config.test.js \
+            test/ldaputil.test.js \
+            test/ldap-admin-promotion.test.js \
             test/reaper-initial-state.test.js \
             test/ios-wda-actions.test.js \
             test/api-mcp.test.js
