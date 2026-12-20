@@ -12,8 +12,8 @@ Mercury picks the path from the device's iOS version; you do not configure it.
 
 | Device | Screen in the browser | Touch and keys | Needs on the Mac |
 |---|---|---|---|
-| iPhone/iPad with **iOS 27 or later** | Native CoreDevice stream, full resolution up to 30 fps | Fast Input (CoreDevice HID) | RemoteXPC tunnel, touch input helper |
-| iPhone/iPad **below iOS 27** | WebDriverAgent (WDA) screenshots, about 10–15 fps | WebDriverAgent | WDA signing team |
+| iPhone/iPad with **iOS 27 or later** | Native CoreDevice stream, full resolution up to 60 fps | Fast Input (CoreDevice HID) | RemoteXPC tunnel, touch input helper |
+| iPhone/iPad **below iOS 27** | WebDriverAgent (WDA) screenshots, about 15–20 fps | WebDriverAgent | WDA signing team |
 | iOS simulators | Meta idb | Meta idb | `idb_companion`, `IOS_ALLOW_SIMULATORS=1` |
 
 Appium, the Appium Inspector tab and MCP always use WebDriverAgent, so **every
@@ -227,8 +227,8 @@ Mercury yolu cihazın iOS sürümüne göre seçer; ayar yapmanız gerekmez.
 
 | Cihaz | Tarayıcıdaki ekran | Dokunma ve tuşlar | Mac'te gerekenler |
 |---|---|---|---|
-| **iOS 27 ve üstü** iPhone/iPad | Yerel CoreDevice akışı, tam çözünürlük, 30 fps'e kadar | Fast Input (CoreDevice HID) | RemoteXPC tüneli, dokunma yardımcısı |
-| **iOS 27 altı** iPhone/iPad | WebDriverAgent (WDA) ekran görüntüleri, yaklaşık 10–15 fps | WebDriverAgent | WDA imzalama ekibi |
+| **iOS 27 ve üstü** iPhone/iPad | Yerel CoreDevice akışı, tam çözünürlük, 60 fps'e kadar | Fast Input (CoreDevice HID) | RemoteXPC tüneli, dokunma yardımcısı |
+| **iOS 27 altı** iPhone/iPad | WebDriverAgent (WDA) ekran görüntüleri, yaklaşık 15–20 fps | WebDriverAgent | WDA imzalama ekibi |
 | iOS simülatörleri | Meta idb | Meta idb | `idb_companion`, `IOS_ALLOW_SIMULATORS=1` |
 
 Appium, Appium Inspector sekmesi ve MCP her zaman WebDriverAgent kullanır; bu

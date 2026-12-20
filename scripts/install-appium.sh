@@ -53,6 +53,14 @@ npm install --save-exact --no-audit --no-fund --install-links \
   "appium-inspector-plugin@${INSPECTOR_PLUGIN_VERSION}" \
   "$ROOT/lib/appium-plugin"
 install -m 755 "$ROOT/scripts/start-appium.sh" "$APPIUM_HOME/start-appium.sh"
+install -m 755 "$ROOT/scripts/android-toolchain.sh" "$APPIUM_HOME/android-toolchain.sh"
+
+# Android tests through Mercury's Appium need Java 17 and the Android SDK.
+# Install them here so nobody sets them up by hand; iOS keeps working if this fails.
+if ! MERCURY_HOME="${MERCURY_HOME:-$HOME/.mercury-farm}" /bin/bash "$ROOT/scripts/android-toolchain.sh" install; then
+  echo "WARNING: Could not install the Android toolchain (Java 17, Android SDK). Android tests through Appium" >&2
+  echo "         will fail until it is installed. Retry: ~/.mercury-farm/mercury appium" >&2
+fi
 
 mkdir -p "$(dirname "$PLIST_PATH")"
 cat > "$PLIST_PATH" <<PLIST
@@ -95,7 +103,7 @@ launchctl kickstart -k "gui/${USER_UID}/${LABEL}"
 
 for _ in $(seq 1 60); do
   if curl -fsS --max-time 2 http://127.0.0.1:4723/appium/status >/dev/null 2>&1; then
-    echo "Appium is running. Inspector: https://<mercury-host>/inspector (log: $APPIUM_HOME/appium.log)"
+    echo "Appium is running. Server: http://<MERCURY_DOMAIN>/appium, Inspector: https://<MERCURY_DOMAIN>/inspector (log: $APPIUM_HOME/appium.log)"
     exit 0
   fi
   sleep 1

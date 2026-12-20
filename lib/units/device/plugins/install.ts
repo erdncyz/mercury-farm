@@ -104,82 +104,85 @@ export default syrup.serial()
             }
 
             const install = async (installCmd: string, attempt = 0): Promise<void> => {
-                try {
-                    const r = await adb.getDevice(options.serial).shell(installCmd)
-                    const buffer = await Utils.readAll(r)
-                    const result = buffer.toString()
-                    log.info('Installing result ' + result)
-                    if (result.includes('Success')) {
+                const r = await adb.getDevice(options.serial).shell(installCmd)
+                const buffer = await Utils.readAll(r)
+                const result = buffer.toString()
+                log.info('Installing result ' + result)
+                if (result.includes('Success')) {
+                    push.send([
+                        channel,
+                        reply.okay('Installed successfully')
+                    ])
+                    push.send([
+                        channel,
+                        wireutil.pack(InstallResultMessage, {
+                            serial: options.serial,
+                            result: 'Installed successfully'
+                        })
+                    ])
+                }
+                else {
+                    if (result.includes('INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES') || result.includes('INSTALL_FAILED_VERSION_DOWNGRADE')) {
+                        if (attempt) {
+                            throw new Error(result)
+                        }
+
+                        log.info('Uninstalling "%s" first due to inconsistent certificates', pkg)
+                        await adb.getDevice(options.serial).uninstall(pkg)
+                        return install(installCmd, 1)
+                    }
+                    else {
+                        log.error('Tried to install package "%s", got "%s"', pkg, result)
+
                         push.send([
                             channel,
-                            reply.okay('Installed successfully')
+                            reply.fail(result)
                         ])
+
                         push.send([
                             channel,
                             wireutil.pack(InstallResultMessage, {
                                 serial: options.serial,
-                                result: 'Installed successfully'
+                                result: `Tried to install package ${pkg}, got ${result}`
                             })
                         ])
-                    }
-                    else {
-                        if (result.includes('INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES') || result.includes('INSTALL_FAILED_VERSION_DOWNGRADE')) {
-                            if (attempt) {
-                                throw new Error(result)
-                            }
 
-                            log.info('Uninstalling "%s" first due to inconsistent certificates', pkg)
-                            await adb.getDevice(options.serial).uninstall(pkg)
-                            return install(installCmd, 1)
-                        }
-                        else {
-                            log.error('Tried to install package "%s", got "%s"', pkg, result)
-
-                            push.send([
-                                channel,
-                                reply.fail(result)
-                            ])
-
-                            push.send([
-                                channel,
-                                wireutil.pack(InstallResultMessage, {
-                                    serial: options.serial,
-                                    result: `Tried to install package ${pkg}, got ${result}`
-                                })
-                            ])
-
-                            throw new Error(result)
-                        }
-                    }
-
-                    if (message.launch) {
-                        if (manifest.application.launcherActivities.length) {
-                            // According to the AndroidManifest.xml documentation the dot is
-                            // required, but actually it isn't.
-                            const activityName = '.MainActivity'
-                            const launchActivity = {
-                                action: 'android.intent.action.MAIN',
-                                component: util.format('%s/%s', pkg, activityName),
-                                category: ['android.intent.category.LAUNCHER'],
-                                flags: 0x10200000
-                            }
-
-                            log.info('Launching activity with action "%s" on component "%s"', launchActivity.action, launchActivity.component)
-
-                            // Progress 90%
-                            sendProgress('launching_app', 90)
-
-                            const result = await adb.getDevice(options.serial).startActivity(launchActivity)
-                            if (result) {
-                                sendProgress('launching_app', 100)
-                            }
-                        }
+                        throw new Error(result)
                     }
                 }
-                catch (err: any) {
-                    log.error('Error while installation \n')
-                    log.error(err)
-                    throw err
+
+                if (message.launch) {
+                    if (manifest.application.launcherActivities.length) {
+                        // Launch the activity the manifest declares for the launcher. Apps
+                        // name it freely (SplashActivity, an alias, ...), so guessing
+                        // .MainActivity fails with "Activity class ... does not exist".
+                        // The name is relative (".Foo") or fully qualified; am accepts both.
+                        const activityName = manifest.application.launcherActivities
+                            .map((activity: {name?: string}) => activity?.name)
+                            .find((name: unknown): name is string => typeof name === 'string' && name.length > 0) ||
+                            '.MainActivity'
+                        const launchActivity = {
+                            action: 'android.intent.action.MAIN',
+                            component: util.format('%s/%s', pkg, activityName),
+                            category: ['android.intent.category.LAUNCHER'],
+                            flags: 0x10200000
+                        }
+
+                        log.info('Launching activity with action "%s" on component "%s"', launchActivity.action, launchActivity.component)
+
+                        // Progress 90%
+                        sendProgress('launching_app', 90)
+
+                        // The package is installed at this point; a launch failure must not
+                        // report the whole installation as failed.
+                        try {
+                            await adb.getDevice(options.serial).startActivity(launchActivity)
+                        }
+                        catch (err: any) {
+                            log.warn('Installed "%s" but could not launch "%s": %s', pkg, launchActivity.component, err?.message || String(err))
+                        }
+                        sendProgress('launching_app', 100)
+                    }
                 }
             }
 

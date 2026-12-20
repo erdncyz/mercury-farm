@@ -16,17 +16,22 @@ for node_dir in "$HOME/.mercury-farm-runtime/node22/bin" /opt/homebrew/bin /usr/
 done
 export PATH="$PATH:/usr/bin:/bin:/usr/sbin:/sbin"
 
-# UiAutomator2 needs the Android SDK; Mercury's plugin uses its adb for remote endpoints.
-if [ -z "${ANDROID_HOME:-}" ]; then
-  for sdk in "$HOME/Library/Android/sdk" /opt/homebrew/share/android-commandlinetools; do
-    if [ -x "$sdk/platform-tools/adb" ]; then
-      export ANDROID_HOME="$sdk"
-      break
-    fi
-  done
+# UiAutomator2 needs the Android SDK and Java; Mercury's plugin uses the SDK's adb
+# for remote endpoints. android-toolchain.sh finds them (a user-installed SDK or
+# JDK first, then the copies `mercury appium` installs under ~/.mercury-farm/android).
+if [ -x "$APPIUM_HOME/android-toolchain.sh" ]; then
+  while IFS='=' read -r key value; do
+    case "$key" in
+      ANDROID_HOME|JAVA_HOME) [ -n "${!key:-}" ] || export "$key=$value" ;;
+    esac
+  done < <(MERCURY_HOME="${MERCURY_HOME:-$HOME/.mercury-farm}" /bin/bash "$APPIUM_HOME/android-toolchain.sh" env 2>/dev/null || true)
 fi
 if [ -n "${ANDROID_HOME:-}" ]; then
+  export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
   export PATH="$ANDROID_HOME/platform-tools:$PATH"
+fi
+if [ -n "${JAVA_HOME:-}" ]; then
+  export PATH="$JAVA_HOME/bin:$PATH"
 fi
 
 # Inspector runs in the browser, so Appium 4 needs CORS for it; session discovery lets

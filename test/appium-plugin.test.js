@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {prepareRemoteAdb, remoteAdbSerial} from '../lib/appium-plugin/adb.js'
+import {createRemoteSession, prepareRemoteAdb, remoteAdbSerial, sessionIdOf} from '../lib/appium-plugin/adb.js'
 
 const android = (udid, extra = {}) => [{alwaysMatch: {platformName: 'Android', 'appium:udid': udid, ...extra}, firstMatch: [{}]}]
 
@@ -41,4 +41,32 @@ test('an endpoint that never becomes ready is reconnected once, then fails', asy
     await assert.rejects(prepareRemoteAdb(android('farm.local:7401'), {...adb, readyTimeoutMs: 0}), /did not become ready: offline/)
     assert.deepEqual(adb.calls.filter(call => !call.includes('get-state')),
         ['connect farm.local:7401', 'disconnect farm.local:7401', 'connect farm.local:7401', 'disconnect farm.local:7401'])
+})
+
+test('a session id is read from W3C and legacy createSession results', () => {
+    assert.equal(sessionIdOf({value: ['abc', {}]}), 'abc')
+    assert.equal(sessionIdOf(['abc', {}]), 'abc')
+    assert.equal(sessionIdOf({protocol: 'W3C', error: new Error('no SDK')}), null)
+})
+
+test('the endpoint is disconnected when the driver starts no session', async() => {
+    for (const next of [
+        async() => ({protocol: 'W3C', error: new Error('Neither ANDROID_HOME nor ANDROID_SDK_ROOT')}),
+        async() => { throw new Error('driver crashed') }
+    ]) {
+        const released = []
+        const run = createRemoteSession(android('farm.local:7401'), next,
+            {prepare: async() => 'farm.local:7401', release: async serial => released.push(serial)})
+        await run.catch(() => {})
+        assert.deepEqual(released, ['farm.local:7401'])
+    }
+})
+
+test('a started session keeps its endpoint until the session is deleted', async() => {
+    const released = []
+    const {serial, id} = await createRemoteSession(android('farm.local:7401'), async() => ({value: ['s1', {}]}),
+        {prepare: async() => 'farm.local:7401', release: async serial => released.push(serial)})
+    assert.equal(serial, 'farm.local:7401')
+    assert.equal(id, 's1')
+    assert.deepEqual(released, [])
 })

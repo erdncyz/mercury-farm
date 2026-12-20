@@ -105,7 +105,11 @@ Anything else is covered in [Troubleshooting](./troubleshooting.md).
 ### Step 6 — Open the UI and log in
 
 Open `https://<MERCURY_DOMAIN>` (example: `https://192.168.1.100`). The
-certificate is generated locally, so the browser warns once; accept it.
+certificate is generated locally, so the browser warns until the computer
+trusts it. Accept the warning, or remove it for good: run
+`~/.mercury-farm/mercury cert` on the Mercury Mac and follow the commands it
+prints (download `http://<MERCURY_DOMAIN>/mercury.crt` and trust it once per
+computer).
 
 Mercury uses mock login: type any name and email. The first user to log in on a
 new installation becomes **admin**; the demo admin is name `Mercury`, email
@@ -135,6 +139,7 @@ new installation becomes **admin**; the demo admin is name `Mercury`, email
 | `ios-tunnel install\|status\|uninstall` | Manage the RemoteXPC tunnel for iOS 27+ |
 | `wda-signing [TEAM_ID [BUNDLE_ID]]` | List the Mac's signing teams, or save one |
 | `appium [--uninstall]` | Install or repair the managed Appium server |
+| `cert [FILE]` | Show how to make browsers trust Mercury's certificate |
 | `version` | Installed release and image |
 
 ---
@@ -240,7 +245,11 @@ Farklı bir sonuç için [Sorun giderme](./troubleshooting.md#türkçe)'ye bakı
 ### Adım 6 — Arayüzü aç ve giriş yap
 
 `https://<MERCURY_DOMAIN>` adresini açın (örnek: `https://192.168.1.100`).
-Sertifika yerel olarak üretildiği için tarayıcı bir kez uyarır; kabul edin.
+Sertifika yerel olarak üretildiği için bilgisayar ona güvenene kadar tarayıcı
+uyarır. Uyarıyı kabul edin ya da kalıcı olarak kaldırın: Mercury Mac'inde
+`~/.mercury-farm/mercury cert` çalıştırıp yazdırdığı komutları izleyin
+(`http://<MERCURY_DOMAIN>/mercury.crt` dosyasını indirip her bilgisayarda bir
+kez güvenilir olarak ekleyin).
 
 Mercury mock giriş kullanır: herhangi bir ad ve e-posta yazın. Yeni bir
 kurulumda ilk giriş yapan kullanıcı **admin** olur; demo admin adı `Mercury`,
@@ -270,4 +279,5 @@ e-postası `mercury@test.com`'dur.
 | `ios-tunnel install\|status\|uninstall` | iOS 27+ için RemoteXPC tünelini yönetir |
 | `wda-signing [TEAM_ID [BUNDLE_ID]]` | Mac'teki imzalama ekiplerini listeler veya birini kaydeder |
 | `appium [--uninstall]` | Yönetilen Appium sunucusunu kurar veya onarır |
+| `cert [DOSYA]` | Tarayıcıların Mercury sertifikasına nasıl güveneceğini gösterir |
 | `version` | Kurulu sürüm ve image |

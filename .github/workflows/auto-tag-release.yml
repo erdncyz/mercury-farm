@@ -160,7 +160,10 @@ jobs:
             scripts/deploy-ios-provider-runtime.sh \
             scripts/fetch-wda.sh \
             scripts/install-ios-provider-launchagent.sh \
-            scripts/ios-tunnel.sh
+            scripts/ios-tunnel.sh \
+            scripts/install-appium.sh \
+            scripts/start-appium.sh \
+            scripts/android-toolchain.sh
           sh -n scripts/generate-ssl.sh
 
           node --test \

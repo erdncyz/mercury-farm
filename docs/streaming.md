@@ -11,8 +11,8 @@
 | Device | Source | Notes |
 |---|---|---|
 | Android | scrcpy H.264 over WebRTC or the screen WebSocket | Low latency; MJPEG is the fallback |
-| iPhone/iPad, iOS 27+ | Native CoreDevice stream (HEVC) over the RemoteXPC tunnel, transcoded to H.264 | Full resolution; no stream without the tunnel |
-| iPhone/iPad below iOS 27 | WebDriverAgent MJPEG, re-encoded to H.264 | About 10–15 fps, limited by XCTest screenshots |
+| iPhone/iPad, iOS 27+ | Native CoreDevice stream (HEVC) over the RemoteXPC tunnel, transcoded to H.264 | Full resolution, up to 60 fps; no stream without the tunnel |
+| iPhone/iPad below iOS 27 | WebDriverAgent MJPEG, re-encoded to H.264 | About 15–20 fps, limited by XCTest screenshots |
 | iPhone/iPad below iOS 27, experimental | USB screen mirroring (`IOS_SCREEN_CAPTURE_MODE=auto`) | About 30 fps. Starting mirroring re-enumerates the device on USB, dropping its WDA connection for about 2 s; the provider needs the macOS **Camera** permission |
 | iOS simulators | Meta idb | |
 
@@ -66,8 +66,8 @@ SCREEN_WEBRTC_ICE_SERVERS=[{"urls":"turn:turn.example.com:3478","username":"merc
 | Cihaz | Kaynak | Notlar |
 |---|---|---|
 | Android | WebRTC veya ekran WebSocket'i üzerinden scrcpy H.264 | Düşük gecikme; yedek MJPEG |
-| iOS 27+ iPhone/iPad | RemoteXPC tüneli üzerinden yerel CoreDevice akışı (HEVC), H.264'e dönüştürülür | Tam çözünürlük; tünel yoksa akış yok |
-| iOS 27 altı iPhone/iPad | WebDriverAgent MJPEG, H.264'e yeniden kodlanır | XCTest ekran görüntüleri nedeniyle yaklaşık 10–15 fps |
+| iOS 27+ iPhone/iPad | RemoteXPC tüneli üzerinden yerel CoreDevice akışı (HEVC), H.264'e dönüştürülür | Tam çözünürlük, 60 fps'e kadar; tünel yoksa akış yok |
+| iOS 27 altı iPhone/iPad | WebDriverAgent MJPEG, H.264'e yeniden kodlanır | XCTest ekran görüntüleri nedeniyle yaklaşık 15–20 fps |
 | iOS 27 altı iPhone/iPad, deneysel | USB ekran yansıtma (`IOS_SCREEN_CAPTURE_MODE=auto`) | Yaklaşık 30 fps. Yansıtma başlayınca cihaz USB'de yeniden tanıtılır ve WDA bağlantısı yaklaşık 2 sn kopar; provider macOS **Kamera** izni ister |
 | iOS simülatörleri | Meta idb | |
 
