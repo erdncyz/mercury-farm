@@ -192,9 +192,12 @@ Commands:
   ios-tunnel [install|uninstall|status]
            Manage the root tunnel for the native iOS 27+ screen stream
   appium [--uninstall]
-           Install or update the managed Appium server for the Appium Inspector tab
+           Install or update the managed Appium server (Inspector tab, iOS and Android
+           tests), including Java 17 and the Android SDK it needs for Android
   wda-signing [TEAM_ID [BUNDLE_ID]]
            Show or save the Apple team that signs WebDriverAgent on this host
+  cert [FILE]
+           Show how to make browsers trust Mercury's certificate (optionally save it)
   version  Show the installed release and Docker image
   help     Show this help
 EOF
@@ -233,6 +236,16 @@ prepare_host_adb() {
   echo "Starting the host ADB server for Docker access on TCP port 5037..."
   adb kill-server >/dev/null 2>&1 || true
   adb -a start-server
+}
+
+# Mercury's Appium connects to reserved Android devices with this Mac's ADB key.
+# Trust it in the provider so no user has to add it to their account.
+# Returns 0 when the trusted key changed and the provider must be recreated.
+sync_trusted_adb_key() {
+  [[ "$(uname -s)" == "Darwin" ]] || return 1
+  local status=0
+  MERCURY_HOME="$INSTALL_ROOT" /bin/bash "$PROJECT_DIR/scripts/android-toolchain.sh" trust-key "$ENV_FILE" || status=$?
+  [[ "$status" -eq 10 ]]
 }
 
 read_env() {
@@ -337,6 +350,8 @@ command_up() {
   require_docker
   /bin/bash "$PROJECT_DIR/scripts/auto-configure-network.sh"
   prepare_host_adb
+  # compose up below recreates the provider when the trusted key changed.
+  sync_trusted_adb_key || true
   compose pull
   compose up -d --no-build --remove-orphans
   compose restart nginx
@@ -348,6 +363,48 @@ command_up() {
   local domain
   domain="$(read_env MERCURY_DOMAIN)"
   echo "Mercury is running at https://${domain:-localhost}"
+  echo "To remove the browser's certificate warning, see: mercury cert"
+}
+
+# Prints Mercury's certificate and how to make browsers trust it. The
+# certificate is created on this Mac, so browsers warn until it is trusted.
+command_cert() {
+  require_docker
+  local domain output="${1:-}"
+  domain="$(read_env MERCURY_DOMAIN)"
+  domain="${domain:-localhost}"
+
+  local pem
+  if ! pem="$(docker exec mercury-nginx cat /etc/nginx/ssl/cert.pem 2>/dev/null)" || [[ -z "$pem" ]]; then
+    echo "Mercury is not running. Start it with: mercury up" >&2
+    exit 1
+  fi
+  if [[ -n "$output" ]]; then
+    printf '%s\n' "$pem" > "$output"
+    echo "Saved the certificate to $output"
+  fi
+
+  local fingerprint
+  fingerprint="$(printf '%s\n' "$pem" | openssl x509 -noout -fingerprint -sha256 2>/dev/null | sed 's/^.*=//')"
+
+  cat <<EOF
+Certificate for https://${domain}
+SHA-256 fingerprint: ${fingerprint:-unknown}
+
+Each computer that opens Mercury trusts it once; the warning is then gone.
+Download: http://${domain}/mercury.crt
+
+macOS (Chrome, Safari, Edge), in Terminal:
+  curl -fsSO http://${domain}/mercury.crt && sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain mercury.crt
+
+Windows (Chrome, Edge), in PowerShell as administrator:
+  curl.exe -fsSo mercury.crt http://${domain}/mercury.crt; certutil -addstore -f Root mercury.crt
+
+Firefox: Settings > Privacy & Security > View Certificates > Authorities > Import.
+
+Restart the browser afterwards. Trust it again if MERCURY_DOMAIN changes,
+because Mercury then creates a new certificate.
+EOF
 }
 
 command_update() {
@@ -417,9 +474,10 @@ command_update() {
       rollback_update
       return 1
     fi
-  elif [[ -f "$HOME/Library/LaunchAgents/com.mercury.appium.plist" ]]; then
-    # The iOS deploy refreshes Appium itself; Android-only hosts refresh it here.
-    /bin/bash "${INSTALL_ROOT}/current/scripts/install-appium.sh" ||
+  elif [[ -f "$HOME/Library/LaunchAgents/com.mercury.appium.plist" ]] || command -v adb >/dev/null 2>&1; then
+    # The iOS deploy refreshes Appium itself; Android-only hosts install or refresh
+    # it here, with the Android toolchain, so Android tests need no manual setup.
+    MERCURY_HOME="$INSTALL_ROOT" /bin/bash "${INSTALL_ROOT}/current/scripts/install-appium.sh" ||
       echo "WARNING: Could not update the managed Appium server. Retry: ~/.mercury-farm/mercury appium" >&2
   fi
 
@@ -460,6 +518,7 @@ command_status() {
   else
     echo "Appium server: not installed (run: ~/.mercury-farm/mercury appium)"
   fi
+  MERCURY_HOME="$INSTALL_ROOT" /bin/bash "$PROJECT_DIR/scripts/android-toolchain.sh" status "$ENV_FILE" || true
 }
 
 command_version() {
@@ -513,10 +572,18 @@ case "$command_name" in
     exec /bin/bash "$PROJECT_DIR/scripts/ios-tunnel.sh" "$@"
     ;;
   appium)
-    exec /bin/bash "$PROJECT_DIR/scripts/install-appium.sh" "$@"
+    MERCURY_HOME="$INSTALL_ROOT" /bin/bash "$PROJECT_DIR/scripts/install-appium.sh" "$@"
+    if [[ "${1:-}" != "--uninstall" ]] && sync_trusted_adb_key && \
+      command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+      echo "Restarting the Android provider so it trusts this Mac's ADB key..."
+      compose up -d --no-build mercury-provider
+    fi
     ;;
   wda-signing)
     MERCURY_HOME="$INSTALL_ROOT" exec /bin/bash "$PROJECT_DIR/scripts/wda-signing.sh" "$@"
+    ;;
+  cert)
+    command_cert "$@"
     ;;
   version)
     command_version

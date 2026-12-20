@@ -65,9 +65,8 @@ machine uses `APPIUM_URL=http://YOUR_DOMAIN/appium`; nothing else is installed
 on the runner.
 
 - **Android:** pass `remoteConnectUrl` as `appium:udid`. Mercury's Appium runs
-  `adb connect` itself and disconnects when the session ends. If the reserving
-  account has ADB keys, add the Mercury Mac's `~/.android/adbkey.pub` under
-  **Settings → Keys → ADB Keys**.
+  `adb connect` itself and disconnects when the session ends. Mercury trusts
+  its own Mac's ADB key, so no key has to be added to the reserving account.
 - **iOS:** pass the WDA endpoint as `appium:webDriverAgentUrl`. Mercury may
   return bare `HOST:PORT`; normalize it to `http://HOST:PORT` only when no
   scheme is present. The Ruby helper does this automatically.
@@ -450,9 +449,8 @@ makinedeki test kodu `APPIUM_URL=http://YOUR_DOMAIN/appium` kullanır; runner'a
 başka bir şey kurulmaz.
 
 - **Android:** `remoteConnectUrl`'i `appium:udid` olarak ver. Mercury'nin Appium'u
-  `adb connect`'i kendisi yapar ve oturum bitince bağlantıyı keser. Cihazı ayıran
-  hesabın ADB anahtarları varsa Mercury Mac'inin `~/.android/adbkey.pub`
-  dosyasını **Settings → Keys → ADB Keys**'e ekle.
+  `adb connect`'i kendisi yapar ve oturum bitince bağlantıyı keser. Mercury kendi
+  Mac'inin ADB anahtarına güvenir; cihazı ayıran hesaba anahtar eklemek gerekmez.
 - **iOS:** WDA adresini `appium:webDriverAgentUrl` olarak ver. Mercury çıplak
   `HOST:PORT` döndürebilir; yalnız şema yoksa `http://HOST:PORT` biçimine getir.
   Ruby yardımcı bunu otomatik yapar.

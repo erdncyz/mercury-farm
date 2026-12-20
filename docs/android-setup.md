@@ -69,23 +69,26 @@ know.
 ### Android with Appium
 
 The managed Appium server on the Mercury Mac runs `adb connect` itself, so test
-machines only need the Appium URL ([Appium](./appium-integration.md)). On the
-Mercury Mac it needs:
+machines only need the Appium URL ([Appium](./appium-integration.md)). There is
+nothing to set up by hand: `mercury update` (and `mercury appium`) prepare the
+Mercury Mac:
 
-- **Android SDK** with platform-tools and build-tools. Either install Android
-  Studio (SDK in `~/Library/Android/sdk`), or:
+- **Java 17** (Eclipse Temurin) and the Android SDK **build-tools** are
+  installed into `~/.mercury-farm/android`, without `sudo`. An Android Studio
+  SDK (`~/Library/Android/sdk`, or `ANDROID_HOME`) and an installed Java 17+
+  are used instead when present. The SDK reuses the Mac's own `adb`, so the
+  devices Mercury serves are never disconnected by a second ADB server.
+- The **Mercury Mac's ADB key** is trusted while a device is reserved, so no
+  user has to add it under **Settings → Keys → ADB Keys**.
 
-  ```bash
-  brew install --cask android-commandlinetools
-  sdkmanager "platform-tools" "build-tools;35.0.0"
-  ```
+`~/.mercury-farm/mercury status` shows both as `Android Appium: ready` and
+`Mercury Mac ADB key: trusted for Appium`.
 
-- **Java 17**: `brew install openjdk@17`.
-- Then restart Appium: `~/.mercury-farm/mercury appium`.
-- If the account that reserves devices has ADB keys, add the **Mercury Mac's**
-  key too: copy the output of `cat ~/.android/adbkey.pub` into **Settings → Keys
-  → ADB Keys**. Otherwise sessions fail with *The device rejected the ADB key of
-  the Appium host* or *… did not become ready: error: device offline*.
+**Xiaomi, Redmi and POCO (MIUI / HyperOS):** turn on **Developer options →
+Install via USB** and **USB debugging (Security settings)** once on the device
+(both need a Mi account). Otherwise the device silently blocks the helper apps
+Appium installs, and sessions fail with *Cannot start the 'io.appium.settings'
+application*.
 
 Errors and fixes: [Troubleshooting](./troubleshooting.md#android).
 
@@ -158,22 +161,24 @@ anahtarları reddeder.
 
 Mercury Mac'indeki yönetilen Appium sunucusu `adb connect`'i kendisi yapar; test
 makinelerinin yalnızca Appium adresine ihtiyacı vardır
-([Appium](./appium-integration.md#türkçe)). Mercury Mac'inde şunlar gerekir:
+([Appium](./appium-integration.md#türkçe)). Elle kurulacak bir şey yoktur:
+`mercury update` (ve `mercury appium`) Mercury Mac'ini hazırlar:
 
-- platform-tools ve build-tools içeren **Android SDK**. Android Studio kurun
-  (SDK `~/Library/Android/sdk` altına gelir) ya da:
+- **Java 17** (Eclipse Temurin) ve Android SDK **build-tools** `sudo`
+  gerekmeden `~/.mercury-farm/android` altına kurulur. Varsa Android Studio
+  SDK'sı (`~/Library/Android/sdk` veya `ANDROID_HOME`) ve kurulu Java 17+
+  kullanılır. SDK, Mac'in kendi `adb`'sini kullanır; böylece ikinci bir ADB
+  sunucusu Mercury'nin cihazlarını düşürmez.
+- **Mercury Mac'inin ADB anahtarı** cihaz ayrıldığı sürece güvenilir kabul
+  edilir; kimsenin onu **Settings → Keys → ADB Keys**'e eklemesi gerekmez.
 
-  ```bash
-  brew install --cask android-commandlinetools
-  sdkmanager "platform-tools" "build-tools;35.0.0"
-  ```
+`~/.mercury-farm/mercury status` ikisini `Android Appium: ready` ve
+`Mercury Mac ADB key: trusted for Appium` olarak gösterir.
 
-- **Java 17**: `brew install openjdk@17`.
-- Ardından Appium'u yeniden başlatın: `~/.mercury-farm/mercury appium`.
-- Cihazları ayıran hesabın ADB anahtarları varsa **Mercury Mac'inin**
-  anahtarını da ekleyin: `cat ~/.android/adbkey.pub` çıktısını **Settings →
-  Keys → ADB Keys**'e kopyalayın. Aksi halde oturumlar *The device rejected the
-  ADB key of the Appium host* veya *… did not become ready: error: device
-  offline* hatası verir.
+**Xiaomi, Redmi ve POCO (MIUI / HyperOS):** cihazda bir kez **Geliştirici
+seçenekleri → USB üzerinden yükle** ve **USB hata ayıklama (Güvenlik
+ayarları)** seçeneklerini açın (ikisi de Mi hesabı ister). Aksi halde cihaz
+Appium'un kurduğu yardımcı uygulamaları sessizce engeller ve oturumlar *Cannot
+start the 'io.appium.settings' application* hatası verir.
 
 Hatalar ve çözümleri: [Sorun giderme](./troubleshooting.md#android-1).

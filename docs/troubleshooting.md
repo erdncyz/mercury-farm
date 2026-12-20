@@ -13,7 +13,8 @@
 ```
 
 It lists the Docker services, the iOS provider, the WDA signing team, the iOS
-27+ touch input helper and the Appium server. Logs:
+27+ touch input helper, the Appium server and whether Android tests through
+Appium are ready. Logs:
 
 | Component | Where |
 |---|---|
@@ -36,7 +37,7 @@ Service-by-service log hints: [Docker services and logs](./docker-logs.md).
 |---|---|
 | `Cannot connect to the Docker daemon` | `open -a Docker`, wait until it runs, then `~/.mercury-farm/mercury up`. |
 | UI does not open on `https://localhost` | Open `https://<MERCURY_DOMAIN>`, the address `mercury up` printed. |
-| Browser warns about the certificate | Expected: the certificate is self-signed. Accept it once. |
+| Browser warns about the certificate | Expected: the certificate is created on the Mac. Trust it once per computer: run `mercury cert` and follow the commands it prints. |
 | `Mercury did not become healthy within 180 seconds` | `~/.mercury-farm/mercury status` names the stopped service; check it with `~/.mercury-farm/mercury logs <service>`. |
 
 ### iOS
@@ -65,7 +66,7 @@ Service-by-service log hints: [Docker services and logs](./docker-logs.md).
 | Symptom | Fix |
 |---|---|
 | **Unable to start the device screen stream** | Update Mercury to v0.20.1 or later and save a WDA signing team. |
-| Screen is slow (about 10–15 fps) | Expected: these devices have no native stream. Optional experimental mirroring: [Screen streaming](./streaming.md). |
+| Screen is slow (about 15–20 fps) | Expected: these devices have no native stream. Optional experimental mirroring: [Screen streaming](./streaming.md). |
 
 ### Android
 
@@ -84,8 +85,9 @@ Service-by-service log hints: [Docker services and logs](./docker-logs.md).
 | `SSL`, `CERTIFICATE_VERIFY_FAILED`, `self signed certificate`, `PKIX path building failed` | Use `http://<MERCURY_DOMAIN>/appium` (port 80, SSL off), also for the API base URL. |
 | Cannot connect to `<MERCURY_DOMAIN>:4723` | Port 4723 is only open on the Mercury Mac. Use `http://<MERCURY_DOMAIN>/appium`. |
 | **Could not start Appium Inspector**, or the Inspector tab opens without a session | `~/.mercury-farm/mercury appium`; then `curl http://127.0.0.1:4723/appium/status` on the Mac and `~/.mercury-farm/appium/appium.log`. iOS needs a saved signing team. |
-| Android: *The device rejected the ADB key of the Appium host*, or *The remote ADB endpoint … did not become ready: error: device offline* | Add the Mercury Mac's `~/.android/adbkey.pub` under **Settings → Keys → ADB Keys** of the account that reserves devices. |
-| Android: `Could not find a driver` or SDK errors | Install the Android SDK and Java 17 on the Mercury Mac, then `~/.mercury-farm/mercury appium` ([Android with Appium](./android-setup.md#android-with-appium)). |
+| Android: *The device rejected the ADB key of the Appium host*, or *The remote ADB endpoint … did not become ready: error: device offline* | `~/.mercury-farm/mercury update`. Mercury then trusts its own Mac's ADB key; `mercury status` shows `Mercury Mac ADB key: trusted for Appium`. |
+| Android: `Could not find a driver`, SDK or *ANDROID_HOME* errors | `~/.mercury-farm/mercury appium` installs Java 17 and the Android SDK; `mercury status` shows `Android Appium: ready` ([Android with Appium](./android-setup.md#android-with-appium)). |
+| Android (Xiaomi, Redmi, POCO): *Cannot start the 'io.appium.settings' application* | On the device: **Developer options → Install via USB** and **USB debugging (Security settings)**. |
 
 More Appium cases: [Appium, troubleshooting](./appium-integration.md#troubleshooting).
 
@@ -112,7 +114,8 @@ the output of `mercury status` and the relevant log lines.
 ```
 
 Docker servislerini, iOS provider'ı, WDA imzalama ekibini, iOS 27+ dokunma
-yardımcısını ve Appium sunucusunu listeler. Loglar:
+yardımcısını, Appium sunucusunu ve Appium ile Android testlerinin hazır olup
+olmadığını listeler. Loglar:
 
 | Bileşen | Yer |
 |---|---|
@@ -135,7 +138,7 @@ Servis bazında log ipuçları: [Docker servisleri ve loglar](./docker-logs.md).
 |---|---|
 | `Cannot connect to the Docker daemon` | `open -a Docker`, çalışmasını bekleyin, sonra `~/.mercury-farm/mercury up`. |
 | Arayüz `https://localhost`'ta açılmıyor | `mercury up`'ın yazdığı `https://<MERCURY_DOMAIN>` adresini açın. |
-| Tarayıcı sertifika uyarısı veriyor | Normal: sertifika self-signed'dır. Bir kez kabul edin. |
+| Tarayıcı sertifika uyarısı veriyor | Normal: sertifika Mac'te üretilir. Her bilgisayarda bir kez güvenilir olarak ekleyin: `mercury cert` çalıştırıp yazdırdığı komutları izleyin. |
 | `Mercury did not become healthy within 180 seconds` | `~/.mercury-farm/mercury status` duran servisi gösterir; `~/.mercury-farm/mercury logs <servis>` ile bakın. |
 
 ### iOS
@@ -164,7 +167,7 @@ Servis bazında log ipuçları: [Docker servisleri ve loglar](./docker-logs.md).
 | Belirti | Çözüm |
 |---|---|
 | **Unable to start the device screen stream** | Mercury'yi v0.20.1 veya sonrasına güncelleyin ve WDA imzalama ekibini kaydedin. |
-| Ekran yavaş (yaklaşık 10–15 fps) | Normal: bu cihazlarda yerel akış yok. İsteğe bağlı deneysel yansıtma: [Görüntü akışı](./streaming.md#türkçe). |
+| Ekran yavaş (yaklaşık 15–20 fps) | Normal: bu cihazlarda yerel akış yok. İsteğe bağlı deneysel yansıtma: [Görüntü akışı](./streaming.md#türkçe). |
 
 ### Android
 
@@ -183,8 +186,9 @@ Servis bazında log ipuçları: [Docker servisleri ve loglar](./docker-logs.md).
 | `SSL`, `CERTIFICATE_VERIFY_FAILED`, `self signed certificate`, `PKIX path building failed` | API adresi dahil `http://<MERCURY_DOMAIN>/appium` kullanın (port 80, SSL kapalı). |
 | `<MERCURY_DOMAIN>:4723`'e bağlanılamıyor | 4723 yalnızca Mercury Mac'inde açıktır. `http://<MERCURY_DOMAIN>/appium` kullanın. |
 | **Could not start Appium Inspector** ya da Inspector sekmesi oturumsuz açılıyor | `~/.mercury-farm/mercury appium`; sonra Mac'te `curl http://127.0.0.1:4723/appium/status` ve `~/.mercury-farm/appium/appium.log`. iOS'ta imzalama ekibi kayıtlı olmalıdır. |
-| Android: *The device rejected the ADB key of the Appium host* veya *The remote ADB endpoint … did not become ready: error: device offline* | Cihazları ayıran hesabın **Settings → Keys → ADB Keys** bölümüne Mercury Mac'inin `~/.android/adbkey.pub` dosyasını ekleyin. |
-| Android: `Could not find a driver` veya SDK hataları | Mercury Mac'ine Android SDK ve Java 17 kurup `~/.mercury-farm/mercury appium` çalıştırın ([Appium ile Android](./android-setup.md#appium-ile-android)). |
+| Android: *The device rejected the ADB key of the Appium host* veya *The remote ADB endpoint … did not become ready: error: device offline* | `~/.mercury-farm/mercury update`. Mercury ardından kendi Mac'inin ADB anahtarına güvenir; `mercury status` `Mercury Mac ADB key: trusted for Appium` gösterir. |
+| Android: `Could not find a driver`, SDK veya *ANDROID_HOME* hataları | `~/.mercury-farm/mercury appium` Java 17 ve Android SDK'yı kurar; `mercury status` `Android Appium: ready` gösterir ([Appium ile Android](./android-setup.md#appium-ile-android)). |
+| Android (Xiaomi, Redmi, POCO): *Cannot start the 'io.appium.settings' application* | Cihazda: **Geliştirici seçenekleri → USB üzerinden yükle** ve **USB hata ayıklama (Güvenlik ayarları)**. |
 
 Diğer Appium durumları: [Appium, sorun giderme](./appium-integration.md#sorun-giderme).
 

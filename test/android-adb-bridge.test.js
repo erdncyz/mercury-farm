@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import test from 'node:test'
-import connect from '../lib/units/device/plugins/connect.js'
+import connect, {trustedAdbKeys} from '../lib/units/device/plugins/connect.js'
 import {WireRouter} from '../lib/wire/router.js'
 import {AdbKeysUpdatedMessage} from '../lib/wire/wire.js'
 
-async function bridge() {
+async function bridge({trustedAdbKeys: trusted = '', keys = ['known']} = {}) {
     const group = Object.assign(new EventEmitter(), {get: async() => ({group: 'reserved'})})
     const router = new WireRouter()
     const server = Object.assign(new EventEmitter(), {
@@ -17,9 +17,9 @@ async function bridge() {
     }}
     const sent = []
     const connector = {init({handlers}) { this.handlers = handlers }, stop() {}}
-    await connect.invoke({serial: 'android', connectPort: 12019}, adb, router,
+    await connect.invoke({serial: 'android', connectPort: 12019, trustedAdbKeys: trusted}, adb, router,
         {send: packet => sent.push(packet)}, group, {channel: 'solo'}, () => 'farm:12019', connector, {}, null)
-    group.emit('join', {}, ['known'])
+    group.emit('join', {}, keys)
     return {handlers: connector.handlers, group, server, router, sent}
 }
 
@@ -50,5 +50,27 @@ test('Android bridge reports a bind failure instead of returning a dead endpoint
     const started = handlers.start()
     server.emit('error', new Error('EADDRINUSE'))
     await assert.rejects(started, /EADDRINUSE/)
+    await handlers.stop()
+})
+
+test('trusted ADB keys are parsed from a comma-separated fingerprint list', () => {
+    assert.deepEqual([...trustedAdbKeys(' AA:bb ,, cc:dd ')], ['aa:bb', 'cc:dd'])
+    assert.equal(trustedAdbKeys('').size, 0)
+    assert.equal(trustedAdbKeys(undefined).size, 0)
+})
+
+test('the Mercury host key is accepted only while the device is reserved', async() => {
+    const {handlers, group, server, sent} = await bridge({trustedAdbKeys: '3F:56', keys: ['user-key']})
+    const started = handlers.start()
+    server.emit('listening')
+    await started
+    // Reserved by a user whose own keys do not include the host key.
+    await server.auth({fingerprint: '3f:56'})
+    assert.equal(sent.length, 0)
+    await assert.rejects(server.auth({fingerprint: 'stranger'}), /Auth failed/)
+    group.emit('leave')
+    await assert.rejects(server.auth({fingerprint: '3f:56'}), /Auth failed/)
+    group.emit('join', {}, [])
+    await server.auth({fingerprint: '3f:56'})
     await handlers.stop()
 })

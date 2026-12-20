@@ -35,6 +35,10 @@
 - On iOS hosts: redeploys the iOS provider, updates the RemoteXPC tunnel,
   builds the iOS 27+ touch input helper if it is missing, and installs or
   updates the managed Appium server and its Mercury plugin.
+- On hosts with Android devices: installs Java 17 and the Android SDK
+  build-tools for Appium into `~/.mercury-farm/android` (no `sudo`) and makes
+  Mercury trust the Mac's own ADB key, so Android tests through Mercury's
+  Appium need no manual setup.
 - Keeps `config/variables.env`, the MongoDB volume and the WebDriverAgent
   signing team in `.ios-provider.env`, so iOS devices keep working without
   opening Xcode.
@@ -99,6 +103,10 @@ the [Releases page](https://github.com/erdncyz/mercury-farm/releases).
 - iOS host'larında: iOS provider'ı yeniden kurar, RemoteXPC tünelini günceller,
   eksikse iOS 27+ dokunma yardımcısını derler, yönetilen Appium sunucusunu ve
   Mercury eklentisini kurar ya da günceller.
+- Android cihazlı host'larda: Appium için Java 17 ve Android SDK build-tools'u
+  `~/.mercury-farm/android` altına kurar (`sudo` gerekmez) ve Mercury'nin Mac'in
+  kendi ADB anahtarına güvenmesini sağlar; Mercury'nin Appium'u üzerinden
+  Android testleri elle kurulum gerektirmez.
 - `config/variables.env`, MongoDB volume'u ve `.ios-provider.env` içindeki
   WebDriverAgent imzalama ekibi korunur; iOS cihazlar Xcode açmadan çalışmaya
   devam eder.

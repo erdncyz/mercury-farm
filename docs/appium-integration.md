@@ -40,7 +40,8 @@ the LaunchAgent.
 
 **Requirements on the Mercury Mac:** a saved WDA signing team for iOS
 ([iOS devices](./ios-setup.md#step-3--save-the-webdriveragent-signing-team));
-the Android SDK and Java 17 for Android
+for Android, Java 17 and the Android SDK, which `mercury update` and
+`mercury appium` install by themselves
 ([Android devices](./android-setup.md#android-with-appium)).
 
 ### 1. Appium Inspector in the browser
@@ -193,7 +194,9 @@ Then:
 | Cannot connect to `<MERCURY_DOMAIN>:4723` | Port 4723 is only open on the Mercury Mac. Use `http://<MERCURY_DOMAIN>/appium`. |
 | `404` / unknown route | The path must be `/appium`, not `/` or `/wd/hub`. |
 | **Could not start Appium Inspector**, or no session in the Inspector tab | Run `~/.mercury-farm/mercury appium`; check `curl http://127.0.0.1:4723/appium/status` on the Mac and `~/.mercury-farm/appium/appium.log`. iOS needs a saved signing team. |
-| Android: *The device rejected the ADB key of the Appium host*, or *… did not become ready: error: device offline* | The reserving account has ADB keys: add the Mercury Mac's `~/.android/adbkey.pub` under **Settings → Keys → ADB Keys**. |
+| Android: *The device rejected the ADB key of the Appium host*, or *… did not become ready: error: device offline* | Run `~/.mercury-farm/mercury update` (Mercury then trusts its own Mac's key by itself); `mercury status` must show `Mercury Mac ADB key: trusted for Appium`. |
+| Android: *Neither ANDROID_HOME nor ANDROID_SDK_ROOT environment variable was exported* | Run `~/.mercury-farm/mercury appium`; it installs Java 17 and the SDK. |
+| Android (Xiaomi, Redmi, POCO): *Cannot start the 'io.appium.settings' application* | On the device turn on **Developer options → Install via USB** and **USB debugging (Security settings)**. |
 | Android: *Device was disconnected* when a session starts (Mercury before v0.20.3) | Update Mercury; then run `adb disconnect` for old `HOST:PORT` entries in `adb devices` on the Mac. |
 | iOS: XCUITest tries to build another WDA | Pass `appium:webDriverAgentUrl` and `appium:useNewWDA: false`. |
 | Session closes after a while | Raise `appium:newCommandTimeout`; check the reservation `timeout`. |
@@ -237,7 +240,8 @@ LaunchAgent'ı kaldırır.
 
 **Mercury Mac'inde gerekenler:** iOS için kayıtlı WDA imzalama ekibi
 ([iOS cihazlar](./ios-setup.md#adım-3--webdriveragent-imzalama-ekibini-kaydet));
-Android için Android SDK ve Java 17
+Android için Java 17 ve Android SDK; bunları `mercury update` ve
+`mercury appium` kendisi kurar
 ([Android cihazlar](./android-setup.md#appium-ile-android)).
 
 ### 1. Tarayıcıda Appium Inspector
@@ -372,7 +376,9 @@ durumda:
 | `<MERCURY_DOMAIN>:4723`'e bağlanılamıyor | 4723 yalnızca Mercury Mac'inde açıktır. `http://<MERCURY_DOMAIN>/appium` kullanın. |
 | `404` / bilinmeyen route | Path `/` veya `/wd/hub` değil, `/appium` olmalıdır. |
 | **Could not start Appium Inspector** ya da Inspector sekmesinde oturum yok | `~/.mercury-farm/mercury appium` çalıştırın; Mac'te `curl http://127.0.0.1:4723/appium/status` ve `~/.mercury-farm/appium/appium.log`'a bakın. iOS'ta imzalama ekibi kayıtlı olmalıdır. |
-| Android: *The device rejected the ADB key of the Appium host* veya *… did not become ready: error: device offline* | Cihazı ayıran hesabın ADB anahtarları var: Mercury Mac'inin `~/.android/adbkey.pub` dosyasını **Settings → Keys → ADB Keys**'e ekleyin. |
+| Android: *The device rejected the ADB key of the Appium host* veya *… did not become ready: error: device offline* | `~/.mercury-farm/mercury update` çalıştırın (Mercury ardından kendi Mac'inin anahtarına kendisi güvenir); `mercury status` `Mercury Mac ADB key: trusted for Appium` göstermelidir. |
+| Android: *Neither ANDROID_HOME nor ANDROID_SDK_ROOT environment variable was exported* | `~/.mercury-farm/mercury appium` çalıştırın; Java 17 ve SDK'yı kurar. |
+| Android (Xiaomi, Redmi, POCO): *Cannot start the 'io.appium.settings' application* | Cihazda **Geliştirici seçenekleri → USB üzerinden yükle** ve **USB hata ayıklama (Güvenlik ayarları)** seçeneklerini açın. |
 | Android: oturum başlarken *Device was disconnected* (v0.20.3 öncesi Mercury) | Mercury'yi güncelleyin; sonra Mac'te `adb devices`'taki eski `HOST:PORT` kayıtları için `adb disconnect` çalıştırın. |
 | iOS: XCUITest başka bir WDA derlemeye çalışıyor | `appium:webDriverAgentUrl` ve `appium:useNewWDA: false` verin. |
 | Oturum bir süre sonra kapanıyor | `appium:newCommandTimeout`'u artırın; ayırmadaki `timeout`'u kontrol edin. |

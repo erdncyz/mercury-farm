@@ -23,7 +23,7 @@ export default new Proxy({} as Record<string, UnknownMessage<object>>, {
         }
         if (!alerted.has(messageType.typeName)) {
             alerted.add(messageType.typeName)
-            log.warn('Legacy contstructor lookup for %s', messageType.typeName)
+            log.debug('Legacy constructor lookup for %s', messageType.typeName)
         }
         const construct = function constructor(this: any, ...args: unknown[]) {
             const message = messageType.create(Object.fromEntries(messageType.fields.map((name, index) => ([name.localName, args[index]]))))

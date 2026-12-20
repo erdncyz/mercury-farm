@@ -20,6 +20,14 @@ interface Key {
     comment: string
 }
 
+// The Mercury Mac's own Appium server connects to reserved devices with the Mac's
+// ~/.android/adbkey. `mercury up` writes that key's fingerprint to
+// MERCURY_TRUSTED_ADB_KEYS, so automation through Mercury's Appium works without
+// anyone adding the key to their account. The key is trusted only while the
+// device is reserved, like a key of the reserving user.
+export const trustedAdbKeys = (value = process.env.MERCURY_TRUSTED_ADB_KEYS) =>
+    new Set((value || '').split(',').map(key => key.trim().toLowerCase()).filter(Boolean))
+
 export default syrup.serial()
     .dependency(adb)
     .dependency(router)
@@ -33,6 +41,9 @@ export default syrup.serial()
     .define(async(options, adb, router, push, group, solo, urlformat, connector, identity, data) => {
         const log = logger.createLogger('device:plugins:connect')
         let activeServer: TcpUsbServer | null = null
+        const trustedKeys = trustedAdbKeys(options.trustedAdbKeys)
+        let reserved = false
+        const isTrusted = (key: Key) => reserved && trustedKeys.has(String(key.fingerprint).toLowerCase())
 
         const notify = async(key: Key) => {
             try {
@@ -70,7 +81,7 @@ export default syrup.serial()
                 // Rejoining via AutoGroupMessage can replace the automation
                 // group or its authentication policy on an ADB reconnect.
                 const auth = async(key: Key) => {
-                    if (registeredKeys.has(key.fingerprint)) {
+                    if (registeredKeys.has(key.fingerprint) || isTrusted(key)) {
                         return
                     }
                     pendingKey = key
@@ -140,6 +151,7 @@ export default syrup.serial()
         })
 
         group.on('join', (_, keys) => {
+            reserved = true
             registeredKeys = new Set(keys)
             pendingKey = null
             plugin.auth = key => !registeredKeys.size || registeredKeys.has(key.fingerprint)
@@ -150,6 +162,7 @@ export default syrup.serial()
                 plugin.auth = () => false
             }
             if (joined) {
+                reserved = true
                 registeredKeys = new Set([id])
                 pendingKey = null
                 plugin.auth = key => registeredKeys.has(key.fingerprint)
@@ -166,6 +179,7 @@ export default syrup.serial()
 
         lifecycle.observe(() => connector.stop())
         group.on('leave', () => {
+            reserved = false
             registeredKeys.clear()
             pendingKey = null
             connector.stop()

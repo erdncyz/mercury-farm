@@ -9,10 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] — 2026-12-20
+
+### Added / Eklendi
+
+- Android tests through Mercury's Appium need no manual setup. `mercury update` and `mercury appium` install Java 17 (Eclipse Temurin) and the Android SDK build-tools into `~/.mercury-farm/android` without `sudo`, verified against the published checksums; an existing Android Studio SDK or Java 17+ is used instead. The SDK reuses the Mac's own `adb`, so the devices Mercury serves stay connected.
+- Mercury'nin Appium'u üzerinden Android testleri elle kurulum gerektirmiyor. `mercury update` ve `mercury appium`, Java 17'yi (Eclipse Temurin) ve Android SDK build-tools'u yayınlanan checksum'larla doğrulayarak `sudo` olmadan `~/.mercury-farm/android` altına kuruyor; varsa Android Studio SDK'sı veya Java 17+ kullanılıyor. SDK, Mac'in kendi `adb`'sini kullanıyor; Mercury'nin sunduğu cihazlar bağlı kalıyor.
+- Mercury trusts the ADB key of its own Mac while a device is reserved (`MERCURY_TRUSTED_ADB_KEYS`, written by `mercury up`). Users no longer add the Mercury Mac's `adbkey.pub` to their account; before, Android Appium sessions failed with *The device rejected the ADB key of the Appium host* or *device offline*.
+- Mercury, cihaz ayrıldığı sürece kendi Mac'inin ADB anahtarına güveniyor (`MERCURY_TRUSTED_ADB_KEYS`, `mercury up` yazar). Kullanıcılar artık Mercury Mac'inin `adbkey.pub` dosyasını hesaplarına eklemiyor; önceden Android Appium oturumları *The device rejected the ADB key of the Appium host* veya *device offline* hatası veriyordu.
+- `mercury status` shows whether Android tests through Appium are ready and whether the Mercury Mac's ADB key is trusted.
+- `mercury status` Appium ile Android testlerinin hazır olup olmadığını ve Mercury Mac'inin ADB anahtarına güvenilip güvenilmediğini gösteriyor.
+- `mercury cert` shows how to make browsers trust Mercury's certificate, with ready-to-paste commands for macOS and Windows and the certificate's fingerprint. Each Mercury serves its certificate at `http://<MERCURY_DOMAIN>/mercury.crt`, so trusting it once per computer removes the browser warning.
+- `mercury cert`, tarayıcıların Mercury sertifikasına nasıl güveneceğini macOS ve Windows için kopyalanmaya hazır komutlar ve sertifikanın parmak iziyle gösteriyor. Her Mercury sertifikasını `http://<MERCURY_DOMAIN>/mercury.crt` adresinde sunuyor; her bilgisayarda bir kez güvenilir olarak eklemek tarayıcı uyarısını kaldırıyor.
+
+### Fixed / Düzeltildi
+
+- Wi-Fi, ringer, Bluetooth, account and SD card actions on Android devices answer again instead of failing with `….timeout is not a function`.
+- Android cihazlarda Wi-Fi, zil, Bluetooth, hesap ve SD kart işlemleri `….timeout is not a function` hatasıyla düşmek yerine yeniden yanıt veriyor.
+- Installing an Android app with launch starts the activity the app declares for the launcher. Before, Mercury always started `.MainActivity` and reported the installation as failed for apps with another launcher activity; a launch failure no longer fails an installed app.
+- Android uygulaması başlatarak kurulduğunda, uygulamanın launcher için tanımladığı activity başlatılıyor. Önceden Mercury her zaman `.MainActivity`'yi başlatıyor ve başka launcher activity'si olan uygulamalarda kurulumu başarısız gösteriyordu; başlatma hatası artık kurulmuş uygulamayı başarısız göstermiyor.
+- Android device names no longer end with a newline (for example `Galaxy S25+\n`) in the device list, usage sessions and builds; stored names are trimmed on startup.
+- Android cihaz adları cihaz listesinde, kullanım oturumlarında ve build'lerde artık satır sonuyla bitmiyor (örneğin `Galaxy S25+\n`); kayıtlı adlar açılışta düzeltiliyor.
+- When an Android Appium session fails to start, Mercury's Appium plugin disconnects the device endpoint. Before, the Mac's `adb` kept an offline endpoint that broke the next reservation of that device.
+- Android Appium oturumu başlayamadığında Mercury'nin Appium eklentisi cihaz adresinin bağlantısını kesiyor. Önceden Mac'in `adb`'si çevrim dışı bir adres tutuyor ve cihazın bir sonraki ayrılmasını bozuyordu.
+- Releasing an Android device no longer changes anything on it. The cleanup left from the upstream project cleared browser data, turned the brightness to 0, muted the device and uninstalled Samsung's clipboard services, which broke the clipboard history and the keyboard's paste panel on Samsung devices. Mercury now only presses Home and unlocks rotation.
+- Android cihaz bırakılırken artık cihazda hiçbir şey değiştirilmiyor. Upstream projeden kalan temizlik tarayıcı verilerini siliyor, parlaklığı 0'a çekiyor, sesi kapatıyor ve Samsung'un pano servislerini kaldırıyordu; bu da Samsung cihazlarda pano geçmişini ve klavyenin yapıştırma panelini bozuyordu. Mercury artık yalnızca Ana ekran tuşuna basıyor ve döndürme kilidini açıyor.
+
+- The **Use** button on the device list is a plain link that screen readers announce as "Use" with the device serial; it was a button inside a link announced as "available". Stopping a device asks "Stop using this device?" instead of warning that it will be cleaned, and the deep link field suggests `https://example.com` instead of `https://vk.com`.
+- Cihaz listesindeki **Use** düğmesi artık ekran okuyucuların cihaz seri numarasıyla "Use" diye okuduğu düz bir bağlantı; önceden bağlantı içinde "available" diye okunan bir düğmeydi. Cihazı bırakırken artık "cihaz temizlenecek" uyarısı yerine "Bu cihazı bırakmak istiyor musunuz?" soruluyor; deep link alanı `https://vk.com` yerine `https://example.com` öneriyor.
+- Admin logs are quieter: iPhones and iPads below iOS 27 log their normal switch to WebDriverAgent screen capture as information instead of a warning, and the internal "Legacy constructor lookup" notice is a debug message.
+- Admin logları daha sade: iOS 27 altı iPhone ve iPad'lerin olağan WebDriverAgent ekran yakalamaya geçişi artık uyarı değil bilgi olarak kaydediliyor; dahili "Legacy constructor lookup" notu debug mesajı oldu.
+
 ### Documentation / Dokümantasyon
 
 - The README is a short hub with demo GIFs for iOS, Android and Appium Inspector, and links to step-by-step guides in English and Turkish: installation, update, iOS devices (iOS 27+ and older), Android devices, Appium, automation, troubleshooting, hardware and screen streaming. Outdated design notes and the local Appium install guide were removed.
 - README; iOS, Android ve Appium Inspector demo GIF'leri ve İngilizce/Türkçe adım adım rehberlere bağlantılar içeren kısa bir giriş sayfası oldu: kurulum, güncelleme, iOS cihazlar (iOS 27+ ve eski), Android cihazlar, Appium, otomasyon, sorun giderme, donanım ve görüntü akışı. Eskimiş tasarım notları ve yerel Appium kurulum rehberi kaldırıldı.
+- The README now walks through installation in five steps, including the prerequisites, what `<MERCURY_DOMAIN>` is and how to pass the browser's certificate warning, how to use and release a device, the expected screen speed per iOS version, what to do when a device does not appear, and a security note. The iOS guides now give the measured frame rates: up to 60 fps on iOS 27+ and about 15–20 fps below iOS 27.
+- README artık kurulumu beş adımda anlatıyor: gereksinimler, `<MERCURY_DOMAIN>`'in ne olduğu ve tarayıcının sertifika uyarısının nasıl geçileceği, cihazın nasıl kullanılıp bırakılacağı, iOS sürümüne göre beklenen ekran hızı, cihaz görünmediğinde yapılacaklar ve bir güvenlik notu. iOS rehberleri ölçülen kare hızlarını veriyor: iOS 27+ için 60 fps'e kadar, iOS 27 altı için yaklaşık 15–20 fps.
 
 ## [0.20.3] — 2026-12-19
 
