@@ -111,9 +111,10 @@ trusts it. Accept the warning, or remove it for good: run
 prints (download `http://<MERCURY_DOMAIN>/mercury.crt` and trust it once per
 computer).
 
-Mercury uses mock login: type any name and email. The first user to log in on a
-new installation becomes **admin**; the demo admin is name `Mercury`, email
-`mercury@test.com`.
+Mercury starts with mock login: type any name and email. The first user to log
+in on a new installation becomes **admin**; the demo admin is name `Mercury`,
+email `mercury@test.com`. To sign in with your company directory instead, see
+[Sign-in methods](./authentication.md).
 
 ### Where things are
 
@@ -140,6 +141,7 @@ new installation becomes **admin**; the demo admin is name `Mercury`, email
 | `wda-signing [TEAM_ID [BUNDLE_ID]]` | List the Mac's signing teams, or save one |
 | `appium [--uninstall]` | Install or repair the managed Appium server |
 | `cert [FILE]` | Show how to make browsers trust Mercury's certificate |
+| `auth [mock\|ldap]` | Show or change the sign-in method ([Sign-in methods](./authentication.md)) |
 | `version` | Installed release and image |
 
 ---
@@ -251,9 +253,10 @@ uyarır. Uyarıyı kabul edin ya da kalıcı olarak kaldırın: Mercury Mac'inde
 (`http://<MERCURY_DOMAIN>/mercury.crt` dosyasını indirip her bilgisayarda bir
 kez güvenilir olarak ekleyin).
 
-Mercury mock giriş kullanır: herhangi bir ad ve e-posta yazın. Yeni bir
-kurulumda ilk giriş yapan kullanıcı **admin** olur; demo admin adı `Mercury`,
-e-postası `mercury@test.com`'dur.
+Mercury ilk kurulumda mock giriş kullanır: herhangi bir ad ve e-posta yazın.
+Yeni bir kurulumda ilk giriş yapan kullanıcı **admin** olur; demo admin adı
+`Mercury`, e-postası `mercury@test.com`'dur. Şirket diziniyle (LDAP) giriş
+için [Giriş yöntemleri](./authentication.md#türkçe)'ne bakın.
 
 ### Dosyalar nerede
 
@@ -280,4 +283,5 @@ e-postası `mercury@test.com`'dur.
 | `wda-signing [TEAM_ID [BUNDLE_ID]]` | Mac'teki imzalama ekiplerini listeler veya birini kaydeder |
 | `appium [--uninstall]` | Yönetilen Appium sunucusunu kurar veya onarır |
 | `cert [DOSYA]` | Tarayıcıların Mercury sertifikasına nasıl güveneceğini gösterir |
+| `auth [mock\|ldap]` | Giriş yöntemini gösterir veya değiştirir ([Giriş yöntemleri](./authentication.md#türkçe)) |
 | `version` | Kurulu sürüm ve image |

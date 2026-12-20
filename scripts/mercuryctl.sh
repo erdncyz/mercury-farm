@@ -53,7 +53,7 @@ UPDATE_LOCK="${INSTALL_ROOT}/.update.lock"
 requested_command="${1:-help}"
 lock_required=0
 case "$requested_command" in
-  update|up|down|ios|ios-auto)
+  update|up|down|ios|ios-auto|auth)
     lock_required=1
     ;;
 esac
@@ -198,6 +198,8 @@ Commands:
            Show or save the Apple team that signs WebDriverAgent on this host
   cert [FILE]
            Show how to make browsers trust Mercury's certificate (optionally save it)
+  auth [mock|ldap [options]]
+           Show or change how users sign in: any name and email, or company LDAP
   version  Show the installed release and Docker image
   help     Show this help
 EOF
@@ -364,6 +366,9 @@ command_up() {
   domain="$(read_env MERCURY_DOMAIN)"
   echo "Mercury is running at https://${domain:-localhost}"
   echo "To remove the browser's certificate warning, see: mercury cert"
+  if [[ "$(read_env AUTH_MODE | tr -d "'\"")" != "ldap" ]]; then
+    echo "Anyone can sign in with any name and email. To use your company directory: mercury auth ldap"
+  fi
 }
 
 # Prints Mercury's certificate and how to make browsers trust it. The
@@ -493,6 +498,23 @@ command_update() {
   echo "Mercury update completed successfully.${new_release:+ Installed release: ${new_release}}"
 }
 
+# Changes the sign-in method in variables.env, then recreates the services that
+# read it: the auth unit runs the chosen method and the app redirects there.
+command_auth() {
+  local status=0
+  /bin/bash "$PROJECT_DIR/scripts/auth-config.sh" "$ENV_FILE" "$@" || status=$?
+  [[ "$status" -eq 10 ]] || return "$status"
+
+  if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1 || \
+    [[ -z "$(compose ps -q mercury-auth 2>/dev/null)" ]]; then
+    echo "Saved. It applies the next time you run: mercury up"
+    return 0
+  fi
+  echo "Restarting the sign-in and web services..."
+  compose up -d --no-build --force-recreate mercury-auth mercury-app
+  echo "Done. New sign-ins use the new method."
+}
+
 command_status() {
   require_docker
   compose ps
@@ -584,6 +606,9 @@ case "$command_name" in
     ;;
   cert)
     command_cert "$@"
+    ;;
+  auth)
+    command_auth "$@"
     ;;
   version)
     command_version

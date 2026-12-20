@@ -94,7 +94,7 @@ services:
         container_name: mercury-app
         env_file:
             - scripts/variables.env
-        command: mercury app --port 3000 --auth-url https://${MERCURY_DOMAIN}:${MERCURY_PORT}/${AUTH_URL} --websocket-url https://${MERCURY_DOMAIN}:${MERCURY_PORT}/ --secret=${MERCURY_SECRET}
+        command: mercury app --port 3000 --auth-url https://${MERCURY_DOMAIN}:${MERCURY_PORT}/auth/${AUTH_MODE:-mock}/ --websocket-url https://${MERCURY_DOMAIN}:${MERCURY_PORT}/ --secret=${MERCURY_SECRET}
         depends_on:
             mercury-migrate:
                 condition: service_completed_successfully
@@ -107,7 +107,7 @@ services:
         container_name: mercury-auth
         env_file:
             - scripts/variables.env
-        command: mercury auth-mock --port 3000 --app-url https://${MERCURY_DOMAIN}:${MERCURY_PORT} --secret=${MERCURY_SECRET}
+        command: mercury auth-${AUTH_MODE:-mock} --port 3000 --app-url https://${MERCURY_DOMAIN}:${MERCURY_PORT} --secret=${MERCURY_SECRET}
         depends_on:
             mercury-migrate:
                 condition: service_completed_successfully
