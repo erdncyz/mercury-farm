@@ -39,6 +39,8 @@ Service-by-service log hints: [Docker services and logs](./docker-logs.md).
 | UI does not open on `https://localhost` | Open `https://<MERCURY_DOMAIN>`, the address `mercury up` printed. |
 | Browser warns about the certificate | Expected: the certificate is created on the Mac. Trust it once per computer: run `mercury cert` and follow the commands it prints. |
 | `Mercury did not become healthy within 180 seconds` | `~/.mercury-farm/mercury status` names the stopped service; check it with `~/.mercury-farm/mercury logs <service>`. |
+| `https://<MERCURY_DOMAIN>` opens on other computers but not on the Mercury Mac itself | A company VPN client on the Mac (for example GlobalProtect) blocks connections to the Mac's own network address. Disconnect the VPN, or for local testing set `MERCURY_DOMAIN_MODE=manual` and `MERCURY_DOMAIN=localhost` in `~/.mercury-farm/config/variables.env`, then run `~/.mercury-farm/mercury up` and `~/.mercury-farm/mercury ios-auto`. Other computers cannot use `localhost`: set `MERCURY_DOMAIN_MODE=auto` again when you are done. |
+| A device stays on *Connecting* after `mercury up` or `mercury update` | The page still holds the old connection: reload the tab. |
 
 ### iOS
 
@@ -140,6 +142,8 @@ Servis bazında log ipuçları: [Docker servisleri ve loglar](./docker-logs.md).
 | Arayüz `https://localhost`'ta açılmıyor | `mercury up`'ın yazdığı `https://<MERCURY_DOMAIN>` adresini açın. |
 | Tarayıcı sertifika uyarısı veriyor | Normal: sertifika Mac'te üretilir. Her bilgisayarda bir kez güvenilir olarak ekleyin: `mercury cert` çalıştırıp yazdırdığı komutları izleyin. |
 | `Mercury did not become healthy within 180 seconds` | `~/.mercury-farm/mercury status` duran servisi gösterir; `~/.mercury-farm/mercury logs <servis>` ile bakın. |
+| `https://<MERCURY_DOMAIN>` diğer bilgisayarlarda açılıyor ama Mercury Mac'inin kendisinde açılmıyor | Mac'teki şirket VPN istemcisi (örneğin GlobalProtect) Mac'in kendi ağ adresine giden bağlantıları engelliyor. VPN'i kapatın ya da yerel test için `~/.mercury-farm/config/variables.env` içinde `MERCURY_DOMAIN_MODE=manual` ve `MERCURY_DOMAIN=localhost` yapıp `~/.mercury-farm/mercury up` ve `~/.mercury-farm/mercury ios-auto` çalıştırın. Diğer bilgisayarlar `localhost` kullanamaz: işiniz bitince `MERCURY_DOMAIN_MODE=auto` yapın. |
+| `mercury up` veya `mercury update` sonrası cihaz *Connecting* durumunda kalıyor | Sayfa eski bağlantıyı tutuyor: sekmeyi yenileyin. |
 
 ### iOS
 

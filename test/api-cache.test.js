@@ -71,11 +71,11 @@ test('the app unit serves metadata and admin pages without caching', async(t) =>
         return server
     })
 
-    await startApp({port: 0, authUrl: '/auth/mock', additionalUrl: '/help'})
+    await startApp({port: 0, authUrl: '/auth/mock'})
     assert.ok(server)
     const baseUrl = await useServer(t, server)
 
-    for (const path of ['/app/api/v1/auth_url', '/app/api/v1/additional_url', '/app/api/v1/dummy']) {
+    for (const path of ['/app/api/v1/auth_url', '/app/api/v1/dummy']) {
         const response = await fetch(`${baseUrl}${path}`)
         assert.equal(response.status, 200)
         assert.equal(response.headers.get('cache-control'), 'no-store')

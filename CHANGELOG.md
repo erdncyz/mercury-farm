@@ -9,6 +9,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-12-20
+
+### Added / Eklendi
+
+- A new web interface, built from the Mercury pen.dev design: devices, device control (also landscape, iPhone Duo and simulator layouts), builds, usage, logs, groups, settings, Appium and MCP pages.
+- pen.dev tasarımından yapılan yeni web arayüzü: cihazlar, cihaz kontrolü (yatay, iPhone Duo ve simülatör görünümleri dahil), build'ler, kullanım, loglar, gruplar, ayarlar, Appium ve MCP sayfaları.
+- While a device screen opens, iPhones show an Apple start-up screen and Android devices their own loading screen.
+- Cihaz ekranı açılırken iPhone'larda Apple tarzı, Android cihazlarda kendine özgü bir yükleme ekranı görünüyor.
+- Settings → Keys shows when each access token was created and last used.
+- Ayarlar → Anahtarlar her erişim anahtarının ne zaman oluşturulduğunu ve en son ne zaman kullanıldığını gösteriyor.
+- Scenarios reported to a build can name the device that ran them (`serial`, in the REST API and the MCP `report_scenarios` tool); the build page shows the device next to each scenario.
+- Build'e bildirilen senaryolar onları koşan cihazı belirtebiliyor (REST API'de ve MCP `report_scenarios` aracında `serial`); build sayfası cihazı her senaryonun yanında gösteriyor.
+- The Logs page has a volume chart over the chosen time range, with errors marked.
+- Loglar sayfasında seçilen zaman aralığı için, hataları işaretleyen bir hacim grafiği var.
+
+### Fixed / Düzeltildi
+
+- iPhone volume, lock and unlock buttons reach the device again: Mercury keeps one hardware-button session per control session instead of one per press, which the device dropped. Unlock now wakes the screen.
+- iPhone ses, kilit ve kilit açma tuşları yeniden cihaza ulaşıyor: Mercury her basışta yeni bir donanım tuşu oturumu açmak yerine kontrol boyunca tek oturum tutuyor; cihaz yeni oturumlardaki basışları düşürüyordu. Kilit açma artık ekranı da uyandırıyor.
+- iPhone device logs stream with `idevicesyslog`; the log stream stops when you leave the device. Starting the Android log no longer stops the websocket service.
+- iPhone cihaz logları `idevicesyslog` ile akıyor ve cihazdan çıkınca log akışı duruyor. Android logunu başlatmak artık websocket servisini durdurmuyor.
+- The device screen stays in place while the log panel streams, and zooming back in after Fit restores its full size.
+- Log paneli akarken cihaz ekranı yerinde kalıyor; Fit ile küçültüp tekrar büyütünce tam boyutuna dönüyor.
+- The file browser opens folders on simulators and Android devices; physical iPhones no longer show a Files tab they cannot use.
+- Dosya gezgini simülatörlerde ve Android cihazlarda klasörleri açıyor; fiziksel iPhone'lar artık kullanamadıkları Dosyalar sekmesini göstermiyor.
+- Reinstalling with `install.sh` on a Mac that already runs the iOS provider refreshes the provider too, so it no longer keeps running the previous release.
+- iOS provider'ı zaten çalışan bir Mac'te `install.sh` ile yeniden kurulum provider'ı da yeniliyor; artık önceki sürümle çalışmaya devam etmiyor.
+
+### Documentation / Dokümantasyon
+
+- README and guides name the `sudo` prompt of `mercury ios-auto`, reloading tabs after an update, and what to do when a company VPN blocks the Mac's own address.
+- README ve rehberler `mercury ios-auto`'nun `sudo` sorusunu, güncellemeden sonra sekmeleri yenilemeyi ve şirket VPN'i Mac'in kendi adresini engellediğinde yapılacakları anlatıyor.
+
 ## [0.22.0] — 2026-12-20
 
 ### Added / Eklendi

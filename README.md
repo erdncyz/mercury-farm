@@ -107,6 +107,9 @@ curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/inst
 ~/.mercury-farm/mercury ios-auto                 # iOS provider, tunnel, Appium
 ```
 
+`ios-auto` asks for your macOS password (`sudo`) once, to install the tunnel
+for the iOS 27+ screen. Type it in the Terminal; nothing is shown while you type.
+
 **4. Prepare each device once:**
 
 | Device | What to do on the device |
@@ -196,7 +199,10 @@ Capabilities, desktop Inspector settings and the CI flow:
 ~/.mercury-farm/mercury update
 ```
 
-This updates the web app, Android, the iOS provider and Appium together. See [Update and roll back](./docs/update.md).
+This updates the web app, Android, the iOS provider and Appium together. If
+`sudo` asks for your macOS password, enter it. Then run
+`~/.mercury-farm/mercury status` and reload open Mercury tabs. See
+[Update and roll back](./docs/update.md).
 
 ### Guides
 
@@ -285,6 +291,9 @@ rehberlerdeki **`<MERCURY_DOMAIN>`** değeridir: Mac'in ağdaki IP adresi, örne
 ~/.mercury-farm/mercury wda-signing ABCDE12345   # yukarıda görünen ekip ID'sini kaydeder
 ~/.mercury-farm/mercury ios-auto                 # iOS provider, tünel, Appium
 ```
+
+`ios-auto`, iOS 27+ ekranı için tüneli kurmak üzere macOS şifrenizi (`sudo`)
+bir kez sorar. Terminal'e yazın; yazarken ekranda bir şey görünmez.
 
 **4. Her cihazı bir kez hazırlayın:**
 
@@ -377,7 +386,10 @@ Capability'ler, masaüstü Inspector ayarları ve CI akışı:
 ~/.mercury-farm/mercury update
 ```
 
-Web uygulamasını, Android'i, iOS provider'ı ve Appium'u birlikte günceller. Bkz. [Güncelleme ve geri dönüş](./docs/update.md#türkçe).
+Web uygulamasını, Android'i, iOS provider'ı ve Appium'u birlikte günceller.
+`sudo` macOS şifrenizi sorarsa girin. Sonra `~/.mercury-farm/mercury status`
+çalıştırın ve açık Mercury sekmelerini yenileyin. Bkz.
+[Güncelleme ve geri dönüş](./docs/update.md#türkçe).
 
 ### Rehberler
 

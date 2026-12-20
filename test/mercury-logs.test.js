@@ -59,11 +59,30 @@ test('retention and searches on MongoDB', {skip: !process.env.MERCURY_TEST_MONGO
     const errors = await request(collection, 'admin', {level: 'ERROR'})
     assert.equal(errors.rows.length, 1)
     assert.deepEqual(errors.counts, {total: 106, WARN: 105, ERROR: 1, FATAL: 0})
+    assert.equal(errors.volume.length, 40)
+    assert.equal(errors.volume.reduce((sum, bar) => sum + bar.total, 0), 106)
+    assert.equal(errors.volume.reduce((sum, bar) => sum + bar.errors, 0), 1)
     const next = await request(collection, 'admin', {...filter, before: first.rows.at(-1).id.toString()})
     assert.equal(next.rows.length, 5)
     assert.equal(next.more, false)
     assert.deepEqual(next.counts, first.counts)
     assert.equal((await request(collection, 'admin', {q: '.*'})).rows.length, 0)
+})
+
+test('summarises levels and a 40-bar volume, newest bucket last', async() => {
+    const collection = {
+        find: () => ({sort: () => ({limit: () => ({toArray: async() => []})})}),
+        aggregate: () => ({toArray: async() => [
+            {_id: {level: 'WARN', bucket: 0}, count: 3},
+            {_id: {level: 'ERROR', bucket: 39}, count: 2},
+            {_id: {level: 'FATAL', bucket: 40}, count: 1}
+        ]})
+    }
+    const result = await request(collection, 'admin', {hours: '1'})
+    assert.deepEqual(result.counts, {total: 6, WARN: 3, ERROR: 2, FATAL: 1})
+    assert.equal(result.volume.length, 40)
+    assert.deepEqual(result.volume[0], {total: 3, errors: 0})
+    assert.deepEqual(result.volume[39], {total: 3, errors: 3})
 })
 
 test('clearing all logs requires an admin and explicit confirmation', async() => {

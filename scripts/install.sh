@@ -80,6 +80,10 @@ Options:
 Environment:
   MERCURY_HOME        Installation directory (default: ~/.mercury-farm)
   MERCURY_REPOSITORY  GitHub owner/repository (default: erdncyz/mercury-farm)
+  MERCURY_DOWNLOAD_BASE
+                      Where to fetch the bundle from instead of GitHub (e.g. file:///path)
+  MERCURY_LOCAL_IMAGE For testing a source checkout: a locally built image (e.g.
+                      mercury-farm:dev) to run instead of the bundle's pinned image
 EOF
 }
 
@@ -262,7 +266,20 @@ fi
 
 IMAGE_REFERENCE="$(tr -d '[:space:]' < "$IMAGE_REFERENCE_FILE")"
 EXPECTED_IMAGE="ghcr.io/${REPOSITORY}@sha256:"
-if [[ "$IMAGE_REFERENCE" != "$EXPECTED_IMAGE"* ]] || \
+if [[ -n "${MERCURY_LOCAL_IMAGE:-}" ]]; then
+  # Testing a source checkout: run an image built on this Mac. It is never
+  # pulled, so it must already exist locally.
+  if [[ ! "$MERCURY_LOCAL_IMAGE" =~ ^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+$ ]]; then
+    echo "MERCURY_LOCAL_IMAGE must be a local name:tag, got: $MERCURY_LOCAL_IMAGE" >&2
+    exit 1
+  fi
+  if ! docker image inspect "$MERCURY_LOCAL_IMAGE" >/dev/null 2>&1; then
+    echo "Local image $MERCURY_LOCAL_IMAGE was not found. Build it first: docker build -t $MERCURY_LOCAL_IMAGE ." >&2
+    exit 1
+  fi
+  echo "Using the local image $MERCURY_LOCAL_IMAGE instead of $IMAGE_REFERENCE."
+  IMAGE_REFERENCE="$MERCURY_LOCAL_IMAGE"
+elif [[ "$IMAGE_REFERENCE" != "$EXPECTED_IMAGE"* ]] || \
   [[ ! "${IMAGE_REFERENCE#"${EXPECTED_IMAGE}"}" =~ ^[a-f0-9]{64}$ ]]; then
   echo "The release bundle contains an invalid image reference." >&2
   exit 1
@@ -392,10 +409,19 @@ else
   echo "Start it with: ${INSTALL_ROOT}/mercury up"
 fi
 
-# An update deploys the iOS provider (and its tunnel) itself.
+# An update deploys the iOS provider (and its tunnel) itself. A reinstall over a
+# host that already runs the iOS provider refreshes its runtime the same way, so
+# the LaunchAgent never keeps running the previous release's code.
 if [[ "$INSTALL_IOS" -eq 1 && "${MERCURY_UPDATE_ACTIVE:-0}" != "1" ]]; then
-  echo "For iOS devices, then run: ${INSTALL_ROOT}/mercury ios-auto"
-  echo "  It asks for your macOS (sudo) password to install the tunnel for the iOS 27+ screen stream."
+  if [[ -f "$HOME/Library/LaunchAgents/com.mercury.ios-provider.plist" ]]; then
+    echo "Refreshing the iOS provider runtime..."
+    if ! /bin/bash "${INSTALL_ROOT}/current/scripts/deploy-ios-provider-runtime.sh"; then
+      echo "WARNING: Could not refresh the iOS provider. Retry: ${INSTALL_ROOT}/mercury ios-auto" >&2
+    fi
+  else
+    echo "For iOS devices, then run: ${INSTALL_ROOT}/mercury ios-auto"
+    echo "  It asks for your macOS (sudo) password to install the tunnel for the iOS 27+ screen stream."
+  fi
 fi
 
 INSTALL_COMPLETE=1

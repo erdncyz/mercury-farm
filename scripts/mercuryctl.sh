@@ -354,7 +354,14 @@ command_up() {
   prepare_host_adb
   # compose up below recreates the provider when the trusted key changed.
   sync_trusted_adb_key || true
-  compose pull
+  # A release pins a registry digest and always pulls it. A locally built image
+  # (installed with MERCURY_LOCAL_IMAGE) has no registry copy: pull only the
+  # images that are missing (MongoDB, nginx) and keep the local one.
+  if [[ "$(read_env MERCURY_IMAGE | tr -d "'\"")" == *@sha256:* ]]; then
+    compose pull
+  else
+    compose pull --policy missing
+  fi
   compose up -d --no-build --remove-orphans
   compose restart nginx
 
