@@ -63,10 +63,13 @@ command.
 ```bash
 curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.20.3
 ~/.mercury-farm/mercury up
-~/.mercury-farm/mercury ios-auto     # iOS hosts
+~/.mercury-farm/mercury ios-auto     # iOS hosts, first install only
 ```
 
+On a Mac where the iOS provider is already set up, the installer refreshes it
+to the installed version by itself, so `ios-auto` is only needed the first time.
 Android-only hosts add `--android-only` to the installer and skip `ios-auto`.
+Reload open Mercury tabs afterwards.
 Release notes for every version are in the [CHANGELOG](../CHANGELOG.md) and on
 the [Releases page](https://github.com/erdncyz/mercury-farm/releases).
 
@@ -131,9 +134,11 @@ kurtarılır.
 ```bash
 curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.20.3
 ~/.mercury-farm/mercury up
-~/.mercury-farm/mercury ios-auto     # iOS host'ları
+~/.mercury-farm/mercury ios-auto     # iOS host'ları, yalnızca ilk kurulumda
 ```
 
-Yalnızca Android kullanan host'lar kurucuya `--android-only` ekler ve
-`ios-auto`'yu atlar. Her sürümün notları [CHANGELOG](../CHANGELOG.md) dosyasında
+iOS provider'ı zaten kurulu olan bir Mac'te kurucu onu kurulan sürüme kendisi
+yeniler; `ios-auto` yalnızca ilk kurulumda gerekir. Yalnızca Android kullanan
+host'lar kurucuya `--android-only` ekler ve `ios-auto`'yu atlar. Ardından açık
+Mercury sekmelerini yenileyin. Her sürümün notları [CHANGELOG](../CHANGELOG.md) dosyasında
 ve [Releases sayfasında](https://github.com/erdncyz/mercury-farm/releases).

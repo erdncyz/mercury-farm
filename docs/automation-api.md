@@ -213,14 +213,15 @@ one, so send the full set once at the end of the run (e.g. from a Cucumber
 ```bash
 curl -X PUT -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
   -d '{"scenarios":[
-    {"name":"Login with valid user","status":"passed","durationSec":12.4},
-    {"name":"Checkout with voucher","status":"failed","error":"button not found"},
+    {"name":"Login with valid user","status":"passed","durationSec":12.4,"serial":"R5CY10QZK2"},
+    {"name":"Checkout with voucher","status":"failed","error":"button not found","serial":"R5CY10QZK2"},
     {"name":"Guest flow","status":"skipped"}
   ]}' \
   "https://YOUR_DOMAIN/api/v1/builds/GROUP_ID/scenarios"
 ```
 
 - `GROUP_ID` is the same id returned by the reserve call (max 500 scenarios per run).
+- `serial` is optional: the reserved device that ran the scenario. The build page shows it next to the scenario, which helps when one run uses several devices.
 - The run badge is derived automatically from the scenarios when `result` was not sent on release: any `failed` scenario → **FAILED**, otherwise **PASSED**.
 - `GET /api/v1/builds/{id}` returns the full scenario list (owner or admin).
 - Combined with `project`, this gives the hierarchy **project → runs per day → scenarios**.
@@ -590,14 +591,15 @@ sonunda tam seti tek seferde gönder (örn. Cucumber `at_exit`/after-suite hook)
 ```bash
 curl -X PUT -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
   -d '{"scenarios":[
-    {"name":"Geçerli kullanıcıyla giriş","status":"passed","durationSec":12.4},
-    {"name":"Kuponla ödeme","status":"failed","error":"buton bulunamadı"},
+    {"name":"Geçerli kullanıcıyla giriş","status":"passed","durationSec":12.4,"serial":"R5CY10QZK2"},
+    {"name":"Kuponla ödeme","status":"failed","error":"buton bulunamadı","serial":"R5CY10QZK2"},
     {"name":"Misafir akışı","status":"skipped"}
   ]}' \
   "https://YOUR_DOMAIN/api/v1/builds/GROUP_ID/scenarios"
 ```
 
 - `GROUP_ID`, reserve çağrısının döndürdüğü id'dir (koşum başına en fazla 500 senaryo).
+- `serial` isteğe bağlıdır: senaryoyu koşan rezerve cihaz. Build sayfası cihazı senaryonun yanında gösterir; bir koşum birden çok cihaz kullandığında işe yarar.
 - Release'te `result` gönderilmediyse rozet senaryolardan otomatik türetilir: herhangi bir `failed` senaryo → **FAILED**, yoksa **PASSED**.
 - `GET /api/v1/builds/{id}` tam senaryo listesini döndürür (sahibi veya admin).
 - `project` ile birlikte hiyerarşi şöyle olur: **proje → günlük koşumlar → senaryolar**.

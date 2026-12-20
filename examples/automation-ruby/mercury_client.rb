@@ -86,11 +86,13 @@ class MercuryClient
 
   # Report scenario results for the run; they appear under the run on the
   # Builds page. Each entry: { name:, status: 'passed'|'failed'|'skipped',
-  # durationSec: (optional), error: (optional) }. Replaces the previous list.
+  # durationSec: (optional), error: (optional), serial: (optional, the device
+  # that ran it) }. Replaces the previous list.
   #
   # Koşumun senaryo sonuçlarını raporlar; Builds sayfasında koşumun altında
   # görünür. Her kayıt: { name:, status: 'passed'|'failed'|'skipped',
-  # durationSec: (opsiyonel), error: (opsiyonel) }. Önceki listeyi değiştirir.
+  # durationSec: (opsiyonel), error: (opsiyonel), serial: (opsiyonel, koştuğu
+  # cihaz) }. Önceki listeyi değiştirir.
   def report_scenarios(group_id, scenarios)
     return unless group_id
 

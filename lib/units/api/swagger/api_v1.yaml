@@ -3749,6 +3749,9 @@ paths:
                       error:
                         type: string
                         description: Optional short failure message
+                      serial:
+                        type: string
+                        description: Optional serial of the reserved device that ran the scenario
         required: true
       responses:
         "200":
@@ -5302,6 +5305,22 @@ components:
           type: array
           items:
             type: string
+        tokens:
+          type: array
+          description: Token titles with when they were created and last used (null when unknown)
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              createdAt:
+                type: string
+                format: date-time
+                nullable: true
+              lastUsedAt:
+                type: string
+                format: date-time
+                nullable: true
     DeviceListResponse:
       required:
       - description
