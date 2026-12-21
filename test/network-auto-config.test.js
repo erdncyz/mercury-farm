@@ -40,10 +40,10 @@ function runAutoConfig({routeInterface, interfaceIps, ifconfigOutput = ''}) {
 test('prefers the default-route address over a link-local en0 address', () => {
   const variables = runAutoConfig({
     routeInterface: 'en1',
-    interfaceIps: {en0: '169.254.114.51', en1: '172.28.34.27'},
+    interfaceIps: {en0: '169.254.114.51', en1: '192.168.1.50'},
   })
 
-  assert.match(variables, /^MERCURY_DOMAIN=172\.28\.34\.27$/m)
+  assert.match(variables, /^MERCURY_DOMAIN=192\.168\.1\.50$/m)
 })
 
 test('never publishes a link-local address when no routable address exists', () => {

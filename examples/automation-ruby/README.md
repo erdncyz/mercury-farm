@@ -164,7 +164,7 @@ kalıbını kullan.
                              │
                              ↓
     ┌────────────────────────────────────────────────────┐
-    │ Yanıt: remoteConnectUrl = 172.28.1.100:5037       │
+    │ Yanıt: remoteConnectUrl = 192.168.1.20:5037       │
     │ (Android) veya WDA url (iOS)                       │
     └────────────────────────┬─────────────────────────┘
 
@@ -174,12 +174,12 @@ kalıbını kullan.
     
    ▶ TOPOLOJI A (Local Appium)
     ┌────────────────────────────────────────────────────┐
-    │ bash: adb connect 172.28.1.100:5037               │
+    │ bash: adb connect 192.168.1.20:5037               │
     │       (runner makinasından çalışıyor)             │
     │                                                     │
     │ Appium session açıyoruz:                           │
     │  platformName: 'Android'                           │
-    │  udid: '172.28.1.100:5037'  (adb connect'teki)    │
+    │  udid: '192.168.1.20:5037'  (adb connect'teki)    │
     │  automationName: 'UiAutomator2'                    │
     │                                                     │
     │ Appium ← runner makinasında                        │
@@ -193,7 +193,7 @@ kalıbını kullan.
     ┌────────────────────────────────────────────────────┐
     │ Appium session açıyoruz:                           │
     │  url: http://farm/appium  (Mercury'nin Appium'u)   │
-    │  udid: 172.28.1.100:12010                          │
+    │  udid: 192.168.1.20:12010                          │
     │                                                     │
     │ adb connect'i Mercury'nin Appium'u farm'da yapar;  │
     │ runner'da Appium ve adb gerekmez                   │
@@ -307,7 +307,7 @@ ruby settings_test_pass.rb
 
 # Log örneği:
 # Reserved device: R58M42ABCDE (Pixel 6 / 13) — group=abc-group-123
-# remoteConnectUrl: 172.28.1.100:5037
+# remoteConnectUrl: 192.168.1.20:5037
 # [Appium bağlantısı]
 # [Testler koşuyor...]
 # Released group: abc-group-123
