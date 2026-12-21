@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed / Düzeltildi
 
+- Paste on Android works again. After the clipboard was set, sending Ctrl+V read a key code that does not exist and failed every time with "Paste failed". The Logs page now also shows why a paste or copy failed and which model has no device data.
+- Android'de yapıştırma yeniden çalışıyor. Pano doldurulduktan sonra Ctrl+V gönderilirken var olmayan bir tuş kodu okunuyordu ve her seferinde "Paste failed" hatası veriyordu. Loglar sayfası artık yapıştırma/kopyalamanın neden başarısız olduğunu ve verisi bulunmayan cihaz modelini de gösteriyor.
 - Expected events no longer show up as errors in the logs: the first misses while a device's agent socket opens, a registration that times out once while the services start and is retried, and a single WDA MJPEG reconnect after a provider restart. A leftover `DB_URL_DEBUG` line no longer prints on every start.
 - Beklenen durumlar artık loglarda hata olarak görünmüyor: cihaz ajanının soketi açılırken ilk denemelerin başarısız olması, servisler başlarken bir kez zaman aşımına uğrayıp tekrar denenen kayıt ve provider yeniden başladıktan sonra tek bir WDA MJPEG yeniden bağlantısı. Her açılışta yazılan artık `DB_URL_DEBUG` satırı kaldırıldı.
 
