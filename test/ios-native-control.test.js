@@ -131,6 +131,30 @@ test('Home uses the bottom edge and releases the contact even when a move fails'
     assert.deepEqual(commands.map(line => line.split(' ').slice(0, 2).join(' ')), ['edge down', 'edge move', 'edge up'])
 })
 
+test('Home and the app switcher use the hardware Home press when the device is rotated', async() => {
+    const input = new FastInput('test')
+    const pressed = []
+    const commands = []
+    input.buttons = async() => ({pressButton: async name => pressed.push(name)})
+    input.command = async line => commands.push(line)
+    await input.button('home', 90)
+    await input.button('appSwitcher', 270)
+    assert.deepEqual(pressed, ['home', 'home', 'home'])
+    assert.deepEqual(commands, [])
+    await input.button('home', 0)
+    assert.equal(pressed.length, 3)
+    assert.ok(commands[0].startsWith('edge down 0.5 0.996'))
+})
+
+test('the Home key tells Fast Input how the screen is held', async() => {
+    const {control, options} = fixture()
+    const calls = []
+    options.nativeDevice.button = (name, rotation) => calls.push([name, rotation])
+    await control.enqueue(() => control.press('home'))
+    await control.enqueue(() => control.press('app_switch'))
+    assert.deepEqual(calls, [['home', 90], ['appSwitcher', 90]])
+})
+
 test('physical devices below iOS 27 keep WDA manual control', () => {
     assert.equal(usesWdaManualControl({deviceInfo: {os_version: 'iOS 18.4'}}), true)
     assert.equal(usesWdaManualControl({deviceInfo: {os_version: 'iOS 26.7'}}), true)

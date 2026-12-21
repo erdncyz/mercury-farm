@@ -85,7 +85,6 @@ export default class DbClient {
         }
 
         const resolvedUrl = options.url
-        process.stderr.write(`\n*** DB_URL_DEBUG: "${resolvedUrl}" ***\n`)
 
         const records = await srv.resolve(resolvedUrl) // why?
         if (!records.shift()) {

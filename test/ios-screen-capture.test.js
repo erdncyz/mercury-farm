@@ -155,11 +155,14 @@ test('an unsupported device uses MJPEG and never retries the native stream', asy
     const {native, mjpeg, captures} = fakes()
     const warnings = []
     const capture = new IosScreenCapture({serial: 'udid-ios26'}, captures)
-    capture.on('warning', warning => warnings.push(warning.message))
+    capture.on('warning', warning => warnings.push(warning))
 
     await capture.start()
     assert.equal(capture.source, 'mjpeg')
-    assert.ok(warnings.some(message => message.includes('Falling back to WDA MJPEG')))
+    const fallback = warnings.find(warning => warning.message.includes('Falling back to WDA MJPEG'))
+    assert.ok(fallback)
+    // Logged as info: below iOS 27 MJPEG is the normal path.
+    assert.equal(fallback.expected, true)
 
     const again = new IosScreenCapture({serial: 'udid-ios26'}, captures)
     await again.start()
