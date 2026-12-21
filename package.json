@@ -1,6 +1,6 @@
 {
   "name": "mercury-device-farm",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "description": "Mercury Device Farm - Remote Device Management Platform",
   "type": "module",
   "keywords": [
@@ -54,7 +54,7 @@
     "@grpc/proto-loader": "^0.8.1",
     "@irdk/usbmux": "^0.2.2",
     "@julusian/jpeg-turbo": "3.1.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@node-saml/passport-saml": "5.1.1",
     "@protobuf-ts/runtime": "^2.11.1",
     "@sentry/node": "^11.27.0",
@@ -159,7 +159,7 @@
     "axios": "1.22.0"
   },
   "config": {
-    "wdaVersion": "17.3.2"
+    "wdaVersion": "17.6.0"
   },
   "engines": {
     "node": ">=22.18.0 <23",
@@ -167,6 +167,6 @@
   },
   "optionalDependencies": {
     "@appium/media-proxy": "1.3.0",
-    "appium-ios-remotexpc": "6.2.6"
+    "appium-ios-remotexpc": "6.2.10"
   }
 }

@@ -82,6 +82,7 @@ test('WDA is built once and later starts reuse the cached build', async(t) => {
     const launches = calls.filter(c => c.type === 'launch')
     assert.equal(launches.length, 2)
     assert.equal(launches[0].args[0], 'test-without-building')
+    assert.deepEqual(launches[0].args.slice(-2), ['-collect-test-diagnostics', 'never'])
     const xctestrun = launches[1].args[launches[1].args.indexOf('-xctestrun') + 1]
     assert.ok(fs.existsSync(xctestrun))
 })

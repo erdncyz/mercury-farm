@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] — 2026-12-21
+
+### Added / Eklendi
+
+- iOS 27 does not show system alerts (permission prompts, Apple Account sign-in requests) in the live screen, and they block every touch until answered. The Alerts key on an iPhone reads the open alert through WebDriverAgent and shows its buttons over the screen; pressing Home with no new frame checks for one automatically.
+- iOS 27 sistem uyarılarını (izin soruları, Apple Hesabı giriş talepleri) canlı ekranda göstermiyor ve bu uyarılar yanıtlanana kadar tüm dokunuşları engelliyor. iPhone'daki Uyarılar tuşu açık uyarıyı WebDriverAgent ile okuyup düğmeleriyle ekranın üstünde gösteriyor; Home'a basıldıktan sonra yeni kare gelmezse otomatik kontrol ediliyor.
+- While Appium Inspector drives a device, its screen is covered with "Appium Inspector is in control" and a Stop Inspector button. Before, the screen looked frozen because Mercury refuses manual input during that time.
+- Appium Inspector cihazı kullanırken ekran "Cihaz şu an Appium Inspector'da" uyarısı ve Inspector'ı durdur düğmesiyle kapanıyor. Önceden Mercury bu sırada elle girişi reddettiği için ekran donmuş gibi görünüyordu.
+- The device list, device settings and login page draw four built-in shapes (Android phone, iPhone, iPad, Android tablet) instead of loading device photos.
+- Cihaz listesi, cihaz ayarları ve giriş sayfası cihaz fotoğrafları yüklemek yerine dört yerleşik şekil (Android telefon, iPhone, iPad, Android tablet) çiziyor.
+- Each control session logs how many touch events arrived and how many H.264 frames were sent, dropped or held, so a screen that "does not move" can be traced to input or video.
+- Her kontrol oturumu kaç dokunuşun geldiğini ve kaç H.264 karesinin gönderildiğini, düşürüldüğünü veya bekletildiğini logluyor; "hareket etmeyen" bir ekranın girişten mi görüntüden mi kaynaklandığı anlaşılabiliyor.
+
+### Changed / Değişti
+
+- "In use" shows the name of the person holding the device in its own colour, and only that person sees Open; admins no longer try to join someone else's session.
+- "Kullanımda" cihazı tutan kişinin adını kendi renginde gösteriyor ve yalnızca o kişi Aç'ı görüyor; adminler artık başkasının oturumuna katılmaya çalışmıyor.
+- WebDriverAgent 17.6.0 (with Mercury's screen-points patch), UiAutomator2 driver 10.8.8, `appium-ios-remotexpc` 6.2.10 and MCP SDK 1.32.3.
+- WebDriverAgent 17.6.0 (Mercury ekran noktası yamasıyla), UiAutomator2 sürücüsü 10.8.8, `appium-ios-remotexpc` 6.2.10 ve MCP SDK 1.32.3.
+- Built UI assets are cached for a year (their names change with each build), device and locale files for a day, and HTML is never cached.
+- Derlenmiş arayüz dosyaları bir yıl (her derlemede adları değişiyor), cihaz ve dil dosyaları bir gün önbelleğe alınıyor; HTML hiç önbelleğe alınmıyor.
+
+### Fixed / Düzeltildi
+
+- iPhones no longer show the Android boot screen for a moment while the device record loads.
+- iPhone'lar cihaz bilgisi yüklenirken artık bir an Android açılış ekranı göstermiyor.
+- Pasting on Android devices that refuse clipboard writes (Samsung on Android 17) types the text instead. Typed text is quoted for the device shell, so quotes and `$(...)` arrive literally.
+- Panoya yazmayı reddeden Android cihazlarda (Android 17'deki Samsung) yapıştırma metni yazarak gönderiyor. Yazılan metin cihaz kabuğu için tırnaklanıyor; tırnaklar ve `$(...)` olduğu gibi ulaşıyor.
+- Stopping WebDriverAgent no longer makes Xcode collect test diagnostics (`devicectl diagnose`), which took long and failed.
+- WebDriverAgent'ı durdurmak artık Xcode'un uzun süren ve başarısız olan test tanılaması (`devicectl diagnose`) toplamasına yol açmıyor.
+
 ## [0.23.0] — 2026-12-20
 
 ### Added / Eklendi
