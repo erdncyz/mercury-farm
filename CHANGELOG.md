@@ -9,8 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.1] — 2026-12-21
+
+### Changed / Değişti
+
+- The device wall on the login page is centred and drifts down endlessly and smoothly. It holds 120 fps and stops when the system asks for reduced motion.
+- Giriş sayfasındaki cihaz duvarı ortalandı ve sonsuz, akıcı şekilde aşağı kayıyor. 120 fps'de çalışıyor ve sistem hareketin azaltılmasını istediğinde duruyor.
+
 ### Fixed / Düzeltildi
 
+- A live screen that stops updating recovers by itself. If no H.264 frame is drawn for 3 seconds, the decoder restarts. A screen that has just opened shows CONNECTING until its first frame, instead of flashing LIVE → CONNECTING → LIVE.
+- Güncellenmeyi bırakan canlı ekran kendini toparlıyor: 3 saniye boyunca H.264 karesi çizilmezse çözücü yeniden başlıyor. Yeni açılan ekran, LIVE → CONNECTING → LIVE diye yanıp sönmek yerine ilk karesi gelene kadar CONNECTING gösteriyor.
 - WDA no longer gets killed after about a minute of watching an iPad or a large iPhone (iOS 17–26). The "WDA process exited (xcodebuild 65)" errors were iOS killing WDA for CPU use: below 100% scale it decoded, redrew and re-encoded every frame on the device. Real devices now stream at full scale, which passes the device's JPEG straight through; the Mac already scales frames for H.264.
 - iPad ve büyük iPhone'lar (iOS 17–26) izlenirken WDA artık yaklaşık bir dakika sonra kapanmıyor. "WDA process exited (xcodebuild 65)" hataları, iOS'un WDA'yı CPU kullanımı yüzünden kapatmasıydı: ölçek %100'ün altındayken her kare cihazda açılıp yeniden çiziliyor ve yeniden kodlanıyordu. Gerçek cihazlar artık tam ölçekte yayın yapıyor; cihazın JPEG'i olduğu gibi geçiyor ve kareleri H.264 için Mac küçültüyor.
 - Home leaves the app switcher, App Library and Today View on iPhones and iPads running iOS 17 to 26. WDA's Home only brought SpringBoard to the front, and those screens are already SpringBoard, so the button did nothing there. These devices now get a hardware Home press, with WDA as the fallback.
@@ -21,9 +30,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android'de yapıştırma yeniden çalışıyor. Pano doldurulduktan sonra Ctrl+V gönderilirken var olmayan bir tuş kodu okunuyordu ve her seferinde "Paste failed" hatası veriyordu. Loglar sayfası artık yapıştırma/kopyalamanın neden başarısız olduğunu ve verisi bulunmayan cihaz modelini de gösteriyor.
 - Expected events no longer show up as errors in the logs: the first misses while a device's agent socket opens, a registration that times out once while the services start and is retried, and a single WDA MJPEG reconnect after a provider restart. An iPhone or iPad below iOS 27 no longer logs a warning when it first opens with WDA MJPEG, which is its normal screen source. A leftover `DB_URL_DEBUG` line no longer prints on every start.
 - Beklenen durumlar artık loglarda hata olarak görünmüyor: cihaz ajanının soketi açılırken ilk denemelerin başarısız olması, servisler başlarken bir kez zaman aşımına uğrayıp tekrar denenen kayıt ve provider yeniden başladıktan sonra tek bir WDA MJPEG yeniden bağlantısı. iOS 27 altındaki iPhone/iPad'ler ilk açılışta, normal ekran kaynakları olan WDA MJPEG'e geçtikleri için artık uyarı yazmıyor. Her açılışta yazılan artık `DB_URL_DEBUG` satırı kaldırıldı.
-
-### Fixed / Düzeltildi
-
 - `mercury` commands and `install.sh` find Homebrew's `node`/`npm` and Docker Desktop's `docker` when run over a plain `ssh host 'command'`, which does not read the shell profile. Before, `mercury update` stopped with "Missing required commands: docker node npm" and `mercury ios-tunnel install` with "Node.js is required".
 - `mercury` komutları ve `install.sh`, kabuk profilini okumayan düz bir `ssh host 'komut'` ile çalıştırıldığında da Homebrew'un `node`/`npm` ve Docker Desktop'ın `docker` komutlarını buluyor. Önceden `mercury update` "Missing required commands: docker node npm", `mercury ios-tunnel install` ise "Node.js is required" hatasıyla duruyordu.
 - `scripts/check-appium-setup.sh` checks the Appium that Mercury manages under `~/.mercury-farm/appium` and its drivers, instead of failing with "appium is missing. Install: npm install -g appium" on a working host.
