@@ -16,6 +16,7 @@ import service from '../resources/service.js'
 import {Duplex} from 'node:stream'
 import EventEmitter from 'events'
 import {GRPC_WAIT_TIMEOUT} from '../../../util/apiutil.js'
+import {quoteShellArg} from '../../../util/shell-quote.js'
 import {
     PhysicalIdentifyMessage,
     KeyDownMessage,
@@ -238,11 +239,21 @@ export default syrup.serial()
             runAgentCommand(apk.wire.MessageType.DO_KEYEVENT, new apk.wire.KeyEventRequest(data))
 
         const plugin = new class extends EventEmitter {
+            // The text goes through the device shell: quote it so it can never run as a command.
             type = (text: string) =>
-                devutil.executeShellCommand("am broadcast -a ADB_INPUT_TEXT --es msg '" + text + "'")
+                devutil.executeShellCommand('am broadcast -a ADB_INPUT_TEXT --es msg ' + quoteShellArg(text))
 
             paste = async(text: string) => {
-                await this.setClipboard(text)
+                try {
+                    await this.setClipboard(text)
+                }
+                catch (err) {
+                    // Android 10+ (and Samsung's Android 17 builds in particular) refuse clipboard
+                    // writes from a background service. Mercury's ADB keyboard types the text instead.
+                    log.warn('Clipboard refused (%s); typing the text instead', err instanceof Error ? err.message : err)
+                    await this.type(text)
+                    return
+                }
 
                 // Give it a little bit of time to settle.
                 await new Promise(r => setTimeout(r, 500))
