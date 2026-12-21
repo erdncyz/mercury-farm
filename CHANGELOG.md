@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed / Düzeltildi
 
+- Home and Open apps work on an iPhone or iPad held in landscape (iOS 27+). The Home swipe started on the panel's portrait bottom edge, which is a side of the screen in landscape, so apps took it as an in-app swipe. Rotated devices now get a hardware Home press (twice for the app switcher).
+- Yatay tutulan iPhone ve iPad'lerde (iOS 27+) Home ve Open apps çalışıyor. Home kaydırması panelin dikey konumdaki alt kenarından başlıyordu; bu kenar yatayda ekranın yanına denk geldiği için uygulamalar bunu uygulama içi kaydırma olarak algılıyordu. Döndürülmüş cihazlara artık donanımsal Home basışı gönderiliyor (uygulama değiştirici için iki kez).
 - Paste on Android works again. After the clipboard was set, sending Ctrl+V read a key code that does not exist and failed every time with "Paste failed". The Logs page now also shows why a paste or copy failed and which model has no device data.
 - Android'de yapıştırma yeniden çalışıyor. Pano doldurulduktan sonra Ctrl+V gönderilirken var olmayan bir tuş kodu okunuyordu ve her seferinde "Paste failed" hatası veriyordu. Loglar sayfası artık yapıştırma/kopyalamanın neden başarısız olduğunu ve verisi bulunmayan cihaz modelini de gösteriyor.
 - Expected events no longer show up as errors in the logs: the first misses while a device's agent socket opens, a registration that times out once while the services start and is retried, and a single WDA MJPEG reconnect after a provider restart. An iPhone or iPad below iOS 27 no longer logs a warning when it first opens with WDA MJPEG, which is its normal screen source. A leftover `DB_URL_DEBUG` line no longer prints on every start.
