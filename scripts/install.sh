@@ -2,6 +2,16 @@
 
 set -euo pipefail
 
+# `ssh host '~/.mercury-farm/mercury update'` runs a non-login shell that never
+# reads the profile, so Homebrew's node/npm and Docker Desktop's docker are not
+# on PATH. Add their standard locations; directories already on PATH keep their place.
+for tool_dir in /opt/homebrew/bin /usr/local/bin /Applications/Docker.app/Contents/Resources/bin "$HOME/.docker/bin"; do
+  if [[ -d "$tool_dir" && ":${PATH}:" != *":${tool_dir}:"* ]]; then
+    PATH="${PATH}:${tool_dir}"
+  fi
+done
+export PATH
+
 REPOSITORY="${MERCURY_REPOSITORY:-erdncyz/mercury-farm}"
 INSTALL_ROOT="${MERCURY_HOME:-$HOME/.mercury-farm}"
 RELEASE_ASSET="mercury-farm-macos.tar.gz"
