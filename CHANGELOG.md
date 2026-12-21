@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed / Düzeltildi
 
+- Home leaves the app switcher, App Library and Today View on iPhones and iPads running iOS 17 to 26. WDA's Home only brought SpringBoard to the front, and those screens are already SpringBoard, so the button did nothing there. These devices now get a hardware Home press, with WDA as the fallback.
+- iOS 17–26 çalışan iPhone ve iPad'lerde Home artık uygulama değiştiriciden, App Library'den ve Bugün ekranından çıkıyor. WDA'nın Home'u yalnızca SpringBoard'u öne getiriyordu; bu ekranlar zaten SpringBoard olduğu için düğme orada hiçbir şey yapmıyordu. Bu cihazlara artık donanımsal Home basışı gönderiliyor, olmazsa WDA'ya düşülüyor.
 - Home and Open apps work on an iPhone or iPad held in landscape (iOS 27+). The Home swipe started on the panel's portrait bottom edge, which is a side of the screen in landscape, so apps took it as an in-app swipe. Rotated devices now get a hardware Home press (twice for the app switcher).
 - Yatay tutulan iPhone ve iPad'lerde (iOS 27+) Home ve Open apps çalışıyor. Home kaydırması panelin dikey konumdaki alt kenarından başlıyordu; bu kenar yatayda ekranın yanına denk geldiği için uygulamalar bunu uygulama içi kaydırma olarak algılıyordu. Döndürülmüş cihazlara artık donanımsal Home basışı gönderiliyor (uygulama değiştirici için iki kez).
 - Paste on Android works again. After the clipboard was set, sending Ctrl+V read a key code that does not exist and failed every time with "Paste failed". The Logs page now also shows why a paste or copy failed and which model has no device data.
