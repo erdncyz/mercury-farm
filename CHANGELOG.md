@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `mercury` commands and `install.sh` find Homebrew's `node`/`npm` and Docker Desktop's `docker` when run over a plain `ssh host 'command'`, which does not read the shell profile. Before, `mercury update` stopped with "Missing required commands: docker node npm" and `mercury ios-tunnel install` with "Node.js is required".
 - `mercury` komutları ve `install.sh`, kabuk profilini okumayan düz bir `ssh host 'komut'` ile çalıştırıldığında da Homebrew'un `node`/`npm` ve Docker Desktop'ın `docker` komutlarını buluyor. Önceden `mercury update` "Missing required commands: docker node npm", `mercury ios-tunnel install` ise "Node.js is required" hatasıyla duruyordu.
+- `scripts/check-appium-setup.sh` checks the Appium that Mercury manages under `~/.mercury-farm/appium` and its drivers, instead of failing with "appium is missing. Install: npm install -g appium" on a working host.
+- `scripts/check-appium-setup.sh`, çalışan bir sunucuda "appium is missing. Install: npm install -g appium" diye hata vermek yerine Mercury'nin `~/.mercury-farm/appium` altında yönettiği Appium'u ve sürücülerini kontrol ediyor.
 
 ## [0.24.0] — 2026-12-21
 

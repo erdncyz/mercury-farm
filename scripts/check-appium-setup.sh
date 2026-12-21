@@ -41,30 +41,44 @@ check_cmd() {
 
 check_cmd node "brew install node" || true
 check_cmd npm "brew install node" || true
-check_cmd appium "npm install -g appium" || true
 check_cmd adb "brew install --cask android-platform-tools" || true
 check_cmd java "brew install --cask temurin" || true
 check_cmd xcodebuild "xcode-select --install" || true
 check_cmd idevice_id "brew install libimobiledevice usbmuxd" || true
 
-if command -v appium >/dev/null 2>&1; then
-  if APP_VER="$(appium -v 2>/dev/null)"; then
+# Mercury runs its own Appium from APPIUM_HOME (installed by `mercury appium`);
+# a global `appium` is only used when that managed copy is absent.
+APPIUM_HOME="${APPIUM_HOME:-${MERCURY_HOME:-$HOME/.mercury-farm}/appium}"
+APPIUM_BIN=""
+if [[ -x "$APPIUM_HOME/node_modules/.bin/appium" ]]; then
+  APPIUM_BIN="$APPIUM_HOME/node_modules/.bin/appium"
+  export APPIUM_HOME
+  ok "appium is installed (Mercury managed, $APPIUM_HOME)"
+elif command -v appium >/dev/null 2>&1; then
+  APPIUM_BIN="$(command -v appium)"
+  ok "appium is installed ($APPIUM_BIN)"
+else
+  fail "appium is missing. Install: ~/.mercury-farm/mercury appium"
+fi
+
+if [[ -n "$APPIUM_BIN" ]]; then
+  if APP_VER="$("$APPIUM_BIN" -v 2>/dev/null)"; then
     ok "appium version: $APP_VER"
   else
     fail "appium exists but version check failed"
   fi
 
-  if DRIVER_LIST="$(appium driver list --installed 2>/dev/null)"; then
+  if DRIVER_LIST="$("$APPIUM_BIN" driver list --installed 2>&1)"; then
     if printf "%s" "$DRIVER_LIST" | grep -q "uiautomator2"; then
       ok "Appium driver uiautomator2 is installed"
     else
-      fail "Appium driver uiautomator2 is missing. Install: appium driver install uiautomator2"
+      fail "Appium driver uiautomator2 is missing. Install: ~/.mercury-farm/mercury appium"
     fi
 
     if printf "%s" "$DRIVER_LIST" | grep -q "xcuitest"; then
       ok "Appium driver xcuitest is installed"
     else
-      fail "Appium driver xcuitest is missing. Install: appium driver install xcuitest"
+      fail "Appium driver xcuitest is missing. Install: ~/.mercury-farm/mercury appium"
     fi
   else
     fail "Could not query installed Appium drivers"
