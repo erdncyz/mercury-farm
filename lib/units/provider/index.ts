@@ -244,7 +244,7 @@ export default async (options: Options): Promise<void> => {
                 log.info('Device "%s" registered successfully', device.serial)
             }
             catch (err: any) {
-                log.error('Device "%s" registration failed: %s', device.serial, err?.message || err)
+                log.warn('Device "%s" registration failed, retrying: %s', device.serial, err?.message || err)
                 return startDeviceWork(device, false, true)
             }
         }

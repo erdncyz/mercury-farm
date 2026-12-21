@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed / Düzeltildi
 
+- Expected events no longer show up as errors in the logs: the first misses while a device's agent socket opens, a registration that times out once while the services start and is retried, and a single WDA MJPEG reconnect after a provider restart. A leftover `DB_URL_DEBUG` line no longer prints on every start.
+- Beklenen durumlar artık loglarda hata olarak görünmüyor: cihaz ajanının soketi açılırken ilk denemelerin başarısız olması, servisler başlarken bir kez zaman aşımına uğrayıp tekrar denenen kayıt ve provider yeniden başladıktan sonra tek bir WDA MJPEG yeniden bağlantısı. Her açılışta yazılan artık `DB_URL_DEBUG` satırı kaldırıldı.
+
+### Fixed / Düzeltildi
+
 - `mercury` commands and `install.sh` find Homebrew's `node`/`npm` and Docker Desktop's `docker` when run over a plain `ssh host 'command'`, which does not read the shell profile. Before, `mercury update` stopped with "Missing required commands: docker node npm" and `mercury ios-tunnel install` with "Node.js is required".
 - `mercury` komutları ve `install.sh`, kabuk profilini okumayan düz bir `ssh host 'komut'` ile çalıştırıldığında da Homebrew'un `node`/`npm` ve Docker Desktop'ın `docker` komutlarını buluyor. Önceden `mercury update` "Missing required commands: docker node npm", `mercury ios-tunnel install` ise "Node.js is required" hatasıyla duruyordu.
 - `scripts/check-appium-setup.sh` checks the Appium that Mercury manages under `~/.mercury-farm/appium` and its drivers, instead of failing with "appium is missing. Install: npm install -g appium" on a working host.
