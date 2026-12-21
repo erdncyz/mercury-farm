@@ -11,6 +11,7 @@ import wdaClientPlugin, {
     nextQueuedGesture,
     QUEUED_TAP_MAX_AGE_MS,
     toWdaKeyValue,
+    wdaMjpegScaling,
     watchWdaMjpeg
 } from '../lib/units/ios-device/plugins/wda/client.js'
 import {asciiparser} from '../lib/units/ios-device/plugins/util/iosutil.js'
@@ -635,4 +636,11 @@ test('rotation polls back off while WDA is unreachable, then resume on recovery'
     assert.equal(client.orientation, 'LANDSCAPE')
     await client.getOrientation()
     assert.equal(calls, 4)
+})
+
+test('real devices never ask WDA to rescale MJPEG frames', () => {
+    // Rescaling on the device got WDA killed for CPU on the iPad Air and iPhone 16 Pro Max.
+    assert.equal(wdaMjpegScaling(70, {isSimulator: false}), 100)
+    assert.equal(wdaMjpegScaling(50, {isSimulator: false}), 100)
+    assert.equal(wdaMjpegScaling(70, {isSimulator: true}), 70)
 })
