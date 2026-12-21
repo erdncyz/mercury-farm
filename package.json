@@ -159,7 +159,7 @@
     "axios": "1.22.0"
   },
   "config": {
-    "wdaVersion": "17.3.2"
+    "wdaVersion": "17.6.0"
   },
   "engines": {
     "node": ">=22.18.0 <23",
