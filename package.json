@@ -1,6 +1,6 @@
 {
   "name": "mercury-device-farm",
-  "version": "0.24.1",
+  "version": "0.25.0",
   "description": "Mercury Device Farm - Remote Device Management Platform",
   "type": "module",
   "keywords": [
