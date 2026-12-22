@@ -162,7 +162,7 @@
     "wdaVersion": "17.6.0"
   },
   "engines": {
-    "node": ">=22.18.0 <23",
+    "node": ">=26.15.0 <27",
     "npm": ">=10"
   },
   "optionalDependencies": {

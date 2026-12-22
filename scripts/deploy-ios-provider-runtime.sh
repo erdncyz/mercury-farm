@@ -121,6 +121,18 @@ else
   exit 1
 fi
 
+# Build and run the runtime on Mercury's own Node.js, so its native modules
+# match the Node the LaunchAgent starts (start-ios-provider.sh).
+if MERCURY_NODE_BIN="$(/bin/bash "$PROJECT_DIR/scripts/node-runtime.sh" install >&2 &&
+  /bin/bash "$PROJECT_DIR/scripts/node-runtime.sh" bin)"; then
+  export PATH="$MERCURY_NODE_BIN:$PATH"
+elif command -v node >/dev/null 2>&1; then
+  echo "WARNING: Could not install Mercury's Node.js; using $(command -v node) ($(node -v))." >&2
+else
+  echo "ERROR: Node.js is missing and Mercury's could not be installed." >&2
+  exit 1
+fi
+
 echo "Installing iOS provider runtime dependencies..."
 (
   cd "$STAGING_DIR"

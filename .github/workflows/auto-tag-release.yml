@@ -140,7 +140,7 @@ jobs:
         if: steps.version.outputs.should_release == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: 22.18.0
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies for release validation
@@ -155,6 +155,7 @@ jobs:
 
           bash -n \
             scripts/install.sh \
+            scripts/node-runtime.sh \
             scripts/mercuryctl.sh \
             scripts/auto-configure-network.sh \
             scripts/deploy-ios-provider-runtime.sh \

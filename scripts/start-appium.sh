@@ -7,8 +7,8 @@ set -euo pipefail
 APPIUM_HOME="${APPIUM_HOME:-${MERCURY_HOME:-$HOME/.mercury-farm}/appium}"
 export APPIUM_HOME
 
-# launchd starts with a minimal PATH. Prefer the Node the iOS provider runtime pins.
-for node_dir in "$HOME/.mercury-farm-runtime/node22/bin" /opt/homebrew/bin /usr/local/bin; do
+# launchd starts with a minimal PATH. Prefer the Node.js Mercury installs (scripts/node-runtime.sh).
+for node_dir in "${MERCURY_HOME:-$HOME/.mercury-farm}/node/current/bin" /opt/homebrew/bin /usr/local/bin; do
   if [ -x "$node_dir/node" ]; then
     export PATH="$node_dir:$PATH"
     break

@@ -7,6 +7,15 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# Run on the Node.js Mercury installs (scripts/node-runtime.sh), not whatever
+# Homebrew has: the runtime's native modules are built for that version.
+MERCURY_NODE_BIN="${MERCURY_HOME:-$HOME/.mercury-farm}/node/current/bin"
+if [ -x "$MERCURY_NODE_BIN/node" ]; then
+  export PATH="$MERCURY_NODE_BIN:$PATH"
+else
+  echo "WARNING: Mercury's Node.js is missing; using $(command -v node || echo none). Run: ~/.mercury-farm/mercury ios-auto" >&2
+fi
+
 # Keep MERCURY_DOMAIN aligned with current LAN IP unless manual mode is enabled.
 if [ -f "$PROJECT_DIR/scripts/auto-configure-network.sh" ]; then
   /bin/bash "$PROJECT_DIR/scripts/auto-configure-network.sh" >/dev/null || true

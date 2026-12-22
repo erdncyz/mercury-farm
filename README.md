@@ -85,7 +85,7 @@ add your Apple ID in **Xcode → Settings → Accounts**. Then:
 ```bash
 sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 sudo xcodebuild -license accept && xcodebuild -runFirstLaunch
-brew install node libimobiledevice usbmuxd
+brew install libimobiledevice usbmuxd
 ```
 
 **2. Install and start Mercury:**
@@ -270,7 +270,7 @@ iPhone/iPad için ayrıca App Store'dan **Xcode**'u kurun, bir kez açın ve
 ```bash
 sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 sudo xcodebuild -license accept && xcodebuild -runFirstLaunch
-brew install node libimobiledevice usbmuxd
+brew install libimobiledevice usbmuxd
 ```
 
 **2. Mercury'yi kurun ve başlatın:**

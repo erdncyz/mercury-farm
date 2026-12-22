@@ -49,8 +49,11 @@ open -a Docker        # wait until Docker Desktop reports that it is running
 4. Install the host tools:
 
    ```bash
-   brew install node libimobiledevice usbmuxd
+   brew install libimobiledevice usbmuxd
    ```
+
+   You do not need to install Node.js: the installer puts the version Mercury
+   runs on in `~/.mercury-farm/node`.
 
 ### Step 2 — Install Mercury
 
@@ -191,8 +194,11 @@ open -a Docker        # Docker Desktop çalışıyor diyene kadar bekleyin
 4. Host araçlarını kurun:
 
    ```bash
-   brew install node libimobiledevice usbmuxd
+   brew install libimobiledevice usbmuxd
    ```
+
+   Node.js kurmanız gerekmez: kurulum, Mercury'nin çalıştığı sürümü
+   `~/.mercury-farm/node` altına kurar.
 
 ### Adım 2 — Mercury'yi kur
 

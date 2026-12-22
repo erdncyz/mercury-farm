@@ -150,9 +150,6 @@ fi
 
 missing_commands=()
 required_commands=(curl tar shasum docker uuidgen)
-if [[ "$INSTALL_IOS" -eq 1 ]]; then
-  required_commands+=(node npm)
-fi
 
 for command_name in "${required_commands[@]}"; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
@@ -379,6 +376,19 @@ fi
 
 rm -f "${RELEASE_DIR}/scripts/variables.env"
 ln -s "$CONFIG_FILE" "${RELEASE_DIR}/scripts/variables.env"
+
+if [[ "$INSTALL_IOS" -eq 1 ]]; then
+  # The iOS provider and Appium run on Mercury's own Node.js, never Homebrew's.
+  if MERCURY_NODE_BIN="$(MERCURY_HOME="$INSTALL_ROOT" /bin/bash "${RELEASE_DIR}/scripts/node-runtime.sh" install >&2 &&
+    MERCURY_HOME="$INSTALL_ROOT" /bin/bash "${RELEASE_DIR}/scripts/node-runtime.sh" bin)"; then
+    PATH="${MERCURY_NODE_BIN}:${PATH}"
+  elif ! command -v npm >/dev/null 2>&1; then
+    echo "Could not install Node.js for the iOS provider. Check the network and retry." >&2
+    exit 1
+  else
+    echo "WARNING: Could not install Mercury's Node.js; using $(command -v node)." >&2
+  fi
+fi
 
 if [[ "$INSTALL_IOS" -eq 1 && ! -f "${RELEASE_DIR}/.ios-dependencies-installed" ]]; then
   echo "Installing host dependencies for the iOS provider..."
