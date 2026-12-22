@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] — 2026-12-22
+
+### Added / Eklendi
+
+- Device cards and the login page draw each device like the real thing: a home screen in its platform's style (wallpaper, status bar, apps and dock) with the Apple or Android logo in the middle. The iPhone Duo has its own unfolded shape. The drawings are inline, so nothing extra is downloaded.
+- Cihaz kartları ve giriş sayfası her cihazı gerçeğine benzer çiziyor: platformunun tarzında bir ana ekran (duvar kağıdı, durum çubuğu, uygulamalar ve dock) ve ortasında Apple ya da Android logosu. iPhone Duo'nun kendi açık hâli var. Çizimler sayfanın içinde; fazladan bir şey indirilmiyor.
+- The Fold section shows the iPhone Duo from the side, with its hinge turning to the pose you pick, and sits on the Dashboard tab instead of Advanced.
+- Katlama bölümü iPhone Duo'yu yandan gösteriyor, menteşesi seçilen poza dönüyor; bölüm Advanced yerine Dashboard sekmesinde.
+- `mercury status` says whether the simulator helper (idb_companion) is installed, incomplete or missing.
+- `mercury status`, simülatör yardımcısının (idb_companion) kurulu, eksik ya da hiç olmadığını gösteriyor.
+
+### Fixed / Düzeltildi
+
+- iOS simulators, the iPhone Duo too, no longer open to a blank screen on a host that never built Meta idb. Deploy (install, update and `mercury ios-auto`) builds idb_companion with its SimulatorFrameworkBridge when `IOS_ALLOW_SIMULATORS=1`, installing XcodeGen and protobuf with Homebrew if needed. A missing companion is logged once with the command that installs it, instead of "spawn idb_companion ENOENT" every second.
+- iOS simülatörleri (iPhone Duo dahil), Meta idb'nin hiç derlenmediği bir sunucuda artık boş ekranla açılmıyor. Deploy (kurulum, güncelleme ve `mercury ios-auto`), `IOS_ALLOW_SIMULATORS=1` olduğunda idb_companion'u SimulatorFrameworkBridge ile birlikte derliyor; gerekirse XcodeGen ve protobuf'u Homebrew ile kuruyor. Eksik companion, her saniye "spawn idb_companion ENOENT" yazmak yerine kurulum komutuyla birlikte bir kez loglanıyor.
+- The iPhone Duo's Closed, Partially open and Fully open buttons work. They failed with "Could not change the pose" because idb's simulator bridge was not installed and the request gave up after 5 seconds; the bridge is installed now, the pose waits up to 30 seconds and falls back to AXe.
+- iPhone Duo'nun Closed, Partially open ve Fully open düğmeleri çalışıyor. idb'nin simülatör köprüsü kurulu olmadığı ve istek 5 saniyede vazgeçtiği için "Could not change the pose" hatası veriyorlardı; köprü artık kuruluyor, poz 30 saniyeye kadar bekliyor ve olmazsa AXe'ye düşüyor.
+- Touches work on a device page opened before the device reported its screen size. They were dropped without a word until a reload; the page now asks for the size again and recovers by itself.
+- Cihaz ekran boyutunu bildirmeden önce açılan cihaz sayfasında dokunmalar çalışıyor. Sayfa yenilenene kadar sessizce atılıyorlardı; sayfa artık boyutu yeniden istiyor ve kendiliğinden toparlanıyor.
+
+### Changed / Değişti
+
+- appium-ios-remotexpc, which carries the iOS 27+ screen stream, is updated to 6.2.12.
+- iOS 27+ ekran akışını taşıyan appium-ios-remotexpc 6.2.12'ye güncellendi.
+
 ## [0.24.1] — 2026-12-21
 
 ### Changed / Değişti

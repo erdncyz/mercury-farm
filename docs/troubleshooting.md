@@ -59,6 +59,7 @@ Service-by-service log hints: [Docker services and logs](./docker-logs.md).
 | Symptom | Fix |
 |---|---|
 | **Unable to start the device screen stream** | `~/.mercury-farm/mercury ios-tunnel status`; if it is not `running`: `~/.mercury-farm/mercury ios-tunnel install` (asks for the macOS password). |
+| Simulator (iPhone Duo too) is Available but opens to a blank screen; log: `idb_companion ENOENT` or `idb_companion is not installed` | `brew install xcodegen protobuf`, then `bash ~/.mercury-farm/current/scripts/install-ios-native.sh idb`. No restart needed. |
 | Screen shows, taps do nothing; log: `fastinput-helper ENOENT` or `Physical input unavailable` | `~/.mercury-farm/mercury ios-auto`, or `bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput`. |
 | Taps stopped after an Xcode or macOS update | Rebuild the helper: `bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput`. |
 | Screen stays black after the device was replugged | Reopen the device; the worker recreates a stale tunnel once. Otherwise `~/.mercury-farm/mercury ios-tunnel install`. |
@@ -162,6 +163,7 @@ Servis bazında log ipuçları: [Docker servisleri ve loglar](./docker-logs.md).
 | Belirti | Çözüm |
 |---|---|
 | **Unable to start the device screen stream** | `~/.mercury-farm/mercury ios-tunnel status`; `running` değilse `~/.mercury-farm/mercury ios-tunnel install` (macOS şifresini sorar). |
+| Simülatör (iPhone Duo dahil) Available görünüyor ama ekran boş açılıyor; log: `idb_companion ENOENT` veya `idb_companion is not installed` | `brew install xcodegen protobuf`, ardından `bash ~/.mercury-farm/current/scripts/install-ios-native.sh idb`. Yeniden başlatma gerekmez. |
 | Ekran görünüyor, dokunma çalışmıyor; log: `fastinput-helper ENOENT` veya `Physical input unavailable` | `~/.mercury-farm/mercury ios-auto` ya da `bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput`. |
 | Xcode veya macOS güncellemesinden sonra dokunma durdu | Yardımcıyı yeniden derleyin: `bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput`. |
 | Cihaz çıkarılıp takıldıktan sonra ekran siyah | Cihazı yeniden açın; worker bozuk tüneli bir kez yeniden kurar. Olmazsa `~/.mercury-farm/mercury ios-tunnel install`. |

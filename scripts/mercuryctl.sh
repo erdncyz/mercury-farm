@@ -546,6 +546,15 @@ command_status() {
     else
       echo "iOS 27+ touch input helper: missing (run: ~/.mercury-farm/mercury ios-auto)"
     fi
+    if [[ -x "${INSTALL_ROOT}/native/idb_companion" && -x "${INSTALL_ROOT}/native/Resources/SimulatorFrameworkBridge-iOS" ]]; then
+      echo "iOS simulator helper (idb_companion): installed"
+    elif [[ -x "${INSTALL_ROOT}/native/idb_companion" ]]; then
+      echo "iOS simulator helper (idb_companion): incomplete, the iPhone Duo cannot fold (run: ~/.mercury-farm/mercury ios-auto)"
+    elif [[ "$(read_env IOS_ALLOW_SIMULATORS 2>/dev/null)" == 1 ]]; then
+      echo "iOS simulator helper (idb_companion): missing, simulators open to a blank screen (run: ~/.mercury-farm/mercury ios-auto)"
+    else
+      echo "iOS simulator helper (idb_companion): not installed (simulators off)"
+    fi
   else
     echo "iOS provider LaunchAgent: not installed"
   fi
