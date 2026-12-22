@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] — 2026-12-22
+
+### Changed / Değişti
+
+- Mercury runs on Node.js 26 LTS (26.15.1) everywhere: the Docker image, CI and the Mac host. The installer and `mercury update` install that Node.js in `~/.mercury-farm/node`, checksum-verified, and the iOS provider and Appium run on it instead of Homebrew's, so `brew upgrade` no longer changes the Node they run on. Homebrew's `node` is no longer a prerequisite, and `mercury status` shows the Node.js in use.
+- Mercury her yerde Node.js 26 LTS (26.15.1) ile çalışıyor: Docker imajı, CI ve Mac sunucusu. Kurulum ve `mercury update` bu Node.js'i checksum'ını doğrulayarak `~/.mercury-farm/node` altına kuruyor; iOS provider ve Appium Homebrew'unki yerine bununla çalışıyor, böylece `brew upgrade` çalıştıkları Node'u artık değiştirmiyor. Homebrew'un `node` paketi artık ön koşul değil; `mercury status` kullanılan Node.js'i gösteriyor.
+
 ## [0.25.0] — 2026-12-22
 
 ### Added / Eklendi
