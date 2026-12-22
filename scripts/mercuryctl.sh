@@ -10,6 +10,10 @@ for tool_dir in /opt/homebrew/bin /usr/local/bin /Applications/Docker.app/Conten
     PATH="${PATH}:${tool_dir}"
   fi
 done
+# Mercury's own Node.js (scripts/node-runtime.sh) comes before Homebrew's.
+if [[ -x "${MERCURY_HOME:-$HOME/.mercury-farm}/node/current/bin/node" ]]; then
+  PATH="${MERCURY_HOME:-$HOME/.mercury-farm}/node/current/bin:${PATH}"
+fi
 export PATH
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
@@ -541,6 +545,14 @@ command_status() {
     local team
     team="$(sed -n 's/^IOS_WDA_DEVELOPMENT_TEAM=//p' "$HOME/.mercury-farm-runtime/.ios-provider.env" 2>/dev/null | tail -n 1)"
     echo "WDA signing team: ${team:-not set (run: ~/.mercury-farm/mercury wda-signing)}"
+    local pinned_node
+    pinned_node="$(/bin/bash "$PROJECT_DIR/scripts/node-runtime.sh" version 2>/dev/null || true)"
+    if [[ -x "${INSTALL_ROOT}/node/current/bin/node" ]] &&
+      [[ "$("${INSTALL_ROOT}/node/current/bin/node" -v 2>/dev/null)" == "v${pinned_node}" ]]; then
+      echo "Node.js (iOS provider, Appium): ${pinned_node}"
+    else
+      echo "Node.js (iOS provider, Appium): Mercury's ${pinned_node} missing, using $(command -v node || echo none) (run: ~/.mercury-farm/mercury ios-auto)"
+    fi
     if [[ -x "${INSTALL_ROOT}/native/fastinput-helper" ]]; then
       echo "iOS 27+ touch input helper: installed"
     else

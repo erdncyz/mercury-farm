@@ -23,7 +23,7 @@ host with physical iPhones needs a WDA signing team**, whatever the iOS version.
 
 Complete the iOS part of [Installation, step 1](./getting-started.md#step-1--install-the-prerequisites):
 the full Xcode, its license, an Apple ID in **Xcode → Settings → Accounts**, and
-`brew install node libimobiledevice usbmuxd`.
+`brew install libimobiledevice usbmuxd`.
 
 Each iOS version on your devices must be known to Xcode. If a log says
 `iOS X.Y is not installed`, install that platform in
@@ -239,7 +239,7 @@ imzalama ekibi gerekir**.
 
 [Kurulum, adım 1](./getting-started.md#adım-1--gereksinimleri-kur)'in iOS
 bölümünü tamamlayın: tam Xcode, lisansı, **Xcode → Settings → Accounts**'ta bir
-Apple ID ve `brew install node libimobiledevice usbmuxd`.
+Apple ID ve `brew install libimobiledevice usbmuxd`.
 
 Cihazlarınızdaki her iOS sürümünü Xcode tanımalıdır. Logda `iOS X.Y is not
 installed` yazarsa o platformu **Xcode → Settings → Components**'tan kurun.

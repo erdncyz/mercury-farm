@@ -28,13 +28,13 @@ if [ "${1:-}" = "--uninstall" ]; then
   exit 0
 fi
 
-for node_dir in "$HOME/.mercury-farm-runtime/node22/bin" /opt/homebrew/bin /usr/local/bin; do
+for node_dir in "${MERCURY_HOME:-$HOME/.mercury-farm}/node/current/bin" /opt/homebrew/bin /usr/local/bin; do
   if [ -x "$node_dir/node" ]; then
     export PATH="$node_dir:$PATH"
     break
   fi
 done
-command -v npm >/dev/null || { echo "Node.js 22.23.4+ with npm is required." >&2; exit 1; }
+command -v npm >/dev/null || { echo "Node.js 26 with npm is required. Install it: bash $ROOT/scripts/node-runtime.sh install" >&2; exit 1; }
 
 mkdir -p "$APPIUM_HOME"
 cd "$APPIUM_HOME"

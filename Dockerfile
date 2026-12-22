@@ -1,5 +1,5 @@
 # -------- BUILDER --------
-FROM node:22.18.0-bookworm-slim AS builder
+FROM node:26.15.1-bookworm-slim AS builder
 
 WORKDIR /app
 
@@ -28,7 +28,7 @@ RUN npm ci && \
     rm -rf /app/ui
 
 # -------- RUNTIME --------
-FROM node:22.18.0-bookworm-slim
+FROM node:26.15.1-bookworm-slim
 
 LABEL org.opencontainers.image.source=https://github.com/erdncyz/mercury-farm
 LABEL org.opencontainers.image.title=Mercury
