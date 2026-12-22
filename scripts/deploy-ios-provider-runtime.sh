@@ -196,6 +196,21 @@ if [ ! -x "$NATIVE_DIR/fastinput-helper" ]; then
     echo "WARNING: Could not build fastinput-helper; iOS 27+ devices will not take input. Retry: bash $RUNTIME_DIR/scripts/install-ios-native.sh fastinput" >&2
 fi
 
+# Simulators (the iPhone Duo too) show their screen and take input through Meta
+# idb. Without its companion they list as Available but open to a blank screen.
+if { [ ! -x "$NATIVE_DIR/idb_companion" ] || [ ! -x "$NATIVE_DIR/Resources/SimulatorFrameworkBridge-iOS" ]; } &&
+  grep -hEq '^IOS_ALLOW_SIMULATORS=1' "${MERCURY_HOME:-$HOME/.mercury-farm}/config/variables.env" "$RUNTIME_DIR/.ios-provider.env" 2>/dev/null; then
+  echo "Building the iOS simulator helper (idb_companion)..."
+  for formula in xcodegen protobuf; do
+    tool="$formula"; [ "$formula" = protobuf ] && tool=protoc
+    if ! command -v "$tool" >/dev/null 2>&1 && command -v brew >/dev/null 2>&1; then
+      brew install "$formula" >/dev/null || true
+    fi
+  done
+  /bin/bash "$RUNTIME_DIR/scripts/install-ios-native.sh" idb ||
+    echo "WARNING: Could not build idb_companion; simulators will not show a screen. Retry: brew install xcodegen protobuf && bash $RUNTIME_DIR/scripts/install-ios-native.sh idb" >&2
+fi
+
 # The Appium Inspector tab and Appium tests through Mercury need the managed Appium server.
 /bin/bash "$RUNTIME_DIR/scripts/install-appium.sh" ||
   echo "WARNING: Could not install the managed Appium server. Retry: ~/.mercury-farm/mercury appium" >&2

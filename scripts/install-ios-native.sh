@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build only the two reviewed macOS helpers. Never run with sudo.
+# Build only the two reviewed macOS helpers (idb with its simulator bridge). Never run with sudo.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${MERCURY_HOME:-$HOME/.mercury-farm}/native"
@@ -29,7 +29,19 @@ if [[ "${1:-all}" != fastinput ]]; then
   checkout idb meta/idb 319ff6456b0133e64c2f331c188c8370174d34d1
   cmp "$root/lib/units/ios-device/plugins/native/idb.proto" "$tmp/idb/proto/idb.proto"
   (cd "$tmp/idb" && ./build.sh build idb_companion)
-  install -m 755 "$tmp/idb/Build/Products/Release/idb_companion" "$out/idb_companion"
+  # The companion runs SimulatorFrameworkBridge inside the simulator for the
+  # iPhone Duo's hinge (and other simulator services); it looks for it in a
+  # Resources folder beside its own binary.
+  (cd "$tmp/idb" && ./build.sh build SimulatorFrameworkBridge-iOS)
+  release="$tmp/idb/Build/Products/Release"
+  mkdir -p "$out/Resources"
+  install -m 755 "$tmp/idb/Build/Products/Release-iphonesimulator/SimulatorFrameworkBridge-iOS" "$out/Resources/SimulatorFrameworkBridge-iOS"
+  for bundle in "$release"/*.bundle; do
+    [[ -e "$bundle" ]] || continue
+    rm -rf "$out/$(basename "$bundle")"
+    ditto "$bundle" "$out/$(basename "$bundle")"
+  done
+  install -m 755 "$release/idb_companion" "$out/idb_companion"
   install -m 644 "$tmp/idb/LICENSE" "$out/idb.LICENSE"
 fi
 echo "Installed native iOS tools in $out"
