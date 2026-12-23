@@ -169,6 +169,22 @@ test('physical buttons bypass the legacy Fast Input button ABI', async() => {
     assert.deepEqual(events, ['home', 'appSwitcher', 'lock', 'volume-up', 'volume-down', 'mute'])
 })
 
+test('browser keys reach iOS, keys without an iOS use are ignored and unknown ones are named', async() => {
+    for (const simulator of [false, true]) {
+        const {control, options, events} = fixture(simulator)
+        options.nativeDevice.hid = down => events.push('key ' + down.press.action.key.keycode)
+        for (const key of ['move_home', 'page_up', 'move_end', 'page_down', 'f1', 'f12']) {
+            await control.enqueue(() => control.press(key))
+        }
+        assert.deepEqual(events, ['key 74', 'key 75', 'key 77', 'key 78', 'key 58', 'key 69'])
+        for (const key of ['caps_lock', 'num_lock', 'insert', 'menu']) {
+            await control.enqueue(() => control.press(key))
+        }
+        assert.equal(events.length, 6)
+        await assert.rejects(control.enqueue(() => control.press('media_stop')), /Unsupported iOS button: media_stop/)
+    }
+})
+
 test('Home uses the bottom edge and releases the contact even when a move fails', async() => {
     const input = new FastInput('test')
     const commands = []

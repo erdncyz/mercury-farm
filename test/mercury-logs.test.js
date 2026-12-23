@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import logger from '../lib/util/logger.js'
+import {DeviceLogMessage} from '../lib/wire/wire.js'
 import {clearLogsHandler, createLogBuffer, logsHandler, prepareLogs, trimLogs} from '../lib/units/log/mercury.js'
 
 test('limits batches, reserves error capacity, removes secrets and skips debug and info', async() => {
@@ -21,6 +23,36 @@ test('limits batches, reserves error capacity, removes secrets and skips debug a
     assert.equal(batches[0][150].message, '[redacted]')
     assert.equal(batches[0][151].level, 'FATAL')
     assert.match(batches[0][152].message, /1850/)
+})
+
+test('keeps where a problem was logged and its error stack, without secrets or install paths', async() => {
+    const rows = []
+    const {record, flush} = createLogBuffer({insertMany: batch => rows.push(...batch)})
+    logger.on('entry', record)
+    const log = logger.createLogger('test')
+    log.warn('Input failed: %s', 'boom', new Error('boom', {cause: new Error('socket closed')}))
+    log.error(new Error('bare error'))
+    log.warn('plain')
+    log.warn('Failed: %s', 'x', new Error('password=hunter2'))
+    await flush()
+    const [input, bare, plain, secret] = rows
+    assert.equal(input.message, 'Input failed: boom')
+    assert.match(input.origin, /^test\/mercury-logs\.test\.js:\d+$/)
+    assert.equal(input.pid, process.pid)
+    assert.match(input.details, /^Error: boom\n[^]*Caused by: Error: socket closed/)
+    assert.ok(!input.details.includes(process.cwd()))
+    assert.equal(bare.message, 'Error: bare error')
+    assert.ok(!('details' in plain))
+    assert.equal(secret.details, '[redacted]')
+})
+
+test('log origin and details survive the wire, and stay optional', () => {
+    const entry = {serial: 's', timestamp: 1, priority: 5, tag: 't', pid: 2, message: 'm', identifier: '*'}
+    const send = value => DeviceLogMessage.fromBinary(DeviceLogMessage.toBinary(DeviceLogMessage.create(value)))
+    const full = send({...entry, origin: 'lib/a.js:1', details: 'Error: m'})
+    assert.equal(full.origin, 'lib/a.js:1')
+    assert.equal(full.details, 'Error: m')
+    assert.equal(send({...entry, origin: undefined}).origin, undefined)
 })
 
 async function request(collection, privilege, query = {}) {

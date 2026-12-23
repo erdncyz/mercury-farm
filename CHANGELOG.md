@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] — 2026-12-23
+
+### Added / Eklendi
+
+- Logs page: clicking an entry opens its details: the full message, time, device, process ID, the line of code that logged it and, when there is one, the error stack. One button copies them all. Entries stored before this version show only what was recorded then.
+- Loglar sayfası: bir kayda tıklayınca detayı açılıyor: mesajın tamamı, zaman, cihaz, işlem numarası, kaydı yazan kod satırı ve varsa hatanın yığın izi (stack). Tek düğmeyle hepsi kopyalanabiliyor. Bu sürümden önceki kayıtlarda yalnızca o zaman saklanan bilgiler görünür.
+
+### Fixed / Düzeltildi
+
+- iOS: Page Up, Page Down, Home, End and F1–F12 on the computer's keyboard are sent to the device. Caps Lock, Num Lock, Insert and the menu key no longer fill the logs with "Unsupported iOS button", and that warning now names the key.
+- iOS: bilgisayar klavyesindeki Page Up, Page Down, Home, End ve F1–F12 tuşları cihaza gönderiliyor. Caps Lock, Num Lock, Insert ve menü tuşu artık logları "Unsupported iOS button" uyarısıyla doldurmuyor; uyarı da artık tuşun adını yazıyor.
+
 ## [0.26.1] — 2026-12-23
 
 ### Changed / Değişti

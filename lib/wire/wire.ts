@@ -697,6 +697,14 @@ export interface DeviceLogMessage {
      * @generated from protobuf field: required string identifier = 7
      */
     identifier: string;
+    /**
+     * @generated from protobuf field: optional string origin = 8
+     */
+    origin?: string; // file:line that logged a warning or worse
+    /**
+     * @generated from protobuf field: optional string details = 9
+     */
+    details?: string; // stack of the logged error, if any
 }
 // Introductions
 
@@ -4861,7 +4869,9 @@ class DeviceLogMessage$Type extends MessageType<DeviceLogMessage> {
             { no: 4, name: "tag", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "pid", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
             { no: 6, name: "message", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "identifier", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 7, name: "identifier", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "origin", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "details", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<DeviceLogMessage>): DeviceLogMessage {
@@ -4903,6 +4913,12 @@ class DeviceLogMessage$Type extends MessageType<DeviceLogMessage> {
                 case /* required string identifier */ 7:
                     message.identifier = reader.string();
                     break;
+                case /* optional string origin */ 8:
+                    message.origin = reader.string();
+                    break;
+                case /* optional string details */ 9:
+                    message.details = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -4936,6 +4952,12 @@ class DeviceLogMessage$Type extends MessageType<DeviceLogMessage> {
         /* required string identifier = 7; */
         if (message.identifier !== "")
             writer.tag(7, WireType.LengthDelimited).string(message.identifier);
+        /* optional string origin = 8; */
+        if (message.origin !== undefined)
+            writer.tag(8, WireType.LengthDelimited).string(message.origin);
+        /* optional string details = 9; */
+        if (message.details !== undefined)
+            writer.tag(9, WireType.LengthDelimited).string(message.details);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
