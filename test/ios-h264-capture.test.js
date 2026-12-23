@@ -243,6 +243,43 @@ test('pauses the MJPEG source during WDA actions without stopping the encoder', 
     assert.equal(openCalls, 1)
 })
 
+test('a WDA restarted elsewhere gets its stream reopened instead of a second restart', async t => {
+    t.mock.timers.enable({apis: ['setInterval', 'Date']})
+    let recoveries = 0
+    let opens = 0
+    const capture = new IosH264Capture({
+        stallTimeoutMs: 5000,
+        recoverScreenCapture: async() => {
+            recoveries += 1
+        }
+    }, {resolveBinary: async() => 'encoder'})
+    capture.on('warning', () => {})
+    capture.spawnEncoder = () => {}
+    capture.openMjpegStream = () => {
+        opens += 1
+        capture.frameStream = {}
+    }
+    await capture.start()
+
+    // WDA dies, is back four seconds later, and needs a moment for a frame.
+    t.mock.timers.tick(4000)
+    capture.reopen()
+    assert.equal(opens, 2)
+    t.mock.timers.tick(4000)
+    assert.equal(recoveries, 0)
+
+    // Still no frame after a full timeout: that WDA is stuck after all.
+    t.mock.timers.tick(2000)
+    await capture.recoveryPromise
+    assert.equal(recoveries, 1)
+
+    capture.pause()
+    const before = opens
+    capture.reopen()
+    assert.equal(opens, before)
+    capture.stop()
+})
+
 test('closing the MJPEG source closes the WDA connection', async() => {
     const closed = Promise.withResolvers()
     const server = http.createServer((req, res) => {
@@ -314,6 +351,43 @@ test('re-encodes a WDA JPEG frame as Annex-B H.264 with VideoToolbox', {timeout:
     assert.ok(nalTypes.includes(7), `missing SPS in NAL types: ${nalTypes}`)
     assert.ok(nalTypes.includes(8), `missing PPS in NAL types: ${nalTypes}`)
     assert.ok(nalTypes.includes(5), `missing IDR in NAL types: ${nalTypes}`)
+})
+
+// Four flat quadrants, optionally turned clockwise, with an optional EXIF orientation.
+function makeQuadrantJpeg({turn = 0, orientation} = {}) {
+    const [w, h] = [160, 240]
+    const [width, height] = turn % 180 ? [h, w] : [w, h]
+    const colors = [[220, 30, 30], [30, 220, 30], [30, 30, 220], [220, 220, 30]]
+    const data = Buffer.alloc(width * height * 4, 255)
+    for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+            const [sx, sy] = {
+                0: [x, y],
+                90: [y, h - 1 - x],
+                180: [w - 1 - x, h - 1 - y],
+                270: [w - 1 - y, x]
+            }[turn]
+            data.set(colors[(sx < w / 2 ? 0 : 1) + (sy < h / 2 ? 0 : 2)], (y * width + x) * 4)
+        }
+    }
+    const encoded = jpeg.encode({data, width, height}, 90).data
+    if (!orientation) {
+        return encoded
+    }
+    const exif = Buffer.from('ffe100224578696600004d4d002a00000008000101120003000000010000000000000000', 'hex')
+    exif.writeUInt16BE(orientation, 28)
+    return Buffer.concat([encoded.subarray(0, 2), exif, encoded.subarray(2)])
+}
+
+test('a landscape WDA frame is turned upright by its EXIF orientation', {timeout: 45000}, async() => {
+    const binary = await encoderBinary()
+    await Promise.all([[8, 270], [6, 90], [3, 180], [1, 0]].map(async([orientation, turn]) => {
+        const [fromExif, upright] = await Promise.all([
+            encodeFrame(binary, makeQuadrantJpeg({orientation})),
+            encodeFrame(binary, makeQuadrantJpeg({turn}))
+        ])
+        assert.ok(fromExif.data.equals(upright.data), `EXIF orientation ${orientation}`)
+    }))
 })
 
 test('a rejected JPEG releases the next queued frame with the real Swift encoder', {timeout: 45000}, async(t) => {

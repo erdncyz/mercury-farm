@@ -644,3 +644,66 @@ test('real devices never ask WDA to rescale MJPEG frames', () => {
     assert.equal(wdaMjpegScaling(50, {isSimulator: false}), 100)
     assert.equal(wdaMjpegScaling(70, {isSimulator: true}), 70)
 })
+
+test('manual input on the WDA path keeps the owner session alive', async() => {
+    const {default: wdaPlugin} = await import('../lib/units/ios-device/plugins/wda/index.js')
+    const {default: wire} = await import('../lib/wire/index.js')
+    const {default: wireutil} = await import('../lib/wire/util.js')
+    const {EventEmitter} = await import('node:events')
+    const sub = new EventEmitter()
+    const group = new EventEmitter()
+    let alive = 0
+    group.keepalive = () => alive++
+    const taps = []
+    const wda = await wdaPlugin.invoke(
+        {serial: 'ipad', deviceName: 'iPad'},
+        {send() {}},
+        sub,
+        {tap: message => taps.push(message), touchUp() {}, resetRuntimeSettings() {}},
+        group
+    )
+    await wda.connect()
+
+    sub.emit('message', 'solo', wireutil.envelope(new wire.TouchDownMessage(1, 0, 0.5, 0.5, 0.5)))
+    assert.equal(taps.length, 1)
+    assert.equal(alive, 1)
+    sub.emit('message', 'solo', wireutil.envelope(new wire.TouchUpMessage(2, 0)))
+    assert.equal(alive, 2)
+})
+
+test('the screen capture is reopened once a WDA restart has succeeded', async t => {
+    t.mock.method(net.Socket.prototype, 'connect', function() {
+        return this
+    })
+    t.mock.method(db, 'connect', async() => {})
+    const calls = []
+    let fail = false
+    const options = {
+        serial: 'reopen-test',
+        wdaHost: '127.0.0.1',
+        wdaPort: 8100,
+        mjpegPort: 9100,
+        restartWda: async() => {
+            calls.push('restart')
+            if (fail) {
+                throw new Error('no WDA')
+            }
+        },
+        reopenScreenCapture: () => calls.push('reopen')
+    }
+    const client = await wdaClientPlugin.invoke(options, {}, {send() {}}, {extendedInfo: {}})
+    client.startSession = async() => calls.push('session')
+    await client.recoverScreenCapture('unexpected WDA exit')
+    assert.deepEqual(calls.splice(0), ['restart', 'reopen', 'session'])
+
+    fail = true
+    await assert.rejects(client.recoverScreenCapture('unexpected WDA exit'), /no WDA/)
+    assert.deepEqual(calls, ['restart'])
+})
+
+test('only a simulator lets WDA turn landscape frames itself', async t => {
+    const {client} = await makeGestureClient(t)
+    const settings = client.buildWdaSessionSettings()
+    assert.equal(settings.mjpegFixOrientation, false)
+    assert.equal(settings.mjpegScalingFactor, 100)
+})

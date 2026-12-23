@@ -36,11 +36,23 @@ private func appendUInt32BE(_ value: UInt32, to data: inout Data) {
     data.append(UInt8(value & 0xff))
 }
 
+// iOS captures the screen in portrait and records how to turn it in EXIF.
+private func exifRotation(_ source: CGImageSource) -> Int {
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    switch properties?[kCGImagePropertyOrientation] as? Int {
+    case 3: return 180
+    case 6: return 90
+    case 8: return 270
+    default: return 0
+    }
+}
+
 final class Encoder {
     private let bitrate: Int
     private let frameRate: Int
     private let maxSize: Int
-    // Clockwise degrees (0, 90, 180, 270) that turn each frame upright
+    // Clockwise degrees (0, 90, 180, 270) that turn each frame upright, on top
+    // of the frame's own EXIF orientation
     private let rotation: Int
     private var session: VTCompressionSession?
     private var pixelBufferPool: CVPixelBufferPool?
@@ -75,6 +87,7 @@ final class Encoder {
             return skipFrame()
         }
 
+        let rotation = (self.rotation + exifRotation(source)) % 360
         let turned = rotation == 90 || rotation == 270
         let dimensions = scaledDimensions(
             width: turned ? image.height : image.width,
@@ -85,7 +98,7 @@ final class Encoder {
             guard createSession(width: dimensions.width, height: dimensions.height) else { return skipFrame() }
         }
 
-        guard let pixelBuffer = makePixelBuffer(image: image, width: width, height: height),
+        guard let pixelBuffer = makePixelBuffer(image: image, width: width, height: height, rotation: rotation),
               let session else {
             return skipFrame()
         }
@@ -204,7 +217,7 @@ final class Encoder {
         return true
     }
 
-    private func makePixelBuffer(image: CGImage, width: Int, height: Int) -> CVPixelBuffer? {
+    private func makePixelBuffer(image: CGImage, width: Int, height: Int, rotation: Int) -> CVPixelBuffer? {
         var pixelBuffer: CVPixelBuffer?
 
         if let pixelBufferPool {

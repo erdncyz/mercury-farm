@@ -27,6 +27,7 @@ function fixture(simulator = false) {
     }
     const control = new ManualControl(options, group)
     options.releaseInput = () => control.release()
+    options.closeInput = () => control.release({close: true})
     return {group, events, options, control}
 }
 
@@ -53,7 +54,7 @@ test('automation drains input and rejects manual actions until its runner is sto
     await control.warm()
     await control.sample('down', point)
     await Promise.all([runner.start(), runner.start()])
-    assert.deepEqual(events, ['ping', ['down', {x: 0.25, y: 0.25}], ['up', {x: 0.25, y: 0.25}], 'closed', 'start'])
+    assert.deepEqual(events, ['ping', 'keys', ['down', {x: 0.25, y: 0.25}], ['up', {x: 0.25, y: 0.25}], 'closed', 'start'])
     await assert.rejects(control.sample('down', point), /Automation/)
     await runner.stop()
     group.automated = true
@@ -62,8 +63,56 @@ test('automation drains input and rejects manual actions until its runner is sto
     assert.equal(events.at(-1), 'stop')
     group.automated = false
     await control.sample('down', point)
-    await control.release()
+    await control.release({close: true})
     assert.equal(events.at(-1), 'closed')
+})
+
+test('a session that ends keeps the input helper open for the next one', async() => {
+    const {events, control} = fixture()
+    await control.warm()
+    await control.sample('down', point)
+    await control.release()
+    await control.warm()
+    await control.release()
+    assert.deepEqual(events, ['ping', 'keys', ['down', {x: 0.25, y: 0.25}], ['up', {x: 0.25, y: 0.25}], 'ping', 'keys'])
+})
+
+test('the input helper is primed before the first session and replaced when it dies', async t => {
+    t.mock.timers.enable({apis: ['setInterval']})
+    const {group, events, options, control} = fixture()
+    group.get = async() => {
+        throw new Error('No group')
+    }
+    options.nativeDevice.opens = 1
+    control.standby()
+    await control.tail
+    assert.deepEqual(events.splice(0), ['ping', 'keys'])
+    t.mock.timers.tick(30 * 1000)
+    await control.tail
+    assert.deepEqual(events.splice(0), ['ping'])
+    options.nativeDevice.opens = 2
+    t.mock.timers.tick(30 * 1000)
+    await control.tail
+    assert.deepEqual(events.splice(0), ['ping', 'keys'])
+    options.automating = true
+    t.mock.timers.tick(30 * 1000)
+    await control.tail
+    assert.deepEqual(events, [])
+    clearInterval(control.keeper)
+})
+
+test('warming opens a new helper when the one kept open has died', async() => {
+    const {events, options, control} = fixture()
+    let dead = true
+    options.nativeDevice.command = async command => {
+        events.push(command)
+        if (dead) {
+            dead = false
+            throw new Error('Fast Input closed')
+        }
+    }
+    await control.warm()
+    assert.deepEqual(events, ['ping', 'ping', 'keys'])
 })
 
 test('release aborts pending startup before a new session can claim the device', async() => {
@@ -190,4 +239,42 @@ test('streamed touches become one WDA tap or swipe when the finger lifts', () =>
     gestures.swiped()
     gestures.move({x: 0.5, y: 0.2, contact: 0})
     assert.equal(gestures.up({contact: 0}), null)
+})
+
+test('the Home key reads the rotation again, so an app that just turned the screen gets the right edge', async() => {
+    const {options, control} = fixture()
+    const pressed = []
+    options.nativeDevice.button = async(name, rotation) => pressed.push([name, rotation])
+    options.display.rotation = 0
+    options.refreshDisplay = async() => ({...options.display, rotation: 270})
+    await control.press('home')
+    await control.press('app_switch')
+    options.refreshDisplay = async() => {
+        throw new Error('probe failed')
+    }
+    await control.press('home')
+    assert.deepEqual(pressed, [['home', 270], ['appSwitcher', 270], ['home', 0]])
+})
+
+test('a Home swipe that met an app turning to landscape is followed by the hardware press', async t => {
+    t.mock.timers.enable({apis: ['setTimeout']})
+    const {options, control} = fixture()
+    const pressed = []
+    options.nativeDevice.button = async(name, rotation) => pressed.push([name, rotation])
+    let rotation = 0
+    options.refreshDisplay = async() => ({...options.display, rotation})
+    await control.enqueue(() => control.press('home'))
+    rotation = 270
+    t.mock.timers.tick(700)
+    await setImmediate()
+    await control.tail
+    assert.deepEqual(pressed.splice(0), [['home', 0], ['home', 270]])
+
+    // Home that worked leaves a portrait home screen: nothing more is pressed.
+    rotation = 0
+    await control.enqueue(() => control.press('home'))
+    t.mock.timers.tick(700)
+    await setImmediate()
+    await control.tail
+    assert.deepEqual(pressed, [['home', 0]])
 })
