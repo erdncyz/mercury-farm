@@ -9,6 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.1] — 2026-12-23
+
+### Changed / Değişti
+
+- The whole device card opens the device, not only the strip at its bottom. The menu, serial number and note on the card keep their own clicks.
+- Cihaz kartının yalnızca altındaki şerit değil, tamamı cihazı açıyor. Karttaki menü, seri numarası ve not kendi tıklamalarını koruyor.
+- Device cards show their state in colour at a glance: the whole card is tinted and its strip filled, green when free, amber when someone else is using it, and blue with a thicker frame when it is yours.
+- Cihaz kartlarının durumu renginden hemen anlaşılıyor: kartın tamamı renkleniyor ve şeridi doluyor; boşsa yeşil, başkası kullanıyorsa sarı, sizdeyse kalın çerçeveli mavi.
+- In narrower windows, where the control panel sits below the screen, the device screen keeps a usable height.
+- Kontrol panelinin ekranın altına geçtiği dar pencerelerde cihaz ekranı kullanılabilir bir yükseklikte kalıyor.
+
+### Fixed / Düzeltildi
+
+- Android: leaving a device and opening it again quickly no longer shows a frozen picture that still takes touches. The capture kept running for the next viewer replayed old frames that the browser discarded; a new viewer now starts a fresh one.
+- Android: cihazdan çıkıp hemen yeniden girince artık dokunmaları alan ama donmuş bir görüntü gelmiyor. Sonraki izleyici için açık tutulan yayın, tarayıcının attığı eski kareleri yeniden gönderiyordu; yeni izleyici artık yayını baştan başlatıyor.
+- Android: a picture that freezes after lost network packets recovers quickly. When the browser asks for a keyframe, the encoder restarts and sends one, instead of leaving the picture still for up to ten seconds or until something on the screen moves.
+- Android: ağda paket kaybolduğunda donan görüntü hızla toparlanıyor. Tarayıcı anahtar kare istediğinde kodlayıcı yeniden başlayıp kareyi gönderiyor; önceden görüntü on saniyeye kadar ya da ekranda bir şey hareket edene kadar donuk kalıyordu.
+- Android: the first opening over a slow adb connection is faster. The screen server is copied to the device once, ahead of the first viewer, instead of every time a capture starts.
+- Android: yavaş adb bağlantısında ilk açılış hızlandı. Ekran sunucusu her yayın başlangıcında değil, ilk izleyiciden önce bir kez cihaza kopyalanıyor.
+- Android: a log line with an unusually large process or thread number no longer crashes the device's worker.
+- Android: olağandışı büyük süreç ya da iş parçacığı numarası içeren bir log satırı artık cihazın sürecini çökertmiyor.
+- iOS 27+: touches work as soon as a device opens. The input helper needed about five seconds to start and dropped the first gestures; it is now started in advance and kept ready between sessions.
+- iOS 27+: cihaz açılır açılmaz dokunmalar çalışıyor. Giriş yardımcısının başlaması yaklaşık beş saniye sürüyor ve ilk hareketler kayboluyordu; artık önceden başlatılıyor ve oturumlar arasında hazır tutuluyor.
+- iOS 27+: Home and Open apps work right after an app turns the screen to landscape. The current orientation is read before each press, and Home is repeated if the app was still turning.
+- iOS 27+: Home ve Open apps, bir uygulama ekranı yatay çevirdikten hemen sonra da çalışıyor. Her basıştan önce güncel yön okunuyor; uygulama o sırada hâlâ dönüyorsa Home yineleniyor.
+- iOS below 27: iOS no longer kills WebDriverAgent after about a minute of watching a landscape screen. WebDriverAgent redrew every landscape frame on the device, at around 90% CPU; frames are now sent as captured and turned upright on the Mac, at around 8%.
+- iOS 27 altı: yatay ekran izlenirken iOS artık WebDriverAgent'ı yaklaşık bir dakika sonra kapatmıyor. WebDriverAgent her yatay kareyi cihazda yeniden çiziyor ve CPU'nun yaklaşık %90'ını kullanıyordu; kareler artık çekildiği gibi gönderilip Mac'te düzeltiliyor, kullanım yaklaşık %8.
+- iOS below 27: the session no longer times out while the device is being used. Touches did not count as activity.
+- iOS 27 altı: cihaz kullanılırken oturum artık zaman aşımına uğramıyor. Dokunmalar etkinlik sayılmıyordu.
+- iOS below 27: the screen returns after a single WebDriverAgent restart, in about three seconds. The screen capture was not told that WebDriverAgent was back and asked for a second restart.
+- iOS 27 altı: ekran, WebDriverAgent bir kez yeniden başladıktan sonra yaklaşık üç saniyede geri geliyor. Ekran yakalama WebDriverAgent'ın döndüğünden haberdar olmuyor ve ikinci bir yeniden başlatma istiyordu.
+- iOS below 27: a crash no longer starts two copies of WebDriverAgent, which took both down about five minutes later. Restarts requested at the same time now share one.
+- iOS 27 altı: çökmeden sonra artık WebDriverAgent'ın iki kopyası başlamıyor; bu durum yaklaşık beş dakika sonra ikisini de kapatıyordu. Aynı anda gelen yeniden başlatma istekleri artık tek bir başlatmayı paylaşıyor.
+- iOS: a device no longer looks free while nobody can open it. After a provider restart, a delayed "ready" message erased the owner of a user who had already reconnected; it now waits until that user leaves.
+- iOS: cihaz artık kimse açamadığı hâlde boş görünmüyor. Provider yeniden başladıktan sonra geciken "hazır" mesajı, çoktan yeniden bağlanmış kullanıcının sahipliğini siliyordu; mesaj artık o kullanıcı çıkana kadar bekliyor.
+
 ## [0.26.0] — 2026-12-22
 
 ### Changed / Değişti

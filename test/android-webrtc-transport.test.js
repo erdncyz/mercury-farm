@@ -318,6 +318,51 @@ test('drops an idle capture so a new capture mode is not masked by it', async() 
     assert.equal(transport.capture, null)
 })
 
+async function offerFromBrowser(transport, id) {
+    const browser = new RTCPeerConnection({codecs: {video: [useH264({payloadType: 102})]}})
+    try {
+        browser.addTransceiver('video', {direction: 'recvonly'})
+        await browser.setLocalDescription(await browser.createOffer())
+        await transport.createPeer(id, {readyState: 1, send() {}}, {sdp: browser.localDescription})
+    }
+    finally {
+        await browser.close()
+    }
+}
+
+test('a WebRTC viewer of a capture left idle gets a fresh capture, not its stale GOP', async() => {
+    const transport = transportWithCaptureMode('auto')
+    await transport.ensureCapture()
+    transport.onPacket({config: true, data: Buffer.from([0, 0, 0, 1, 0x67, 1]), pts: 0})
+    transport.onPacket({keyframe: true, data: Buffer.from([0, 0, 0, 1, 0x65, 2]), pts: 1000000})
+    transport.scheduleCaptureStop()
+
+    try {
+        await offerFromBrowser(transport, 'viewer')
+        assert.equal(RecordingCapture.instances[0].stopped, true)
+        assert.equal(RecordingCapture.instances.length, 2)
+        assert.deepEqual(transport.gopPackets, [])
+    }
+    finally {
+        await transport.close()
+    }
+})
+
+test('a WebRTC viewer joining a watched capture keeps it running', async() => {
+    const transport = transportWithCaptureMode('auto')
+    await transport.ensureCapture()
+    transport.webSocketClients.set('other', {readyState: 1, send() {}})
+
+    try {
+        await offerFromBrowser(transport, 'viewer')
+        assert.equal(RecordingCapture.instances[0].stopped, false)
+        assert.equal(RecordingCapture.instances.length, 1)
+    }
+    finally {
+        await transport.close()
+    }
+})
+
 test('capture failure reaches H.264 WebSocket viewers without a WebRTC peer', () => {
     const transport = new AndroidWebRtcTransport({serial: 'ios-test'}, {H264Capture: FakeCapture}, {platform: 'iOS'})
     const messages = []
@@ -325,4 +370,70 @@ test('capture failure reaches H.264 WebSocket viewers without a WebRTC peer', ()
     transport.onCaptureError(new Error('encoder stalled'))
     assert.equal(messages.length, 1)
     assert.equal(messages[0].reason, 'capture_failed')
+})
+
+test('a viewer asking for a keyframe gets a replacement encoder, at most once per interval', async() => {
+    const started = []
+    class CountingCapture extends FakeCapture {
+        constructor(config) {
+            super()
+            started.push(this)
+            this.replacement = config.replacement
+        }
+
+        stop() {
+            this.stopped = true
+        }
+    }
+    const transport = new AndroidWebRtcTransport({
+        serial: 'android-keyframe',
+        screenWebrtc: true,
+        screenWebrtcIceServers: '[]'
+    }, {H264Capture: CountingCapture})
+    const written = []
+    const peer = {
+        packetizer: new H264RtpPacketizer(102),
+        track: {writeRtp: packet => written.push(packet.payload[0] & 0x1f)},
+        bytes: 0,
+        packets: 0,
+        connected: true
+    }
+    transport.peers.set('viewer', peer)
+    await transport.ensureCapture()
+    const [first] = started
+    first.emit('packet', {config: true, data: Buffer.from([0, 0, 0, 1, 0x67, 1]), pts: 0})
+    first.emit('packet', {keyframe: true, data: Buffer.from([0, 0, 0, 1, 0x65, 1]), pts: 1000})
+
+    // A still screen: the browser asks only because no frame has come for a while.
+    transport.lastFrameAt = Date.now() - 3000
+    transport.refreshKeyframe(peer)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(started.length, 1)
+
+    // The same still screen, but the browser has reported packets missing.
+    first.emit('packet', {keyframe: false, data: Buffer.from([0, 0, 0, 1, 0x41, 1]), pts: 1100})
+    transport.lastFrameAt = Date.now() - 3000
+    peer.lossSinceKeyframe = true
+    written.length = 0
+
+    transport.refreshKeyframe(peer)
+    transport.refreshKeyframe(peer)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(started.length, 2)
+    assert.equal(started[1].replacement, true)
+
+    // The stream stays on the old encoder until the new one has an IDR.
+    first.emit('packet', {keyframe: false, data: Buffer.from([0, 0, 0, 1, 0x41, 2]), pts: 2000})
+    started[1].emit('packet', {config: true, data: Buffer.from([0, 0, 0, 1, 0x67, 1]), pts: 0})
+    assert.equal(transport.capture, first)
+    started[1].emit('packet', {keyframe: true, data: Buffer.from([0, 0, 0, 1, 0x65, 3]), pts: 500})
+    assert.equal(transport.capture, started[1])
+    assert.equal(first.stopped, true)
+    assert.deepEqual(written, [1, 7, 5])
+    assert.equal(peer.lossSinceKeyframe, false)
+
+    transport.refreshKeyframe(peer)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(started.length, 2)
+    await transport.stop?.()
 })

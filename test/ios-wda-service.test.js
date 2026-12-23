@@ -233,3 +233,27 @@ test('a WebDriverAgent line split across output chunks is written whole', async(
 
     assert.deepEqual(lines, ['Running tests...', 'ServerURLHere->x<-ServerURLHere'])
 })
+
+test('restarts requested together after a crash share one WDA run', async(t) => {
+    const {calls, service} = createHarness(tempRoot(t))
+    const wda = service()
+    await wda.start(UDID)
+    calls.length = 0
+
+    // The exit handler and a session request that hung up both ask for WDA back.
+    const first = wda.restart(UDID)
+    await new Promise(resolve => setImmediate(resolve))
+    await Promise.all([first, wda.restart(UDID)])
+    assert.deepEqual(calls.filter(c => c.type !== 'exec').map(c => c.type), ['launch'])
+
+    await wda.restart(UDID)
+    assert.equal(calls.filter(c => c.type === 'launch').length, 2)
+})
+
+test('a failed WDA restart does not block the next one', async(t) => {
+    const {service} = createHarness(tempRoot(t), {launchResults: ['ok', 'fail', 'fail', 'ok']})
+    const wda = service()
+    await wda.start(UDID)
+    await assert.rejects(wda.restart(UDID), /exited before its server started/)
+    await wda.restart(UDID)
+})
