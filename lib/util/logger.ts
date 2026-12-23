@@ -14,6 +14,31 @@ export enum LogLevel {
 
 const innerLogger = new EventEmitter()
 
+const loggerUrl = import.meta.url
+const rootUrl = new URL('../../', loggerUrl)
+const rootPath = decodeURIComponent(rootUrl.pathname)
+
+// Stored logs should not reveal where Mercury is installed.
+const withoutRoot = (text: string): string => text.replaceAll(rootUrl.href, '').replaceAll(rootPath, '')
+
+const findOrigin = (): string | undefined => {
+    const frame = new Error().stack?.split('\n').slice(1)
+        .find(line => !line.includes(loggerUrl) && !line.includes('node:'))
+    return frame && withoutRoot(frame).match(/([^\s(]+:\d+):\d+\)?$/)?.[1]
+}
+
+const describeErrors = (args: unknown[]): string | undefined => {
+    const stacks: string[] = []
+    for (const arg of args) {
+        let error = arg
+        for (let depth = 0; error instanceof Error && depth < 4; depth++) {
+            stacks.push((depth ? 'Caused by: ' : '') + withoutRoot(error.stack || String(error)))
+            error = error.cause
+        }
+    }
+    return stacks.length ? stacks.join('\n') : undefined
+}
+
 type BuildLog<
   N extends number,
   S extends any[] = [] // counter
@@ -35,6 +60,10 @@ export interface LogEntry {
     identifier: string;
     args: LogArguments;
     message?: string;
+    /** Where a warning or worse was logged from, as "lib/units/api/index.js:42". */
+    origin?: string;
+    /** Stacks of the errors passed to a warning or worse, causes included. */
+    details?: string;
 }
 
 export class Log extends EventEmitter {
@@ -115,6 +144,7 @@ export class Log extends EventEmitter {
     }
 
     private _entry(priority: LogLevel, args: LogArguments): LogEntry {
+        const isProblem = priority >= LogLevel.WARNING
         return {
             unit: globalLogger.unit,
             timestamp: new Date(),
@@ -122,13 +152,17 @@ export class Log extends EventEmitter {
             tag: this.tag,
             pid: process.pid,
             identifier: this.localIdentifier || '*',
-            args
+            args,
+            origin: isProblem ? findOrigin() : undefined,
+            details: isProblem ? describeErrors(args) : undefined
         }
     }
 
     private _format(entry: LogEntry): string {
         const args = entry.args as [string, ...any[]]
-        entry.message = printf(...args)
+        // printf turns a bare Error into an empty line.
+        const first: unknown = args[0]
+        entry.message = first instanceof Error ? String(first) : printf(...args)
         const [fg, bg] = Log.unitColors[entry.unit] ?? [chalk.yellow, chalk.bgYellow]
         return (
             `${chalk.grey(entry.timestamp.toJSON())} ${fg(bg(entry.unit))} ${this._name(entry.priority)}/${chalk.bold(entry.tag)} ${entry.pid} [${entry.identifier}] ${entry.message}\n`

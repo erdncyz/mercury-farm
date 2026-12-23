@@ -241,6 +241,8 @@ message DeviceLogMessage {
   required uint32 pid = 5;
   required string message = 6;
   required string identifier = 7;
+  optional string origin = 8; // file:line that logged a warning or worse
+  optional string details = 9; // stack of the logged error, if any
 }
 
 // Introductions
