@@ -2,8 +2,8 @@
 # SINGLE RUN — reserve one device, connect, run your tests, release.
 #
 # Usage:
-#   export MERCURY_BASE_URL=https://YOUR_DOMAIN
-#   export MERCURY_TOKEN=...            # From UI > Settings > Keys > Access Tokens
+#   export MERCURY_BASE_URL=http://YOUR_DOMAIN
+#   export MERCURY_TOKEN=...            # From UI > Settings > Keys > Access tokens
 #   export MERCURY_TYPE=android         # android | ios (required for platform-specific runs)
 #   # To pick a specific device instead of filtering by type:
 #   # export MERCURY_SERIALS=R58N42ABCDE
@@ -15,8 +15,8 @@
 # TEKLİ KOŞUM — tek cihaz ayır, bağlan, testini koştur, bırak.
 #
 # Çalıştırma:
-#   export MERCURY_BASE_URL=https://YOUR_DOMAIN
-#   export MERCURY_TOKEN=...            # UI > Settings > Keys > Access Tokens
+#   export MERCURY_BASE_URL=http://YOUR_DOMAIN
+#   export MERCURY_TOKEN=...            # UI > Settings > Keys > Access tokens
 #   export MERCURY_TYPE=android         # android | ios (platforma özel koşularda şart)
 #   # Belirli bir cihaz istersen filtre yerine serial ver:
 #   # export MERCURY_SERIALS=R58N42ABCDE
@@ -32,8 +32,8 @@ run_name = ENV.fetch('MERCURY_RUN', "single-run-#{Time.now.strftime('%Y%m%d-%H%M
 
 reservation = client.reserve(
   run: run_name,                                  # Run name shown on Builds page / Builds sayfasında görünen isim
-  run_url: ENV['CI_JOB_URL'],                     # Optional: clickable link on Builds / Opsiyonel: Builds'de tıklanabilir link
-  project: ENV['MERCURY_PROJECT'],                # Optional: groups runs on Builds / Opsiyonel: Builds'de koşumları gruplar
+  run_url: ENV['CI_JOB_URL'],                     # Optional: "Open CI run" button on Builds / Opsiyonel: Builds'de "Open CI run" düğmesi
+  project: ENV['MERCURY_PROJECT'],                # Optional: shown next to the owner on Builds / Opsiyonel: Builds'de sahibinin yanında görünür
   timeout: Integer(ENV.fetch('MERCURY_TIMEOUT', '600')), # Idle seconds before an unused run closes / Kullanılmayan koşumun kapanması için hareketsizlik süresi (sn)
   amount: 1,
   type: requested_type,                           # android | ios
@@ -52,6 +52,9 @@ begin
   puts "remoteConnectUrl: #{remote}"
 
   if type == 'ios'
+    # Mercury returns HOST:PORT, Appium needs http:// in front of it.
+    # Mercury HOST:PORT döndürür, Appium başında http:// ister.
+    remote = "http://#{remote}" unless remote.start_with?('http://', 'https://')
     # iOS: capability for each Appium session:
     #   'appium:webDriverAgentUrl' => remote
     # iOS: her cihaz için Appium session'ında:
@@ -73,8 +76,8 @@ begin
   sleep Integer(ENV.fetch('MERCURY_HOLD_SECONDS', '30')) # örnek amaçlı bekleme
   # --------------------------------------------------------------------------
 ensure
-  # Device always released; $! reports the outcome as a PASSED/FAILED badge
-  # on Builds. / Cihaz her durumda bırakılır; $! sonucu Builds'de rozet yapar.
+  # Device always released; $! makes the run "Passed" or "Failed" on Builds.
+  # Cihaz her durumda bırakılır; $! ile koşum Builds'de "Passed" ya da "Failed" olur.
   client.release(group_id, result: $! ? 'failed' : 'passed')
   puts "Released group: #{group_id} / Grup bırakıldı: #{group_id}"
 end

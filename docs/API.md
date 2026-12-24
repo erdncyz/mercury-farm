@@ -2,7 +2,7 @@
 
 [English](#english) · [Türkçe](#türkçe) · [Documentation index](./index.md)
 
-This is a practical quick reference for Mercury REST API.
+This is a practical quick reference for the Mercury REST API.
 
 ---
 
@@ -10,12 +10,12 @@ This is a practical quick reference for Mercury REST API.
 
 ### Authentication
 
-> **Self-signed certificate:** Mercury generates its own HTTPS certificate, which scripts and test clients reject (`CERTIFICATE_VERIFY_FAILED`). Call the same API over `http://YOUR_DOMAIN` from scripts, or trust the certificate on the client.
+> **Self-signed certificate:** Mercury generates its own HTTPS certificate, which scripts and test clients reject (`CERTIFICATE_VERIFY_FAILED`). That is why the commands here use `http://YOUR_DOMAIN`. It sends the token unencrypted, so use it only on a network you trust. For `https://`, download the certificate from `http://YOUR_DOMAIN/mercury.crt` and trust it on the client.
 
-Generate access token from UI (`Settings -> Keys`) and use:
+Generate an access token in the UI (`Settings -> Keys -> Access tokens`) and use it:
 
 ```bash
-curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
+curl -H "Authorization: Bearer YOUR_TOKEN" http://YOUR_DOMAIN/api/v1/user
 ```
 
 ### OpenAPI / Swagger
@@ -76,7 +76,7 @@ takes precedence over filters.
 List devices:
 
 ```bash
-curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/devices
+curl -H "Authorization: Bearer YOUR_TOKEN" http://YOUR_DOMAIN/api/v1/devices
 ```
 
 Use one device:
@@ -84,37 +84,39 @@ Use one device:
 ```bash
 curl -X POST -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
   -d '{"serial":"DEVICE_SERIAL"}' \
-  https://YOUR_DOMAIN/api/v1/user/devices
+  http://YOUR_DOMAIN/api/v1/user/devices
 ```
 
 Start remote connect:
 
 ```bash
 curl -X POST -H "Authorization: Bearer YOUR_TOKEN" \
-  https://YOUR_DOMAIN/api/v1/user/devices/DEVICE_SERIAL/remoteConnect
+  http://YOUR_DOMAIN/api/v1/user/devices/DEVICE_SERIAL/remoteConnect
 ```
 
 Reserve, use, and release one automation device:
 
 ```bash
 CAPTURE="$(curl -sS -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?amount=1&timeout=600&run=api-smoke&type=android&need_amount=true")"
+  "http://YOUR_DOMAIN/api/v1/autotests?amount=1&timeout=600&run=api-smoke&type=android&need_amount=true")"
 GROUP_ID="$(printf '%s' "$CAPTURE" | jq -r '.group.id')"
 SERIAL="$(printf '%s' "$CAPTURE" | jq -r '.group.devices[0].serial')"
 
 curl -sS -X POST -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Content-Type: application/json" -d "{\"serial\":\"$SERIAL\"}" \
-  https://YOUR_DOMAIN/api/v1/autotests/useDevice
+  http://YOUR_DOMAIN/api/v1/autotests/useDevice
 
-# Always run this in cleanup/finally:
 curl -sS -X DELETE -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?group=$GROUP_ID"
+  "http://YOUR_DOMAIN/api/v1/autotests?group=$GROUP_ID"
 ```
+
+Always run the last command, even after a failed test: put it into the cleanup
+(`finally`) of your test run.
 
 The resulting Builds state `Finished` means the reservation closed (explicit
 release or timeout), not that test assertions passed. Add
-`&result=passed|failed` to the release call to show a PASSED/FAILED badge on
-the Builds page.
+`&result=passed|failed` to the release call to show `Passed` or `Failed` on the
+Builds page instead.
 
 ---
 
@@ -122,12 +124,12 @@ the Builds page.
 
 ### Kimlik doğrulama
 
-> **Self-signed sertifika:** Mercury kendi HTTPS sertifikasını üretir; script'ler ve test istemcileri bunu reddeder (`CERTIFICATE_VERIFY_FAILED`). Script'lerden aynı API'yi `http://YOUR_DOMAIN` üzerinden çağırın ya da sertifikayı istemcide güvenilir yapın.
+> **Self-signed sertifika:** Mercury kendi HTTPS sertifikasını üretir; script'ler ve test istemcileri bunu reddeder (`CERTIFICATE_VERIFY_FAILED`). Bu yüzden buradaki komutlar `http://YOUR_DOMAIN` kullanır. Token bu yolla şifrelenmeden gider; yalnızca güvendiğiniz bir ağda kullanın. `https://` için sertifikayı `http://YOUR_DOMAIN/mercury.crt` adresinden indirip istemcide güvenilir yapın.
 
-UI'dan (`Settings -> Keys`) token üretin ve şu şekilde kullanın:
+UI'dan (`Settings -> Keys -> Access tokens`) token üretin ve şu şekilde kullanın:
 
 ```bash
-curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
+curl -H "Authorization: Bearer YOUR_TOKEN" http://YOUR_DOMAIN/api/v1/user
 ```
 
 ### OpenAPI / Swagger
@@ -140,7 +142,7 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
 
 ### AI asistanları (MCP)
 
-- MCP endpoint'i: `https://YOUR_DOMAIN/api/v1/mcp` (aynı Bearer token). Bkz. [AI Assistants (MCP)](./mcp.md).
+- MCP endpoint'i: `https://YOUR_DOMAIN/api/v1/mcp` (aynı Bearer token). Bkz. [Yapay zekâ asistanları (MCP)](./mcp.md#türkçe).
 
 ### Sık kullanılan endpointler
 
@@ -179,7 +181,7 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
 - `DELETE /api/v1/usage` — aynı filtrelere uyan tamamlanmış kullanım kayıtlarını siler (devam eden oturumlar korunur)
 
 Tüm parametreler, topoloji kuralları ve örnekler için
-[Automation API](./automation-api.md) dokümanına bak. Temel kurallar: `run` ve
+[Automation API](./automation-api.md#türkçe) dokümanına bak. Temel kurallar: `run` ve
 `timeout` (`60..10800`) zorunludur; `amount` veya `serials` verilir; `serials`
 filtrelerden önceliklidir.
 
@@ -188,27 +190,44 @@ filtrelerden önceliklidir.
 Cihazları listele:
 
 ```bash
-curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/devices
+curl -H "Authorization: Bearer YOUR_TOKEN" http://YOUR_DOMAIN/api/v1/devices
+```
+
+Bir cihazı kullan:
+
+```bash
+curl -X POST -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"serial":"DEVICE_SERIAL"}' \
+  http://YOUR_DOMAIN/api/v1/user/devices
+```
+
+Uzak bağlantıyı başlat:
+
+```bash
+curl -X POST -H "Authorization: Bearer YOUR_TOKEN" \
+  http://YOUR_DOMAIN/api/v1/user/devices/DEVICE_SERIAL/remoteConnect
 ```
 
 Bir otomasyon cihazı ayır, kullan ve bırak:
 
 ```bash
 CAPTURE="$(curl -sS -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?amount=1&timeout=600&run=api-smoke&type=android&need_amount=true")"
+  "http://YOUR_DOMAIN/api/v1/autotests?amount=1&timeout=600&run=api-smoke&type=android&need_amount=true")"
 GROUP_ID="$(printf '%s' "$CAPTURE" | jq -r '.group.id')"
 SERIAL="$(printf '%s' "$CAPTURE" | jq -r '.group.devices[0].serial')"
 
 curl -sS -X POST -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Content-Type: application/json" -d "{\"serial\":\"$SERIAL\"}" \
-  https://YOUR_DOMAIN/api/v1/autotests/useDevice
+  http://YOUR_DOMAIN/api/v1/autotests/useDevice
 
-# Bunu her zaman cleanup/finally içinde çalıştır:
 curl -sS -X DELETE -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?group=$GROUP_ID"
+  "http://YOUR_DOMAIN/api/v1/autotests?group=$GROUP_ID"
 ```
 
-Builds kaydındaki `Tamamlandı`, rezervasyonun kapandığını (açık release veya
-timeout) gösterir; test assertion'larının geçtiği anlamına gelmez. Builds
-sayfasında PASSED/FAILED rozeti göstermek için release çağrısına
-`&result=passed|failed` ekle.
+Son komutu, test başarısız olsa bile her zaman çalıştır: test koşumunun temizlik
+adımına (`finally`) koy.
+
+Builds kaydındaki `Finished` (`Tamamlandı`), rezervasyonun kapandığını (açık
+release veya timeout) gösterir; test assertion'larının geçtiği anlamına gelmez.
+Builds sayfasında bunun yerine `Passed` (`Geçti`) veya `Failed` (`Başarısız`)
+göstermek için release çağrısına `&result=passed|failed` ekle.

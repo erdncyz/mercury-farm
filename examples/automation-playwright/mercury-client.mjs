@@ -1,13 +1,13 @@
 // ============================================================================
-// Mercury Automation API client — Node 18+ (global fetch), no dependencies.
-// Mirrors examples/automation-ruby/mercury_client.rb. Docs: docs/automation-api.md
+// Mercury Automation API client — Node 20+ (global fetch), no dependencies.
+// Same flow as examples/automation-ruby/mercury_client.rb. Docs: docs/automation-api.md
 //
-// Mercury Otomasyon API istemcisi — Node 18+ (global fetch), bağımlılık yok.
-// examples/automation-ruby/mercury_client.rb ile birebir. Doküman: docs/automation-api.md
+// Mercury Otomasyon API istemcisi — Node 20+ (global fetch), bağımlılık yok.
+// examples/automation-ruby/mercury_client.rb ile aynı akış. Doküman: docs/automation-api.md
 //
 // Required env vars / Zorunlu ortam değişkenleri:
-//   MERCURY_BASE_URL  e.g./örn. https://YOUR_DOMAIN  (without /#/ · /#/ olmadan)
-//   MERCURY_TOKEN     UI > Settings > Keys > Access Tokens
+//   MERCURY_BASE_URL  e.g./örn. http://YOUR_DOMAIN  (without /#/ · /#/ olmadan)
+//   MERCURY_TOKEN     UI > Settings > Keys > Access tokens
 // ============================================================================
 
 import {execFile} from 'node:child_process'
@@ -45,7 +45,7 @@ export async function adbConnect(remote, timeoutMs = 10000) {
         }
     }
     throw new Error(`adb cannot use / adb kullanamıyor: ${remote}. ` +
-        'Is ~/.android/adbkey.pub in Settings > Keys > ADB Keys? / Anahtar orada kayıtlı mı?')
+        'Is ~/.android/adbkey.pub in Settings > Keys > ADB keys? / Anahtar orada kayıtlı mı?')
 }
 
 export class MercuryClient {
@@ -96,10 +96,10 @@ export class MercuryClient {
         return body.remoteConnectUrl
     }
 
-    // Release the group; run flips to "Finished" on Builds, with the outcome as its
-    // PASSED/FAILED badge. Always call in finally!
-    // Grubu bırakır; Builds'de koşum "Finished" olur, sonuç da PASSED/FAILED rozeti
-    // olarak görünür. Her zaman finally içinde çağır!
+    // Release the group; the run ends as "Passed" or "Failed" on Builds.
+    // Always call in finally!
+    // Grubu bırakır; koşum Builds'de "Passed" ya da "Failed" olur.
+    // Her zaman finally içinde çağır!
     async release(groupId, passed) {
         if (!groupId) {
             return

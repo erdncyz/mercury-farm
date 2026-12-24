@@ -1,6 +1,6 @@
 // ============================================================================
 // PASSING EXAMPLE TEST — opens a page in Chrome on the reserved device, presses its
-// button, verifies the heading, exits 0. Run flips to "Finished" on Builds.
+// button, verifies the heading, exits 0. The run ends as "Passed" on Builds.
 //
 // Usage:
 //   npm install
@@ -9,7 +9,7 @@
 //
 // ============================================================================
 // BAŞARILI ÖRNEK TEST — ayrılan cihazda Chrome'da bir sayfa açar, düğmesine basar,
-// başlığı doğrular, exit 0 ile biter. Builds'de "Finished" olur.
+// başlığı doğrular, exit 0 ile biter. Koşum Builds'de "Passed" olur.
 import {withAndroidPage} from './android-session.mjs'
 
 const runName = process.env.MERCURY_RUN ||

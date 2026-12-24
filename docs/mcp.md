@@ -13,7 +13,7 @@ the remote connect URL, release them, and read Builds and usage history.
 
 ### Endpoint and authentication
 
-> **Self-signed certificate:** Mercury generates its own HTTPS certificate, which scripts and test clients reject (`CERTIFICATE_VERIFY_FAILED`). Call the same API over `http://YOUR_DOMAIN` from scripts, or trust the certificate on the client.
+> **Self-signed certificate:** Mercury generates its own HTTPS certificate, which MCP clients reject as long as the computer does not trust it. In that case write `http://` instead of `https://` in the addresses below (it sends the token unencrypted, so use it only on a network you trust), or trust the certificate on the client ([Notes](#notes)).
 
 - URL: `https://YOUR_DOMAIN/api/v1/mcp` (Streamable HTTP, stateless)
 - Protocol: `2026-07-28` and the older versions from `2024-11-05` on. The client
@@ -46,8 +46,11 @@ listed only for admin tokens.
 
 ### Client setup
 
-**VS Code (GitHub Copilot)** — `.vscode/mcp.json` (the token is asked once and
-stored securely):
+The **MCP for AI agents** page in the sidebar shows the server URL, the
+Authorization header and a ready client configuration.
+
+**VS Code (GitHub Copilot)** — `.vscode/mcp.json` (VS Code asks for the token
+once and stores it securely):
 
 ```json
 {
@@ -95,7 +98,7 @@ claude mcp add --transport http mercury https://YOUR_DOMAIN/api/v1/mcp \
 ### Check the endpoint with cURL
 
 ```bash
-curl -sS https://YOUR_DOMAIN/api/v1/mcp \
+curl -sS http://YOUR_DOMAIN/api/v1/mcp \
   -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
@@ -123,7 +126,7 @@ device, explore the app, report bugs with screenshots, and write the test.
    ```
 
 2. Register the `~/.android/adbkey.pub` of the machine that runs Appium MCP
-   under **Settings → Keys → ADB Keys** (Android only).
+   under **Settings → Keys → ADB keys** (Android only).
 3. `connect_device` returns an `appium` block next to `remoteConnectUrl`:
 
    ```json
@@ -175,10 +178,11 @@ installing apps through XCUITest) may not work from another machine.
 ### Notes
 
 - Android: `adb connect <remoteConnectUrl>` works only from a host whose
-  `~/.android/adbkey.pub` is registered under **Settings → Keys → ADB Keys**.
-- Self-signed HTTPS: Node-based clients reject unknown certificates. Trust the
-  Mercury certificate (for example `NODE_EXTRA_CA_CERTS=/path/to/mercury.crt`)
-  or use a trusted certificate.
+  `~/.android/adbkey.pub` is registered under **Settings → Keys → ADB keys**.
+- Self-signed HTTPS: Node-based clients reject unknown certificates. Download the
+  Mercury certificate from `http://YOUR_DOMAIN/mercury.crt` and trust it (for
+  example `NODE_EXTRA_CA_CERTS=/path/to/mercury.crt`), or use a trusted
+  certificate.
 - App installation is not exposed through MCP yet.
 
 ---
@@ -187,7 +191,7 @@ installing apps through XCUITest) may not work from another machine.
 
 ### Endpoint ve kimlik doğrulama
 
-> **Self-signed sertifika:** Mercury kendi HTTPS sertifikasını üretir; script'ler ve test istemcileri bunu reddeder (`CERTIFICATE_VERIFY_FAILED`). Script'lerden aynı API'yi `http://YOUR_DOMAIN` üzerinden çağırın ya da sertifikayı istemcide güvenilir yapın.
+> **Self-signed sertifika:** Mercury kendi HTTPS sertifikasını üretir; bilgisayar ona güvenmediği sürece MCP istemcileri bağlantıyı reddeder. Bu durumda aşağıdaki adreslerde `https://` yerine `http://` yazın (token bu yolla şifrelenmeden gider; yalnızca güvendiğiniz bir ağda kullanın) ya da sertifikayı istemcide güvenilir yapın ([Notlar](#notlar)).
 
 - URL: `https://YOUR_DOMAIN/api/v1/mcp` (Streamable HTTP, durumsuz)
 - Protokol: `2026-07-28` ve `2024-11-05`'ten itibaren eski sürümler. İstemci
@@ -220,9 +224,13 @@ admin token'larında listelenir.
 
 ### İstemci kurulumu
 
+Kenar menüdeki **MCP for AI agents** sayfası sunucu adresini, Authorization
+başlığını ve hazır istemci ayarını gösterir.
+
 Yukarıdaki İngilizce bölümdeki **VS Code**, **Claude Code** ve **Cursor**
 örneklerini kullanın; `YOUR_DOMAIN` ve `YOUR_TOKEN` değerlerini kendi
-ortamınıza göre değiştirin.
+ortamınıza göre değiştirin. Endpoint'i oradaki cURL örneğiyle deneyebilirsiniz;
+`401` dönerse token eksik veya geçersizdir.
 
 ### Örnek komutlar
 
@@ -243,14 +251,14 @@ gezer, hataları ekran görüntüsüyle raporlar ve testi yazar.
 1. Appium MCP'yi Mercury'nin yanına ekleyin (İngilizce bölümdeki
    `.vscode/mcp.json` örneği).
 2. Android için Appium MCP'nin çalıştığı makinenin `~/.android/adbkey.pub`
-   anahtarını **Settings → Keys → ADB Keys** altına kaydedin.
+   anahtarını **Settings → Keys → ADB keys** altına kaydedin.
 3. `connect_device`, `remoteConnectUrl` yanında bir `appium` bloğu döner.
    `appium.setup` komutlarını Appium sunucusunda çalıştırın. Android'de
    son iki komutun `device` ve `mercury-ready` döndürdüğünü kontrol edin. Cihaz
    `adb connect`'ten sonra kısa süre `unauthorized` veya `offline` görünebilir;
-   on saniyeye kadar yeniden sorun. `offline` kalırsa yalnızca o cihazın
-   bağlantısını kesip bir kez daha deneyin. Hata sürerse başarısız adımı
-   kaydedin. `appium.session` alanını
+   durumu en fazla on saniye boyunca yeniden sorgulayın. `offline` kalırsa
+   yalnızca o cihazın bağlantısını kesip bir kez daha deneyin. Hata sürerse
+   durun ve başarısız adımı kaydedin. `appium.session` alanını
    doğrudan `appium_session_management` aracına verin. Bu alan `action=create`,
    `platform` ve JSON metnine çevrilmiş `capabilities` içerir. iOS'ta Appium
    sunucusundan `appium.statusUrl` adresine beş saniye zaman aşımıyla GET
@@ -274,9 +282,9 @@ işlemleri WDA derlemeden çalışır. Cihaza yerel USB bağlantısı gerektiren
 ### Notlar
 
 - Android: `adb connect <remoteConnectUrl>` yalnızca `~/.android/adbkey.pub`
-  anahtarı **Settings → Keys → ADB Keys** altında kayıtlı olan makineden çalışır.
+  anahtarı **Settings → Keys → ADB keys** altında kayıtlı olan makineden çalışır.
 - Self-signed HTTPS: Node tabanlı istemciler bilinmeyen sertifikaları reddeder.
-  Mercury sertifikasına güvenin (örneğin
-  `NODE_EXTRA_CA_CERTS=/path/to/mercury.crt`) veya güvenilir bir sertifika
-  kullanın.
+  Mercury sertifikasını `http://YOUR_DOMAIN/mercury.crt` adresinden indirip
+  güvenilir yapın (örneğin `NODE_EXTRA_CA_CERTS=/path/to/mercury.crt`) veya
+  güvenilir bir sertifika kullanın.
 - Uygulama kurulumu henüz MCP üzerinden sunulmuyor.

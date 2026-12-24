@@ -17,7 +17,8 @@
    ```
 
 3. If `sudo` asks for your macOS password, enter it. This happens only when the
-   release brings a newer RemoteXPC tunnel for the iOS 27+ screen.
+   RemoteXPC tunnel for the iOS 27+ screen has to be installed, renewed or
+   started again.
 4. Check the result:
 
    ```bash
@@ -34,9 +35,11 @@
 - Restarts the Docker services with the new image. In these seconds a page that
   somebody opens says *Mercury is starting…* and then opens by itself. A page that
   is already open says *No connection to Mercury* and reconnects.
-- On iOS hosts: redeploys the iOS provider, updates the RemoteXPC tunnel,
-  builds the iOS 27+ touch input helper if it is missing, and installs or
-  updates the managed Appium server and its Mercury plugin.
+- On iOS hosts: installs the Node.js version the release runs on if it is not
+  there yet, redeploys the iOS provider and updates the RemoteXPC tunnel. Builds
+  the iOS 27+ touch input helper when it is missing or its source changed, and
+  the simulator helper when simulators are switched on and it is missing.
+  Installs or updates the managed Appium server and its Mercury plugin.
 - On hosts with Android devices: installs Java 17 and the Android SDK
   build-tools for Appium into `~/.mercury-farm/android` (no `sudo`) and makes
   Mercury trust the Mac's own ADB key, so Android tests through Mercury's
@@ -50,7 +53,8 @@ If `status` shows `WDA signing team: not set`, save it once with
 [iOS devices](./ios-setup.md#step-3--save-the-webdriveragent-signing-team)).
 
 If no password is entered, or there is no terminal, the update still completes
-and prints a warning; iOS 27+ and tvOS 27+ devices then show no screen until you run
+and prints a warning. A tunnel that is already running keeps running. Without
+one, iOS 27+ and tvOS 27+ devices show no screen until you run
 `~/.mercury-farm/mercury ios-tunnel install`.
 
 ### Safety
@@ -63,13 +67,17 @@ command.
 ### Install or roll back to an exact version
 
 ```bash
-curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.20.3
+curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.27.0
 ~/.mercury-farm/mercury up
-~/.mercury-farm/mercury ios-auto     # iOS hosts, first install only
 ```
 
 On a Mac where the iOS provider is already set up, the installer refreshes it
-to the installed version by itself, so `ios-auto` is only needed the first time.
+to the installed version by itself. Only on a new iOS host, also run:
+
+```bash
+~/.mercury-farm/mercury ios-auto
+```
+
 Android-only hosts add `--android-only` to the installer and skip `ios-auto`.
 Reload open Mercury tabs afterwards.
 Release notes for every version are in the [CHANGELOG](../CHANGELOG.md) and on
@@ -89,8 +97,9 @@ the [Releases page](https://github.com/erdncyz/mercury-farm/releases).
    ~/.mercury-farm/mercury update
    ```
 
-3. `sudo` macOS şifrenizi sorarsa girin. Bu yalnızca sürüm iOS 27+ ekranı için
-   daha yeni bir RemoteXPC tüneli getirdiğinde olur.
+3. `sudo` macOS şifrenizi sorarsa girin. Bu yalnızca iOS 27+ ekranı için
+   RemoteXPC tünelinin kurulması, yenilenmesi ya da yeniden başlatılması
+   gerektiğinde olur.
 4. Sonucu kontrol edin:
 
    ```bash
@@ -105,11 +114,14 @@ the [Releases page](https://github.com/erdncyz/mercury-farm/releases).
 - En son GitHub Release'i indirir, checksum'ını doğrular ve aynı sürümdeki
   `ghcr.io/erdncyz/mercury-farm:vX.Y.Z` image'ının digest'ini sabitler.
 - Docker servislerini yeni image ile yeniden başlatır. O saniyelerde açılan bir
-  sayfada *Mercury başlıyor…* yazar ve sayfa sonra kendiliğinden açılır. Önceden
-  açık olan bir sayfada *Mercury ile bağlantı yok* yazar ve sayfa yeniden bağlanır.
-- iOS host'larında: iOS provider'ı yeniden kurar, RemoteXPC tünelini günceller,
-  eksikse iOS 27+ dokunma yardımcısını derler, yönetilen Appium sunucusunu ve
-  Mercury eklentisini kurar ya da günceller.
+  sayfada *Mercury is starting…* (*Mercury başlıyor…*) yazar ve sayfa sonra
+  kendiliğinden açılır. Önceden açık olan bir sayfada *No connection to Mercury*
+  (*Mercury ile bağlantı yok*) yazar ve sayfa yeniden bağlanır.
+- iOS host'larında: gereken Node.js sürümü yoksa onu kurar, iOS provider'ı
+  yeniden kurar ve RemoteXPC tünelini günceller. iOS 27+ dokunma yardımcısını
+  eksikse ya da kaynağı değiştiyse, simülatör yardımcısını ise simülatörler açık
+  ve yardımcı eksikse derler. Yönetilen Appium sunucusunu ve Mercury eklentisini
+  kurar ya da günceller.
 - Android cihazlı host'larda: Appium için Java 17 ve Android SDK build-tools'u
   `~/.mercury-farm/android` altına kurar (`sudo` gerekmez) ve Mercury'nin Mac'in
   kendi ADB anahtarına güvenmesini sağlar; Mercury'nin Appium'u üzerinden
@@ -123,8 +135,9 @@ the [Releases page](https://github.com/erdncyz/mercury-farm/releases).
 [iOS cihazlar](./ios-setup.md#adım-3--webdriveragent-imzalama-ekibini-kaydet)).
 
 Şifre girilmezse ya da terminal yoksa güncelleme yine tamamlanır ve bir uyarı
-yazar; iOS 27+ ve tvOS 27+ cihazlar `~/.mercury-farm/mercury ios-tunnel install`
-çalıştırılana kadar ekran göstermez.
+yazar. Çalışan bir tünel varsa çalışmaya devam eder; yoksa iOS 27+ ve tvOS 27+
+cihazlar `~/.mercury-farm/mercury ios-tunnel install` çalıştırılana kadar ekran
+göstermez.
 
 ### Güvenlik
 
@@ -136,13 +149,18 @@ kurtarılır.
 ### Belirli bir sürümü kur veya geri dön
 
 ```bash
-curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.20.3
+curl -fsSL https://github.com/erdncyz/mercury-farm/releases/latest/download/install.sh | bash -s -- --version v0.27.0
 ~/.mercury-farm/mercury up
-~/.mercury-farm/mercury ios-auto     # iOS host'ları, yalnızca ilk kurulumda
 ```
 
 iOS provider'ı zaten kurulu olan bir Mac'te kurucu onu kurulan sürüme kendisi
-yeniler; `ios-auto` yalnızca ilk kurulumda gerekir. Yalnızca Android kullanan
-host'lar kurucuya `--android-only` ekler ve `ios-auto`'yu atlar. Ardından açık
-Mercury sekmelerini yenileyin. Her sürümün notları [CHANGELOG](../CHANGELOG.md) dosyasında
-ve [Releases sayfasında](https://github.com/erdncyz/mercury-farm/releases).
+yeniler. Yalnızca yeni bir iOS host'unda şunu da çalıştırın:
+
+```bash
+~/.mercury-farm/mercury ios-auto
+```
+
+Yalnızca Android kullanan host'lar kurucuya `--android-only` ekler ve
+`ios-auto`'yu atlar. Ardından açık Mercury sekmelerini yenileyin. Her sürümün
+notları [CHANGELOG](../CHANGELOG.md) dosyasında ve
+[Releases sayfasında](https://github.com/erdncyz/mercury-farm/releases).

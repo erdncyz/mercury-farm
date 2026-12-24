@@ -3,16 +3,16 @@
 # Full documentation: docs/automation-api.md
 #
 # Environment variables (required):
-#   MERCURY_BASE_URL  e.g. https://YOUR_DOMAIN  (without /#/ from UI)
-#   MERCURY_TOKEN     From UI > Settings > Keys > Access Tokens
+#   MERCURY_BASE_URL  e.g. http://YOUR_DOMAIN  (without /#/ from UI)
+#   MERCURY_TOKEN     From UI > Settings > Keys > Access tokens
 #
 # ==============================================================================
 # Mercury Otomasyon API İstemcisi (ek gem GEREKMEZ — saf Ruby stdlib)
 # Tam doküman: docs/automation-api.md
 #
 # Ortam değişkenleri (zorunlu):
-#   MERCURY_BASE_URL  örn. https://YOUR_DOMAIN  (UI'daki /#/ olmadan)
-#   MERCURY_TOKEN     UI > Settings > Keys > Access Tokens
+#   MERCURY_BASE_URL  örn. http://YOUR_DOMAIN  (UI'daki /#/ olmadan)
+#   MERCURY_TOKEN     UI > Settings > Keys > Access tokens
 require 'json'
 require 'net/http'
 require 'open3'
@@ -32,7 +32,7 @@ class MercuryClient
     until Open3.capture2e(*via, 'adb', '-s', remote, 'get-state').first.strip == 'device'
       if Time.now > deadline
         raise "adb cannot use / adb kullanamıyor: #{remote}. " \
-              'Is ~/.android/adbkey.pub in Settings > Keys > ADB Keys? / Anahtar orada kayıtlı mı?'
+              'Is ~/.android/adbkey.pub in Settings > Keys > ADB keys? / Anahtar orada kayıtlı mı?'
       end
 
       sleep 0.2
@@ -69,20 +69,23 @@ class MercuryClient
       params[:type] = type if type
     end
     params[:runUrl] = run_url if run_url && !run_url.empty?
-    # Project groups runs on the Builds page — pass the name of the project
-    # being run; its daily runs are listed under that header.
-    # Project, Builds sayfasında koşumları gruplar — koştuğun projenin adını
-    # gönder; günlük koşumları o başlık altında listelenir.
+    # Project is shown next to the run's owner on the Builds page — pass the
+    # name of the project being run.
+    # Project, Builds sayfasında koşumun sahibinin yanında görünür — koştuğun
+    # projenin adını gönder.
     params[:project] = project if project && !project.to_s.empty?
 
     body = request(:get, '/api/v1/autotests', params: params)
     group = body.fetch('group')
     devices = group['devices'] || []
-    raise 'Cihaz ayrılamadı (devices boş döndü)' if devices.empty?
+    raise 'No device captured / Cihaz ayrılamadı' if devices.empty?
 
     { group_id: group.fetch('id'), devices: devices }
   end
 
+  # Put device into automation mode. Android → address for `adb connect`,
+  # iOS → address for the appium:webDriverAgentUrl capability.
+  #
   # Cihazı automation moduna alır.
   # Android → `adb connect <url>` için adres, iOS → appium:webDriverAgentUrl değeri döner.
   def use_device(serial)
@@ -90,12 +93,12 @@ class MercuryClient
     body.fetch('remoteConnectUrl')
   end
 
-  # Release group and all devices inside; run flips to "Finished" on Builds.
-  # Pass result: 'passed' | 'failed' to show a PASSED/FAILED badge on Builds.
+  # Release group and all devices inside; the run ends as "Finished" on Builds,
+  # or as "Passed" / "Failed" with result: 'passed' | 'failed'.
   # Always call from ensure/finally block!
   #
-  # Grubu ve içindeki tüm cihazları bırakır; Builds'de koşum "Finished" olur.
-  # result: 'passed' | 'failed' verilirse Builds'de PASSED/FAILED rozeti görünür.
+  # Grubu ve içindeki tüm cihazları bırakır; koşum Builds'de "Finished" olur,
+  # result: 'passed' | 'failed' verilirse "Passed" ya da "Failed" olur.
   # Her zaman ensure/finally içinde çağır!
   def release(group_id, result: nil)
     return unless group_id
@@ -118,28 +121,6 @@ class MercuryClient
     return unless group_id
 
     request(:put, "/api/v1/builds/#{group_id}/scenarios", body: { scenarios: Array(scenarios) })
-  end
-
-  def device_type(device, requested: nil)
-    requested = requested.to_s.downcase
-    return requested if %w[android ios].include?(requested)
-
-    platform = device['platform'].to_s.downcase
-    return 'ios' if device['ios'] == true || %w[ios tvos].include?(platform)
-    return 'ios' if device['manufacturer'].to_s.casecmp('Apple').zero?
-
-    'android'
-  end
-
-  def device_type(device, requested: nil)
-    requested = requested.to_s.downcase
-    return requested if %w[android ios].include?(requested)
-
-    platform = device['platform'].to_s.downcase
-    return 'ios' if device['ios'] == true || %w[ios tvos].include?(platform)
-    return 'ios' if device['manufacturer'].to_s.casecmp('Apple').zero?
-
-    'android'
   end
 
   def device_type(device, requested: nil)

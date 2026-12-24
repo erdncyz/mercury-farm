@@ -28,8 +28,11 @@ Install [Homebrew](https://brew.sh/) if `brew --version` fails, then:
 ```bash
 brew install --cask docker
 brew install --cask android-platform-tools
-open -a Docker        # wait until Docker Desktop reports that it is running
+open -a Docker
 ```
+
+At its first start, Docker Desktop asks you to accept its terms; you can skip the
+sign-in. Wait until it says that it is running.
 
 In Docker Desktop 4.97 or later, turn on **Settings → Advanced → Allow privileged port forwarding to external machines** and click **Apply**. Mercury's
 address uses the ports 80 and 443, and Docker opens those to the network only
@@ -48,12 +51,14 @@ with this setting. If it is off, `mercury up` says so.
    xcodebuild -runFirstLaunch
    ```
 
-3. In **Xcode → Settings → Accounts**, add the Apple ID of the team that signs
-   WebDriverAgent. A free Apple ID works for a few devices.
+3. In **Xcode → Settings → Apple Accounts** (older versions: **Accounts**), add the
+   Apple ID of the team that signs WebDriverAgent; a free Apple ID works for a few
+   devices. Select the team and create a signing certificate if it has none yet:
+   **Manage Certificates → + → Apple Development**.
 4. Install the host tools:
 
    ```bash
-   brew install libimobiledevice usbmuxd
+   brew install libimobiledevice
    ```
 
    You do not need to install Node.js: the installer puts the version Mercury
@@ -81,13 +86,21 @@ npm deprecation warnings during the install are expected.
 ```
 
 The first run pulls the Docker image and can take several minutes. The command
-ends with `Mercury is running at https://<address>`; that is the address users
+prints `Mercury is running at https://<address>`; that is the address users
 open.
+
+In Docker Desktop, also turn on **Settings → General → Start Docker Desktop when you
+sign in to your computer**. Mercury then comes back by itself after a restart of the
+Mac. For Android devices, run `adb devices` after every restart; the Mac's ADB server
+does not start by itself.
 
 ### Step 4 — Connect devices
 
 - **Android:** follow [Android devices](./android-setup.md). In short: turn on
-  USB debugging and accept the Mac's RSA key on the phone.
+  USB debugging and accept the Mac's RSA key on the phone. Without iOS devices on
+  this Mac, run `~/.mercury-farm/mercury appium` once if you want to run Appium
+  tests. If it asks for Node.js, run the command that it prints, then try again.
+  With iOS devices, `ios-auto` below installs Appium too.
 - **iOS:** follow [iOS devices](./ios-setup.md). In short: trust the Mac, turn
   on Developer Mode, save the WebDriverAgent signing team and run
   `~/.mercury-farm/mercury ios-auto`.
@@ -101,15 +114,21 @@ open.
 ~/.mercury-farm/mercury status
 ```
 
-All Docker services must be `Up`. On an iOS host the end of the output reads:
+All Docker services must be `Up`. On an iOS host the lines after the service
+table read:
 
 ```text
 iOS provider LaunchAgent: running
 WDA signing team: ABCDE12345
+Node.js (iOS provider, Appium): <version>
 iOS 27+ touch input helper: installed
+iOS simulator helper (idb_companion): not installed (simulators off)
 Appium server: running (http://<MERCURY_DOMAIN>/appium)
+Android Appium: ready (SDK <path>, Java <version>)
+Mercury Mac ADB key: trusted for Appium (<fingerprint>)
 ```
 
+With only Android devices, `iOS provider LaunchAgent: not installed` is normal.
 Anything else is covered in [Troubleshooting](./troubleshooting.md).
 
 ### Step 6 — Open the UI and log in
@@ -121,10 +140,11 @@ trusts it. Accept the warning, or remove it for good: run
 prints (download `http://<MERCURY_DOMAIN>/mercury.crt` and trust it once per
 computer).
 
-Mercury starts with mock login: type any name and email. The first user to log
-in on a new installation becomes **admin**; the demo admin is name `Mercury`,
-email `mercury@test.com`. To sign in with your company directory instead, see
-[Sign-in methods](./authentication.md).
+Mercury starts with mock login: type any name and email. A new installation has
+one admin account: the email `mercury@test.com` (name `Mercury`). Sign in with
+that email to manage Mercury. Every other email signs in as a regular user until
+an admin gives it the role under **Settings → Users → Grant admin**. To sign in
+with your company directory instead, see [Sign-in methods](./authentication.md).
 
 ### Where things are
 
@@ -149,6 +169,7 @@ email `mercury@test.com`. To sign in with your company directory instead, see
 | `ios` | Run the iOS provider in the foreground (debugging) |
 | `ios-tunnel install\|status\|uninstall` | Manage the RemoteXPC tunnel for iOS 27+ and tvOS 27+ |
 | `ios-tunnel pair-tv [NAME]` | Pair the tunnel with an [Apple TV](./apple-tv.md) |
+| `samsung-tv ADDRESS` | Connect a [Samsung TV](./smart-tv-tizen.md) for as long as the command runs |
 | `wda-signing [TEAM_ID [BUNDLE_ID]]` | List the Mac's signing teams, or save one |
 | `appium [--uninstall]` | Install or repair the managed Appium server |
 | `cert [FILE]` | Show how to make browsers trust Mercury's certificate |
@@ -181,8 +202,11 @@ komutlar macOS şifrenizi kendileri sorar.
 ```bash
 brew install --cask docker
 brew install --cask android-platform-tools
-open -a Docker        # Docker Desktop çalışıyor diyene kadar bekleyin
+open -a Docker
 ```
+
+Docker Desktop ilk açılışta koşullarını kabul etmenizi ister; giriş adımını
+atlayabilirsiniz. Çalıştığını yazana kadar bekleyin.
 
 Docker Desktop 4.97 ve üstünde **Settings → Advanced → Allow privileged port forwarding to external machines** ayarını açıp **Apply**'a basın.
 Mercury'nin adresi 80 ve 443 portlarını kullanır; Docker bunları ağa yalnızca bu
@@ -201,12 +225,14 @@ ayarla açar. Kapalıysa `mercury up` bunu yazar.
    xcodebuild -runFirstLaunch
    ```
 
-3. **Xcode → Settings → Accounts** bölümüne WebDriverAgent'ı imzalayacak ekibin
-   Apple ID'sini ekleyin. Birkaç cihaz için ücretsiz Apple ID yeterlidir.
+3. **Xcode → Settings → Apple Accounts** (eski sürümlerde **Accounts**) bölümüne
+   WebDriverAgent'ı imzalayacak ekibin Apple ID'sini ekleyin; birkaç cihaz için
+   ücretsiz Apple ID yeterlidir. Ekibi seçin ve henüz yoksa bir imzalama sertifikası
+   oluşturun: **Manage Certificates → + → Apple Development**.
 4. Host araçlarını kurun:
 
    ```bash
-   brew install libimobiledevice usbmuxd
+   brew install libimobiledevice
    ```
 
    Node.js kurmanız gerekmez: kurulum, Mercury'nin çalıştığı sürümü
@@ -234,13 +260,22 @@ sırasındaki npm deprecation uyarıları normaldir.
 ```
 
 İlk çalıştırma Docker image'ını indirir ve birkaç dakika sürebilir. Komut
-`Mercury is running at https://<adres>` satırıyla biter; kullanıcıların açacağı
+`Mercury is running at https://<adres>` satırını yazar; kullanıcıların açacağı
 adres budur.
+
+Docker Desktop'ta ayrıca **Settings → General → Start Docker Desktop when you sign in
+to your computer** ayarını açın. Böylece Mac yeniden başladığında Mercury kendiliğinden
+geri gelir. Android cihazlar için her yeniden başlatmadan sonra `adb devices`
+çalıştırın; Mac'in ADB sunucusu kendiliğinden açılmaz.
 
 ### Adım 4 — Cihazları bağla
 
 - **Android:** [Android cihazlar](./android-setup.md#türkçe) rehberini izleyin.
   Kısaca: USB hata ayıklamayı açın ve telefonda Mac'in RSA anahtarını kabul edin.
+  Bu Mac'te iOS cihaz yoksa ve Appium testi çalıştıracaksanız bir kez
+  `~/.mercury-farm/mercury appium` çalıştırın. Node.js isterse yazdırdığı komutu
+  çalıştırıp yeniden deneyin. iOS cihaz varsa Appium'u aşağıdaki `ios-auto` da
+  kurar.
 - **iOS:** [iOS cihazlar](./ios-setup.md#türkçe) rehberini izleyin. Kısaca:
   Mac'e güvenin, Geliştirici Modu'nu açın, WebDriverAgent imzalama ekibini
   kaydedin ve `~/.mercury-farm/mercury ios-auto` çalıştırın.
@@ -254,16 +289,23 @@ adres budur.
 ~/.mercury-farm/mercury status
 ```
 
-Tüm Docker servisleri `Up` olmalıdır. iOS host'unda çıktının sonu şöyledir:
+Tüm Docker servisleri `Up` olmalıdır. iOS host'unda servis tablosundan sonraki
+satırlar şöyledir:
 
 ```text
 iOS provider LaunchAgent: running
 WDA signing team: ABCDE12345
+Node.js (iOS provider, Appium): <sürüm>
 iOS 27+ touch input helper: installed
+iOS simulator helper (idb_companion): not installed (simulators off)
 Appium server: running (http://<MERCURY_DOMAIN>/appium)
+Android Appium: ready (SDK <yol>, Java <sürüm>)
+Mercury Mac ADB key: trusted for Appium (<parmak izi>)
 ```
 
-Farklı bir sonuç için [Sorun giderme](./troubleshooting.md#türkçe)'ye bakın.
+Yalnızca Android cihazlarınız varsa `iOS provider LaunchAgent: not installed`
+satırı normaldir. Başka bir sonuç için
+[Sorun giderme](./troubleshooting.md#türkçe)'ye bakın.
 
 ### Adım 6 — Arayüzü aç ve giriş yap
 
@@ -275,9 +317,11 @@ uyarır. Uyarıyı kabul edin ya da kalıcı olarak kaldırın: Mercury Mac'inde
 kez güvenilir olarak ekleyin).
 
 Mercury ilk kurulumda mock giriş kullanır: herhangi bir ad ve e-posta yazın.
-Yeni bir kurulumda ilk giriş yapan kullanıcı **admin** olur; demo admin adı
-`Mercury`, e-postası `mercury@test.com`'dur. Şirket diziniyle (LDAP) giriş
-için [Giriş yöntemleri](./authentication.md#türkçe)'ne bakın.
+Yeni kurulumda tek bir admin hesabı vardır: e-postası `mercury@test.com` (adı
+`Mercury`). Mercury'yi yönetmek için bu e-postayla giriş yapın. Diğer her e-posta
+normal kullanıcı olarak girer; admin yetkisini bir admin
+**Settings → Users → Grant admin** ile verir. Şirket diziniyle (LDAP) giriş için
+[Giriş yöntemleri](./authentication.md#türkçe)'ne bakın.
 
 ### Dosyalar nerede
 
@@ -302,6 +346,7 @@ için [Giriş yöntemleri](./authentication.md#türkçe)'ne bakın.
 | `ios` | iOS provider'ı ön planda çalıştırır (hata ayıklama) |
 | `ios-tunnel install\|status\|uninstall` | iOS 27+ ve tvOS 27+ için RemoteXPC tünelini yönetir |
 | `ios-tunnel pair-tv [AD]` | Tüneli bir [Apple TV](./apple-tv.md#türkçe) ile eşleştirir |
+| `samsung-tv ADRES` | Komut çalıştığı sürece bir [Samsung TV](./smart-tv-tizen.md#türkçe) bağlar |
 | `wda-signing [TEAM_ID [BUNDLE_ID]]` | Mac'teki imzalama ekiplerini listeler veya birini kaydeder |
 | `appium [--uninstall]` | Yönetilen Appium sunucusunu kurar veya onarır |
 | `cert [DOSYA]` | Tarayıcıların Mercury sertifikasına nasıl güveneceğini gösterir |

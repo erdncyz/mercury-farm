@@ -16,7 +16,7 @@ cable is needed. It shows their picture and controls them with the keys of the r
 | Opening and closing apps | Yes | Yes |
 | Installing an app | `.ipk`, with LG's Developer Mode | `.zip`, with Roku's developer mode |
 | Log of that app | No | Yes |
-| Restarting the device | No | From Roku OS 15.0.4 on |
+| Restarting the device | No | From Roku OS 15.0.4 on, with its developer mode |
 | Appium, remote debugging | No | No |
 
 > Tried with stand-in TVs only, not on a real LG TV or Roku yet.
@@ -137,7 +137,7 @@ kablo gerekmez. Görüntülerini gösterir, onları kumanda tuşlarıyla kontrol
 | Uygulama açma ve kapatma | Var | Var |
 | Uygulama yükleme | `.ipk`, LG'nin Developer Mode'u ile | `.zip`, Roku'nun geliştirici modu ile |
 | O uygulamanın logu | Yok | Var |
-| Cihazı yeniden başlatma | Yok | Roku OS 15.0.4 ve üstünde |
+| Cihazı yeniden başlatma | Yok | Roku OS 15.0.4 ve üstünde, geliştirici modu ile |
 | Appium, uzaktan hata ayıklama | Yok | Yok |
 
 > Yalnızca taklit TV'lerle denendi, henüz gerçek bir LG TV veya Roku'da denenmedi.
@@ -196,9 +196,9 @@ Bunları ayarlamadıysanız `=` ile birlikte silin. Birden fazla TV'yi virgülle
 ### Adım 4 — LG TV'de Mercury'yi kabul et
 
 LG TV bağlantıya izin verilsin mi diye sorar. TV'nin kendi kumandasıyla kabul edin; bir
-kez yeterlidir. O zamana kadar **Devices** sayfasında TV'nin üzerinde **TV'de Mercury'ye
-izin verin** yazar. Kimse cevap vermezse Mercury bir dakika sonra, ardından giderek
-seyrekleşen aralıklarla yeniden sorar.
+kez yeterlidir. O zamana kadar **Devices** sayfasında TV'nin üzerinde **Accept Mercury
+on the TV** (*TV'de Mercury'ye izin verin*) yazar. Kimse cevap vermezse Mercury bir
+dakika sonra, ardından giderek seyrekleşen aralıklarla yeniden sorar.
 
 ### Adım 5 — TV'yi aç
 
@@ -234,11 +234,11 @@ Bir TV'nin neden **Devices** sayfasında olmadığı provider'ın logunda yazar:
 
 | Gördüğünüz | Yapılacak |
 |---|---|
-| Log: `It does not answer` | TV'yi açın, adresini karşılaştırın, Mac ile aynı ağa bağlayın. LG TV: ağ ayarlarında **LG Connect Apps**'i açın. Mac: **System Settings → Privacy & Security → Local Network** listesinde **Docker** varsa açın. |
+| Log: `It does not answer` | TV'yi açın, adresini karşılaştırın, Mac ile aynı ağa bağlayın. LG TV: ağ ayarlarında **LG Connect Apps**'i açın. Mac: **Sistem Ayarları → Gizlilik ve Güvenlik → Yerel Ağ** listesinde **Docker** varsa açın. |
 | Log: `Mercury was refused on the TV` | TV'yi kapatıp açın, sonra soruyu kabul edin. |
-| **Bu Roku komut kabul etmiyor** | **Network access** ayarını 1. adımdaki gibi yapın, sonra Roku'yu yeniden açın. |
-| Roku'da **Bu TV görüntü paylaşmıyor** | Eksik olan altındaki satırda yazar: geliştirici modu (1. adım) ya da parolası (2. adım). |
-| LG TV'de **Bu TV görüntü paylaşmıyor** | Bu TV, Mercury'nin görüntü almasına izin vermiyor. Kumanda yine de çalışır. |
+| **This Roku takes no commands** (*Bu Roku komut kabul etmiyor*) | **Network access** ayarını 1. adımdaki gibi yapın, sonra Roku'yu yeniden açın. |
+| Roku'da **This TV shares no picture** (*Bu TV görüntü paylaşmıyor*) | Eksik olan altındaki satırda yazar: geliştirici modu (1. adım) ya da parolası (2. adım). |
+| LG TV'de **This TV shares no picture** (*Bu TV görüntü paylaşmıyor*) | Bu TV, Mercury'nin görüntü almasına izin vermiyor. Kumanda yine de çalışır. |
 | LG TV'ye yükleme **Key Server**, passphrase ya da **Developer Mode** ile ilgili bir yazıyla başarısız oluyor | Developer Mode uygulamasını açın, **Key Server**'ı açın ve passphrase'i 2. adımla karşılaştırın. Değiştirdiyseniz 3. adımı tekrarlayın. |
 
 > **Güvenlik:** Roku yalnızca Mercury'den değil, ağındaki herkesten komut alır.

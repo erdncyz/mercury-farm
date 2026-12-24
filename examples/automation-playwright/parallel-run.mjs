@@ -1,6 +1,6 @@
 // ============================================================================
 // PARALLEL RUN — reserve N devices in one group, drive each concurrently
-// (Promise.all), release the group once at the end.
+// (Promise.allSettled), release the group once at the end.
 //
 // Usage:
 //   export MERCURY_BASE_URL=... MERCURY_TOKEN=...
@@ -10,7 +10,7 @@
 //
 // ============================================================================
 // ÇOKLU (PARALEL) KOŞUM — N cihazı tek grupta ayır, hepsini eşzamanlı sür
-// (Promise.all), sonunda grubu tek seferde bırak.
+// (Promise.allSettled), sonunda grubu tek seferde bırak.
 // Tekli koşum için: single-run.mjs · iOS için Appium örneklerine bak.
 import {MercuryClient, adbConnect, envSerials} from './mercury-client.mjs'
 

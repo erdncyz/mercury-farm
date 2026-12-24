@@ -30,6 +30,5 @@
     "./lib/types/**/*.d.ts",
     "./lib/**/*.ts"
   ],
-  "exclude": ["node_modules/**"],
-  "verbose": true
+  "exclude": ["node_modules/**"]
 }

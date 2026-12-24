@@ -95,7 +95,7 @@ install_tunnel() {
     node_bin="$own_node/current/bin/node"
   fi
   if [[ -z "$node_bin" ]]; then
-    echo "Node.js is required. Install it with: brew install node" >&2
+    echo "Node.js is required. Install Mercury's own: bash \"$PROJECT_DIR/scripts/node-runtime.sh\" install" >&2
     exit 1
   fi
   if ! "$node_bin" -e '
@@ -188,7 +188,7 @@ PLIST
   for _ in $(seq 1 30); do
     if curl -fsS --max-time 2 "$REGISTRY_URL" >/dev/null 2>&1; then
       tunnel_status
-      # Device workers that already fell back to MJPEG pick the tunnel up on restart.
+      # Device workers that started without the tunnel pick it up on restart.
       if launchctl print "gui/$(id -u)/${PROVIDER_LABEL}" >/dev/null 2>&1; then
         echo "Restarting the iOS provider to use the native screen stream..."
         launchctl kickstart -k "gui/$(id -u)/${PROVIDER_LABEL}" || true
@@ -205,11 +205,11 @@ uninstall_tunnel() {
   sudo launchctl bootout "system/${LABEL}" >/dev/null 2>&1 || true
   sudo rm -f "$PLIST_PATH"
   sudo rm -rf "$TUNNEL_DIR"
-  echo "iOS tunnel removed. iOS 27 devices fall back to WDA MJPEG screen capture."
+  echo "iOS tunnel removed. iOS 27+ and tvOS 27+ devices show no screen without it."
 }
 
 # Installs or updates the tunnel when it is missing, outdated or not running.
-# Never fails: without the tunnel iOS 27 devices still stream over WDA MJPEG.
+# Never fails: Mercury goes on without the tunnel, but iOS 27+ devices then show no screen.
 ensure_tunnel() {
   if [[ "$(uname -s)" != "Darwin" ]]; then
     return 0
@@ -237,7 +237,7 @@ ensure_tunnel() {
   fi
 
   echo "The iOS tunnel ${reason}. iOS 27+ devices need it for the native screen stream."
-  local until_then="iOS 27+ devices use WDA MJPEG screen capture"
+  local until_then="iOS 27+ and tvOS 27+ devices show no screen"
   if registry_running; then
     until_then="the installed one keeps running"
   fi
@@ -250,7 +250,7 @@ ensure_tunnel() {
   # A separate process, so set -e still stops the install at the first failure.
   if ! /bin/bash "$SCRIPT_DIR/ios-tunnel.sh" install; then
     echo "WARNING: The iOS tunnel could not be installed. Run 'mercury ios-tunnel install' to retry;" >&2
-    echo "         until then iOS 27+ devices use WDA MJPEG screen capture." >&2
+    echo "         until then iOS 27+ and tvOS 27+ devices show no screen." >&2
   fi
   return 0
 }

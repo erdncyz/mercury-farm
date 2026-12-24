@@ -1,6 +1,6 @@
 # ==============================================================================
 # PASSING EXAMPLE TEST — opens the Settings app, taps into a sub-screen,
-# verifies it, finishes with PASS (exit 0). Run flips to "Finished" on Builds.
+# verifies it, finishes with PASS (exit 0). The run ends as "Passed" on Builds.
 #
 # Usage:
 #   gem install appium_lib_core
@@ -10,7 +10,7 @@
 #
 # ==============================================================================
 # BAŞARILI ÖRNEK TEST — Ayarlar uygulamasını açar, bir alt ekrana (iOS'ta
-# "Genel") girer, doğrular ve PASS ile biter (exit 0). Builds'de "Finished".
+# "Genel") girer, doğrular ve PASS ile biter (exit 0). Koşum Builds'de "Passed" olur.
 #
 # Çalıştırma:
 #   gem install appium_lib_core

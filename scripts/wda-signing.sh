@@ -52,7 +52,8 @@ if [ $# -eq 0 ]; then
     echo "Teams of this Mac's Apple Development certificates:"
     echo "$teams"
   else
-    echo "No Apple Development certificate found. Sign in to Xcode > Settings > Accounts with an Apple ID first."
+    echo "No Apple Development certificate found. In Xcode > Settings > Apple Accounts (older versions: Accounts),"
+    echo "add your Apple ID, select your team and choose Manage Certificates > + > Apple Development."
   fi
   echo "Save one with: ~/.mercury-farm/mercury wda-signing TEAM_ID [BUNDLE_ID]"
   exit 0

@@ -34,7 +34,7 @@ for node_dir in "${MERCURY_HOME:-$HOME/.mercury-farm}/node/current/bin" /opt/hom
     break
   fi
 done
-command -v npm >/dev/null || { echo "Node.js 26 with npm is required. Install it: bash $ROOT/scripts/node-runtime.sh install" >&2; exit 1; }
+command -v npm >/dev/null || { echo "Node.js 26 with npm is required. Install it: bash \"$ROOT/scripts/node-runtime.sh\" install" >&2; exit 1; }
 
 mkdir -p "$APPIUM_HOME"
 cd "$APPIUM_HOME"

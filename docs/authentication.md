@@ -68,8 +68,12 @@ In scripts, give the password in `MERCURY_LDAP_BIND_PASSWORD` instead of
 
 ### Who is an admin
 
-Without an admin setting, every LDAP user signs in as a regular user and nobody
-can open the admin pages. Choose at least one:
+With the default sign-in, the only admin of a new installation is the user who
+signs in with the email `mercury@test.com`. An admin makes other users admins
+under **Settings → Users** with **Grant admin**.
+
+With LDAP and without an admin setting, every user signs in as a regular user and
+nobody can open the admin pages. Choose at least one:
 
 | Option | How it works | Best for |
 |---|---|---|
@@ -241,7 +245,11 @@ ortam değişkeniyle verin.
 
 ### Kim admin olur
 
-Admin ayarı yapılmazsa tüm LDAP kullanıcıları normal kullanıcı olarak girer ve
+Varsayılan girişte yeni bir kurulumun tek admini, `mercury@test.com` e-postasıyla
+giriş yapan kullanıcıdır. Adminler başkalarını **Settings → Users** altında
+**Grant admin** ile admin yapar.
+
+LDAP'ta admin ayarı yapılmazsa tüm kullanıcılar normal kullanıcı olarak girer ve
 kimse admin sayfalarını açamaz. En az birini seçin:
 
 | Seçenek | Nasıl çalışır | Ne zaman |
