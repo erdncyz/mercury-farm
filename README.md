@@ -45,9 +45,10 @@
 
 ### What you get
 
-- **Live control** of USB-connected Android phones, Android TVs, iPhones, iPads
-  and iOS simulators from any browser: screen, touch, keyboard, app install,
-  deep links, clipboard, booking.
+- **Live control** from any browser of Android phones, iPhones and iPads over
+  USB, Android TVs over USB or the network, Apple TVs, LG TVs and Rokus over
+  the network (experimental) and iOS simulators: screen, touch or remote keys,
+  keyboard, app install, deep links, clipboard, booking.
 - **Appium without installing Appium**: an Appium Inspector tab per device and
   a managed Appium server at `http://<MERCURY_DOMAIN>/appium` for tests, for
   both iOS and Android.
@@ -78,6 +79,8 @@ cables.
 brew install --cask docker android-platform-tools
 open -a Docker      # wait until Docker Desktop says it is running
 ```
+
+In Docker Desktop 4.97 or later, turn on **Settings → Advanced → Allow privileged port forwarding to external machines** and click **Apply**. Without it, nobody can open Mercury.
 
 For iPhones/iPads, also install **Xcode** from the App Store, open it once, and
 add your Apple ID in **Xcode → Settings → Accounts**. Then:
@@ -116,9 +119,13 @@ for the iOS 27+ screen. Type it in the Terminal; nothing is shown while you type
 |---|---|
 | Android | Turn on **Developer options → USB debugging**, plug it in and tap **Allow** on *Allow USB debugging?* (tick *Always allow*). Xiaomi/HyperOS: also turn on **Install via USB** and **USB debugging (Security settings)**. |
 | iPhone/iPad | Tap **Trust**, turn on **Settings → Privacy & Security → Developer Mode**, set **Auto-Lock → Never**. |
+| Apple TV | No cable: pair it over the network once, as in [Apple TV](./docs/apple-tv.md) (experimental). |
+| Samsung TV | No cable and no live screen: turn on its developer mode, as in [Samsung TV](./docs/smart-tv-tizen.md) (experimental). |
+| LG TV, Roku | No cable: add its address to Mercury's settings, as in [LG TV and Roku](./docs/lg-roku.md) (experimental). |
 
 Details: [Android devices](./docs/android-setup.md) ·
-[iOS devices](./docs/ios-setup.md).
+[iOS devices](./docs/ios-setup.md) ·
+[Apple TV](./docs/apple-tv.md).
 
 **5. Check and open:**
 
@@ -167,6 +174,10 @@ company computers at once.
 | Android | Smooth live video |
 | iPhone/iPad with **iOS 27 or later** | Smooth live video, up to 60 fps |
 | iPhone/iPad **below iOS 27** | About 15–20 fps |
+| Apple TV with **tvOS 27 or later** | Live video, up to 60 fps |
+| Apple TV **below tvOS 27** | Screenshots, slower than an iPhone at 4K |
+| LG TV | About 2 pictures a second |
+| Roku | About 1 picture a second, only of the app installed from Mercury |
 
 Below iOS 27, iOS offers no live screen to Mercury, so it takes screenshots
 through WebDriverAgent; updating the device to iOS 27 is the real fix. Over a
@@ -176,7 +187,7 @@ VPN or Wi-Fi, short stutters come from the network, not from Mercury.
 
 | You see | Do this |
 |---|---|
-| Android shows **Unauthorized** | Unlock it and tap **Allow** on the USB debugging prompt. No prompt: unplug, replug, or revoke USB debugging authorizations and try again. |
+| **Allow USB debugging on the device** | Unlock it and tap **Allow** on its question. No prompt: unplug, replug, or revoke USB debugging authorizations and try again. |
 | Android device missing | Use a data cable and a powered hub; run `adb devices`. |
 | iPhone stays **Preparing** | Save a signing team (step 3) and keep the device unlocked. |
 | iPhone missing | Tap **Trust** again and turn on Developer Mode; run `xcrun devicectl list devices`. |
@@ -211,7 +222,10 @@ This updates the web app, Android, the iOS provider and Appium together. If
 | [Installation](./docs/getting-started.md) | [iOS devices](./docs/ios-setup.md) (iOS 27+ and older) | [Appium and Appium Inspector](./docs/appium-integration.md) |
 | [Update and roll back](./docs/update.md) | [Android devices](./docs/android-setup.md) | [Automation API (CI)](./docs/automation-api.md) |
 | [Troubleshooting](./docs/troubleshooting.md) | [Hardware and network](./docs/hardware.md) | [Parallel runs](./docs/parallel-execution.md) |
-| [All documentation](./docs/index.md) | [Screen streaming](./docs/streaming.md) | [AI assistants (MCP)](./docs/mcp.md) |
+| [All documentation](./docs/index.md) | [Apple TV](./docs/apple-tv.md) (experimental) | [AI assistants (MCP)](./docs/mcp.md) |
+| | [Samsung TV](./docs/smart-tv-tizen.md) (experimental) | |
+| | [LG TV and Roku](./docs/lg-roku.md) (experimental) | |
+| | [Screen streaming](./docs/streaming.md) | |
 
 ### Security
 
@@ -230,9 +244,11 @@ of `~/.mercury-farm/mercury status`.
 
 ### Neler sunar
 
-- USB ile bağlı Android telefon, Android TV, iPhone, iPad ve iOS simülatörlerinin
-  herhangi bir tarayıcıdan **canlı kontrolü**: ekran, dokunma, klavye, uygulama
-  yükleme, deep link, pano, rezervasyon.
+- USB ile bağlı Android telefon, iPhone ve iPad'lerin, USB veya ağ üzerinden
+  Android TV'lerin, ağ üzerinden Apple TV, LG TV ve Roku'ların (deneysel) ve
+  iOS simülatörlerinin herhangi bir tarayıcıdan **canlı kontrolü**: ekran,
+  dokunma veya kumanda tuşları, klavye, uygulama yükleme, deep link, pano,
+  rezervasyon.
 - **Appium kurmadan Appium**: her cihazda Appium Inspector sekmesi ve testler
   için `http://<MERCURY_DOMAIN>/appium` adresinde yönetilen Appium sunucusu;
   iOS ve Android için.
@@ -263,6 +279,8 @@ Mercury kendisi kurar. Hub ve kablolar için
 brew install --cask docker android-platform-tools
 open -a Docker      # Docker Desktop çalışıyor diyene kadar bekleyin
 ```
+
+Docker Desktop 4.97 ve üstünde **Settings → Advanced → Allow privileged port forwarding to external machines** ayarını açıp **Apply**'a basın. Kapalıyken Mercury'yi kimse açamaz.
 
 iPhone/iPad için ayrıca App Store'dan **Xcode**'u kurun, bir kez açın ve
 **Xcode → Settings → Accounts** bölümüne Apple ID'nizi ekleyin. Sonra:
@@ -301,9 +319,13 @@ bir kez sorar. Terminal'e yazın; yazarken ekranda bir şey görünmez.
 |---|---|
 | Android | **Geliştirici seçenekleri → USB hata ayıklama**'yı açın, takın ve *USB hata ayıklamaya izin verilsin mi?* sorusunda **İzin ver**'e dokunun (*Her zaman izin ver*'i işaretleyin). Xiaomi/HyperOS: ayrıca **USB üzerinden yükle** ve **USB hata ayıklama (Güvenlik ayarları)** açık olmalı. |
 | iPhone/iPad | **Güven**'e dokunun, **Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu**'nu açın, **Otomatik Kilit → Asla** yapın. |
+| Apple TV | Kablo gerekmez: [Apple TV](./docs/apple-tv.md#türkçe) (deneysel) rehberindeki gibi ağ üzerinden bir kez eşleştirin. |
+| Samsung TV | Kablo gerekmez, canlı ekran yoktur: [Samsung TV](./docs/smart-tv-tizen.md#türkçe) (deneysel) rehberindeki gibi geliştirici modunu açın. |
+| LG TV, Roku | Kablo gerekmez: [LG TV ve Roku](./docs/lg-roku.md#türkçe) (deneysel) rehberindeki gibi adresini Mercury'nin ayarlarına ekleyin. |
 
 Ayrıntılar: [Android cihazlar](./docs/android-setup.md#türkçe) ·
-[iOS cihazlar](./docs/ios-setup.md#türkçe).
+[iOS cihazlar](./docs/ios-setup.md#türkçe) ·
+[Apple TV](./docs/apple-tv.md#türkçe).
 
 **5. Kontrol edin ve açın:**
 
@@ -353,6 +375,10 @@ dağıtabilir.
 | Android | Akıcı canlı görüntü |
 | **iOS 27 ve üstü** iPhone/iPad | Akıcı canlı görüntü, 60 fps'e kadar |
 | **iOS 27 altı** iPhone/iPad | Yaklaşık 15–20 fps |
+| **tvOS 27 ve üstü** Apple TV | Canlı görüntü, 60 fps'e kadar |
+| **tvOS 27 altı** Apple TV | Ekran görüntüleri, 4K'da iPhone'dan yavaş |
+| LG TV | Saniyede yaklaşık 2 kare |
+| Roku | Saniyede yaklaşık 1 kare, yalnızca Mercury'den yüklenen uygulamada |
 
 iOS 27 altında iOS, Mercury'ye canlı ekran vermez; bu yüzden ekran
 WebDriverAgent üzerinden ekran görüntüsü alınarak gösterilir. Asıl çözüm cihazı
@@ -363,7 +389,7 @@ Mercury'den değil ağdan kaynaklanır.
 
 | Gördüğünüz | Yapılacak |
 |---|---|
-| Android **Unauthorized** görünüyor | Kilidini açıp USB hata ayıklama sorusunda **İzin ver**'e dokunun. Soru gelmiyorsa çıkarıp yeniden takın veya USB hata ayıklama yetkilerini iptal edip tekrar deneyin. |
+| **Cihazda USB hata ayıklamaya izin verin** | Kilidini açıp ekranındaki soruda **İzin ver**'e dokunun. Soru gelmiyorsa çıkarıp yeniden takın veya USB hata ayıklama yetkilerini iptal edip tekrar deneyin. |
 | Android cihaz yok | Veri kablosu ve güç destekli hub kullanın; `adb devices` çalıştırın. |
 | iPhone **Preparing**'de kalıyor | İmzalama ekibini kaydedin (3. adım) ve cihazın kilidini açık tutun. |
 | iPhone yok | Yeniden **Güven**'e dokunun ve Geliştirici Modu'nu açın; `xcrun devicectl list devices` çalıştırın. |
@@ -398,7 +424,10 @@ Web uygulamasını, Android'i, iOS provider'ı ve Appium'u birlikte günceller.
 | [Kurulum](./docs/getting-started.md#türkçe) | [iOS cihazlar](./docs/ios-setup.md#türkçe) (iOS 27+ ve eski) | [Appium ve Appium Inspector](./docs/appium-integration.md#türkçe) |
 | [Güncelleme ve geri dönüş](./docs/update.md#türkçe) | [Android cihazlar](./docs/android-setup.md#türkçe) | [Automation API (CI)](./docs/automation-api.md#türkçe) |
 | [Sorun giderme](./docs/troubleshooting.md#türkçe) | [Donanım ve ağ](./docs/hardware.md#türkçe) | [Paralel koşum](./docs/parallel-execution.md#türkçe) |
-| [Tüm dokümantasyon](./docs/index.md#türkçe) | [Görüntü akışı](./docs/streaming.md#türkçe) | [Yapay zekâ asistanları (MCP)](./docs/mcp.md#türkçe) |
+| [Tüm dokümantasyon](./docs/index.md#türkçe) | [Apple TV](./docs/apple-tv.md#türkçe) (deneysel) | [Yapay zekâ asistanları (MCP)](./docs/mcp.md#türkçe) |
+| | [Samsung TV](./docs/smart-tv-tizen.md#türkçe) (deneysel) | |
+| | [LG TV ve Roku](./docs/lg-roku.md#türkçe) (deneysel) | |
+| | [Görüntü akışı](./docs/streaming.md#türkçe) | |
 
 ### Güvenlik
 

@@ -52,6 +52,7 @@ public final class AppiumSession {
         System.out.printf("Reserved / Ayrıldı: %s (%s) — group=%s%n",
             serial, device.get("model").getAsString(), groupId);
 
+        boolean passed = false;
         try {
             // 2) Automation mode + connect address / Automation modu + bağlantı adresi
             String remote = client.useDevice(serial);
@@ -71,7 +72,11 @@ public final class AppiumSession {
                 driver = new IOSDriver(appiumUrl, options);
             }
             else {
-                Adb.connect(remote);
+                // Mercury's Appium (http://YOUR_DOMAIN/appium) runs adb connect by itself.
+                // Mercury'nin Appium'u (http://YOUR_DOMAIN/appium) adb connect'i kendisi yapar.
+                if (!appiumUrl.getPath().startsWith("/appium")) {
+                    Adb.connect(remote);
+                }
                 UiAutomator2Options options = new UiAutomator2Options()
                     .setUdid(remote)
                     .setNewCommandTimeout(Duration.ofSeconds(300))
@@ -83,6 +88,7 @@ public final class AppiumSession {
             driver.manage().timeouts().implicitlyWait(Duration.ofSeconds(10));
             try {
                 body.run(driver, type);
+                passed = true;
             }
             finally {
                 driver.quit();
@@ -90,7 +96,7 @@ public final class AppiumSession {
         }
         finally {
             // 4) ALWAYS release / Test patlasa bile HER DURUMDA bırakılır
-            client.release(groupId);
+            client.release(groupId, passed);
             System.out.println("Released group / Grup bırakıldı: " + groupId);
         }
     }

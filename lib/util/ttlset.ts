@@ -24,11 +24,11 @@ class TTLSet extends EventEmitter {
     }
 
     bump(value: string, time: number, flags?: any) {
-        const item =
-            this.remove(this.mapping[value]) ||
-            this.create(value, this.tail, flags)
-
+        const item = this.remove(this.mapping[value]) || this.create(value, flags)
         item.time = time || Date.now()
+
+        // Behind all others, whether it is new or not: the first one is the one that was silent the longest.
+        item.prev = this.tail
         this.tail = item
         if (item.prev) {
             item.prev.next = item
@@ -60,7 +60,7 @@ class TTLSet extends EventEmitter {
         const now = Date.now()
         let item: TTLItem | null
         while ((item = this.head)) {
-            if (now - item.time > this.ttl) {
+            if (now - item.time >= this.ttl) {
                 this._drop(item, 0)
             }
             else {
@@ -70,8 +70,8 @@ class TTLSet extends EventEmitter {
         this.scheduleCheck()
     }
 
-    private create(value: string, prev: TTLItem | null, flags: any) {
-        const item = new TTLItem(value, 0, prev, null)
+    private create(value: string, flags: any) {
+        const item = new TTLItem(value, 0, null, null)
         this.mapping[value] = item
         if ((flags & TTLSet.SILENT) !== TTLSet.SILENT) {
             this.emit('insert', value)

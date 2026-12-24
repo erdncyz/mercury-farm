@@ -6,21 +6,28 @@ import srv from '../../util/srv.js'
 import * as zmqutil from '../../util/zmqutil.js'
 import {ChildProcess} from 'node:child_process'
 import ADBObserver, {ADBDevice} from './ADBObserver.js'
+import {isUnwantedRemote, keepNetworkDevicesConnected, parseNetworkDevices} from './network-devices.js'
 import {
     DeviceRegisteredMessage,
     DeviceAbsentMessage,
     DeviceLogMessage,
     DeviceIntroductionMessage,
     ProviderMessage,
+    DeviceStatus,
     DeviceStatusMessage
 } from '../../wire/wire.js'
 import {ProcessManager, ResourcePool} from '../../util/ProcessManager.js'
+import {parseTvs, watchTvs} from './tvs.js'
+import {speakForWaitingDevices} from './waiting-devices.js'
 
 // Device-specific context for process management
 interface DeviceContext {
     device: ADBDevice
     resolveRegister?: () => void
     register: Promise<void>
+
+    /** The attempt to get a worker for the device that goes on; the ones before it are over */
+    attempt?: symbol
 }
 
 type DeviceHandler = (device: ADBDevice, oldType?: ADBDevice['type']) => any | Promise<any>
@@ -31,7 +38,10 @@ export interface Options {
     adbPort: number
     ports: number[]
     allowRemote: boolean
+    /** Comma-separated host[:port] addresses of devices to reach over the network */
+    networkDevices?: string
     killTimeout: number
+    heartbeatInterval: number
     deviceType: string
     endpoints: {
         push: string[]
@@ -39,6 +49,13 @@ export interface Options {
     }
     filter: (serial: string) => boolean
     fork: (serial: string, ports: number[]) => ChildProcess
+    /** LG and Roku TVs, as comma-separated addresses, each with "=" and its developer secret after it */
+    tvs?: {
+        settings: {webos?: string, roku?: string}
+        dataDir: string
+        ports?: object
+        fork: Parameters<typeof watchTvs>[0]['fork']
+    }
 }
 
 export default async (options: Options): Promise<void> => {
@@ -53,6 +70,11 @@ export default async (options: Options): Promise<void> => {
     if (options.adbHost.includes(':')) {
         log.error('Please specify adbHost without port')
         lifecycle.fatal()
+    }
+
+    const networkDevices = parseNetworkDevices(options.networkDevices)
+    for (const address of networkDevices.invalid) {
+        log.error('Ignoring network device "%s": expected an address like 192.168.1.50 or 192.168.1.50:5555', address)
     }
 
     const solo = wireutil.makePrivateChannel()
@@ -114,6 +136,10 @@ export default async (options: Options): Promise<void> => {
                 priority: error.name === 'ExitError' ? 7 : 6,
                 tag: 'provider', identifier: id, message: 'Device worker failed: ' + error.message
             })])
+            // The next worker starts without the session of this one, and Mercury may have forgotten the device.
+            if (error.name === 'ExitError') {
+                register(context.device)
+            }
         },
         onCleanup: (id, context) => {
             // Resolve register if pending
@@ -133,9 +159,27 @@ export default async (options: Options): Promise<void> => {
         resourcePool: portPool
     })
 
+    const {tvs: tvList, invalid: invalidTvs} = parseTvs(options.tvs?.settings || {})
+    for (const address of invalidTvs) {
+        log.error('Ignoring TV "%s": expected an address without a port, like 192.168.1.60 or 192.168.1.60=password', address)
+    }
+    const tvs = options.tvs && tvList.length > 0 ? watchTvs({
+        tvs: tvList,
+        dataDir: options.tvs.dataDir,
+        name: options.name,
+        solo,
+        push,
+        portPool,
+        fork: options.tvs.fork,
+        ports: options.tvs.ports,
+        killTimeout: options.killTimeout,
+        log: logger.createLogger('provider:tvs')
+    }) : null
+
     // Handle device registration messages
     sub.on('message', new WireRouter()
         .on(DeviceRegisteredMessage, (channel, message: {serial: string}) => {
+            tvs?.onRegistered(message.serial)
             const process = processManager.get(message.serial)
             process?.context?.resolveRegister?.()
         })
@@ -166,8 +210,8 @@ export default async (options: Options): Promise<void> => {
                 log.warn('ADB lists a weird device: "%s"', device.serial)
                 return false
             }
-            if (!options.allowRemote && device.serial.includes(':')) {
-                log.info('Filtered out remote device "%s", use --allow-remote to override', device.serial)
+            if (isUnwantedRemote(device.serial, {allowRemote: options.allowRemote, serials: networkDevices.serials})) {
+                log.info('Filtered out remote device "%s"; to use it, add its address to MERCURY_ADB_NETWORK_DEVICES', device.serial)
                 return false
             }
             if (options.filter && !options.filter(device.serial)) {
@@ -189,8 +233,8 @@ export default async (options: Options): Promise<void> => {
     }
 
     // Tell others we found a device
-    const register = (device: ADBDevice) => new Promise<void>(
-        async(resolve, reject) => {
+    const register = (device: ADBDevice) => {
+        const registered = new Promise<void>((resolve, reject) => {
             push.send([
                 wireutil.global,
                 wireutil.pack(DeviceIntroductionMessage, {
@@ -217,56 +261,72 @@ export default async (options: Options): Promise<void> => {
                     resolve()
                 }
             })
-        }
-    )
+        })
+        // Nobody waits for the registration of a device that changes meanwhile and is registered again.
+        registered.catch(() => {})
+        return registered
+    }
 
-    const startDeviceWork = async(device: ADBDevice, restart = false, reregister = false) => {
-        if (!processManager.has(device.serial)) return stats(false)
+    const tellStatus = (device: ADBDevice) => push.send([
+        wireutil.global,
+        wireutil.pack(DeviceStatusMessage, {
+            serial: device.serial,
+            status: wireutil.toDeviceStatus(device.type) || DeviceStatus.OFFLINE
+        })
+    ])
 
+    const startDeviceWork = async(device: ADBDevice) => {
         const managedProcess = processManager.get(device.serial)
-        if (!managedProcess) return
+        if (!managedProcess) return stats(false)
 
-        if (restart || reregister) {
-            log.warn('Trying to %s device again, delay 10 sec [%s]', restart ? 'start' : 'register', device.serial)
-            await new Promise(r => setTimeout(r, BASE_DELAY))
+        // Without its device a worker would only fail. A device that comes back gets an attempt of its own.
+        const attempt = managedProcess.context.attempt = Symbol(device.serial)
+        const isOver = () => device.type !== 'device' || managedProcess.context.attempt !== attempt ||
+            processManager.get(device.serial) !== managedProcess
+        const pause = (what: string) => {
+            log.warn('Trying to %s device again, delay 10 sec [%s]', what, device.serial)
+            return new Promise(r => setTimeout(r, BASE_DELAY))
         }
 
         log.info('Starting work for device "%s"', device.serial)
 
-        if (reregister) {
-            managedProcess.context.register = register(device)
-        }
-
-        if (!restart) {
+        for (let isRegistered = false; !isRegistered && !isOver();) {
             try {
-                // Wait for registration
                 await managedProcess.context.register
                 log.info('Device "%s" registered successfully', device.serial)
+                isRegistered = true
             }
             catch (err: any) {
                 log.warn('Device "%s" registration failed, retrying: %s', device.serial, err?.message || err)
-                return startDeviceWork(device, false, true)
+                await pause('register')
+                if (!isOver()) {
+                    managedProcess.context.register = register(device)
+                }
             }
         }
 
-        // Start the process (this will spawn and wait for ready)
-        const started = await processManager.start(device.serial)
-
-        if (!started) {
+        while (!isOver()) {
+            // Start the process (this will spawn and wait for ready)
+            if (await processManager.start(device.serial)) {
+                stats()
+                tellStatus(device)
+                return
+            }
             log.error('Failed to start device process [%s]', device.serial)
-            return startDeviceWork(device, true, false)
+            if (!isOver()) {
+                await pause('start')
+            }
         }
+    }
 
-        stats()
-
-        // Tell others the device state changed
-        push.send([
-            wireutil.global,
-            wireutil.pack(DeviceStatusMessage, {
-                serial: device.serial,
-                status: wireutil.toDeviceStatus(device.type)
-            })
-        ])
+    // Its last worker may have left the device as ready. Without a new registration, pages would talk to the next one
+    // before it listens.
+    const startDeviceWorkAgain = (device: ADBDevice) => {
+        const managedProcess = processManager.get(device.serial)
+        if (managedProcess && !managedProcess.removalPromise) {
+            managedProcess.context.register = register(device)
+            startDeviceWork(device)
+        }
     }
 
     // Track and manage devices
@@ -288,9 +348,11 @@ export default async (options: Options): Promise<void> => {
             log.error('Restarting stuck worker "%s"', serial)
 
             try {
+                await processManager.stop(serial)
                 const device = tracker.getDevice(serial)
-                if (device) {
-                    await removeDevice(device)
+                // Not if it was away meanwhile: that has started a new worker already.
+                if (device?.type === 'device' && !processManager.isActive(serial)) {
+                    startDeviceWorkAgain(device)
                 }
             }
             catch (err) {
@@ -302,6 +364,13 @@ export default async (options: Options): Promise<void> => {
     log.info('Tracking devices')
 
     tracker.on('connect', filterDevice(async(device) => {
+        // A device that comes back within seconds finds its old worker still stopping.
+        const stopping = processManager.get(device.serial)?.removalPromise
+        if (stopping) {
+            await stopping.catch(() => {})
+            if (tracker.getDevice(device.serial) !== device) return
+        }
+
         if (processManager.has(device.serial)) {
             log.warn('Device has been connected twice. Skip.')
             return
@@ -354,27 +423,26 @@ export default async (options: Options): Promise<void> => {
             // Device went offline - stop worker but keep it in waiting state
             log.info('Device "%s" went offline [%s]', device.serial, device.type)
 
-            const managedProcess = processManager.get(device.serial)
-            if (managedProcess && managedProcess.state !== 'waiting') {
+            if (processManager.isActive(device.serial)) {
                 try {
                     await processManager.stop(device.serial)
                 }
                 catch (err) {
                     log.error('Error stopping device worker "%s": %s', device.serial, err)
                 }
-
-                // Set back to waiting state (keep process and ports allocated)
-                processManager.setState(device.serial, 'waiting')
+            }
+            else if (processManager.has(device.serial)) {
+                // A new phone is offline first, and then asks its user for permission.
+                tellStatus(device)
             }
             return
         }
 
         const managedProcess = processManager.get(device.serial)
-        if (device.type === 'device' && managedProcess?.state !== 'running') {
+        if (device.type === 'device' && managedProcess && managedProcess.state !== 'running') {
             // Immediately cancel device unreachable timeout
             processManager.clearTimer(device.serial)
-
-            startDeviceWork(device)
+            startDeviceWorkAgain(device)
         }
     }))
 
@@ -382,6 +450,7 @@ export default async (options: Options): Promise<void> => {
         log.warn(
             'Device %s is stuck [attempts: %s, first_healthcheck: %s, last_healthcheck: %s]',
             device.serial,
+            health.attempts,
             new Date(health.firstFailureTime).toISOString(),
             new Date(health.lastAttemptTime).toISOString()
         )
@@ -416,18 +485,27 @@ export default async (options: Options): Promise<void> => {
 
     tracker.start()
 
-    lifecycle.observe(() => {
+    const stopNetworkDevices = keepNetworkDevicesConnected({
+        serials: networkDevices.serials,
+        host: options.adbHost,
+        port: options.adbPort,
+        getDevice: serial => tracker.getDevice(serial),
+        log
+    })
+
+    const stopSpeaking = speakForWaitingDevices(processManager, push, options.heartbeatInterval)
+
+    lifecycle.observe(async() => {
         // Clear timers
         clearTimeout(statsTimer)
+        stopSpeaking()
+        stopNetworkDevices()
 
         stats(false)
         tracker.destroy()
 
-        ;[push, sub].forEach((sock) =>
-            sock.close()
-        )
-
-        // Clean up all processes
-        return processManager.cleanup()
+        // Before the sockets close, so that the farm still hears that the devices are gone.
+        await Promise.all([tvs?.stop(), processManager.cleanup()])
+        await Promise.all([push.close(), sub.close()])
     })
 }

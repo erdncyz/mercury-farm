@@ -13,11 +13,13 @@ import adb from '../support/adb.js'
 import router from '../../base-device/support/router.js'
 import push from '../../base-device/support/push.js'
 import sdk from '../support/sdk.js'
+import formFactor from '../support/form-factor.js'
 import service from '../resources/service.js'
 import {Duplex} from 'node:stream'
 import EventEmitter from 'events'
-import {GRPC_WAIT_TIMEOUT} from '../../../util/apiutil.js'
 import {quoteShellArg} from '../../../util/shell-quote.js'
+import {createInputQueue} from './util/input-queue.js'
+import {createPendingRequests} from './util/pending-requests.js'
 import {
     PhysicalIdentifyMessage,
     KeyDownMessage,
@@ -28,53 +30,20 @@ import {
     UnlockDeviceMessage
 } from "../../../wire/wire.js";
 
+// A phone leaves these keys to the app in front, which ignores them; its home screen does nothing.
+const PHONE_KEYS = new Map([
+    ['camera', 'android.media.action.STILL_IMAGE_CAMERA'],
+    ['search', 'android.search.action.GLOBAL_SEARCH']
+])
+
+// Opening both takes two attempts. Every agent that ends right after its start costs one more.
+const MAX_ATTEMPTS = 5
+const AGENT_START_MS = 3000
+
 interface Service {
     socket: Duplex | null
     writer: ms.DelimitingStream | null
-    reader?: ms.DelimitedStream | null
     sock: string
-}
-
-class Deferred<T = any> {
-    promise: Promise<T>
-    resolve!: (value: T | PromiseLike<T>) => void
-    reject!: (reason?: any) => void
-
-    timeout = setTimeout(
-        this.reject || (() => {}),
-        GRPC_WAIT_TIMEOUT,
-        new Error('Timeout')
-    )
-
-    constructor() {
-        this.promise = new Promise<T>((resolve, reject) => {
-            this.resolve = resolve
-            this.reject = reject
-        }).then((result) => {
-            clearTimeout(this.timeout)
-            return result
-        })
-    }
-}
-
-class MessageResolver {
-    resolvers: Record<number, Deferred> = {}
-
-    await = (id: number, resolver: Deferred) => {
-        this.resolvers[id] = resolver
-        return resolver.promise
-    }
-
-    resolve = (id: number, value: any) => {
-        if (!this.resolvers[id]) {
-            return
-        }
-
-        const {resolve, promise} = this.resolvers[id]
-        resolve(value)
-        delete this.resolvers[id]
-        return promise
-    }
 }
 
 export default syrup.serial()
@@ -84,10 +53,12 @@ export default syrup.serial()
     .dependency(sdk)
     .dependency(service)
     .dependency(devutil)
-    .define(async(options, adb, router, push, sdk, apk, devutil) => {
+    .dependency(formFactor)
+    .define(async(options, adb, router, push, sdk, apk, devutil, formFactor) => {
         const log = logger.createLogger('device:plugins:service')
-        const messageResolver = new MessageResolver()
-        let relaunchInFlight: Promise<void> | null = null
+        const requests = createPendingRequests()
+        // While somebody uses the device, the app keeps its screen on. It forgets that when it has to start again.
+        let isInUse = false
         const agent: Service = {
             socket: null,
             writer: null,
@@ -97,26 +68,7 @@ export default syrup.serial()
         const service: Service = {
             socket: null,
             writer: null,
-            reader: null,
             sock: 'localabstract:stfservice'
-        }
-
-        const runSingleRelaunch = (fn: () => Promise<void>) => {
-            if (relaunchInFlight) {
-                log.warn('Relaunch already in progress, skipping duplicate trigger')
-                return relaunchInFlight
-            }
-
-            relaunchInFlight = (async() => {
-                try {
-                    await fn()
-                }
-                finally {
-                    relaunchInFlight = null
-                }
-            })()
-
-            return relaunchInFlight
         }
 
         const stopAgent = () =>
@@ -171,7 +123,7 @@ export default syrup.serial()
         const handleEnvelope = (data: Buffer<ArrayBuffer>) => {
             const envelope = apk.wire.Envelope.decode(data) as any
             if (envelope.id) {
-                messageResolver.resolve(envelope.id, envelope.message)
+                requests.answer(envelope.id, envelope.message)
                 return
             }
 
@@ -225,24 +177,52 @@ export default syrup.serial()
         }
 
         const runAgentCommand = (type: string, cmd: any) =>
-            agent.writer?.write(new apk.wire.Envelope(null, type, cmd.encodeNB()).encodeNB())
+            agent.writer?.write(new apk.wire.Envelope(null, type, cmd.encode()).encode())
 
-        const runServiceCommand = (type: string, cmd: any) => {
-            const resolver = new Deferred()
-            const id = Math.floor(Math.random() * 0xFFFFFF)
+        const runServiceCommand = async(type: string, cmd: any) => {
+            if (!service.writer) {
+                throw new Error('Mercury\'s app on the device is starting again')
+            }
 
-            service.writer?.write(new apk.wire.Envelope(id, type, cmd.encodeNB()).encodeNB())
+            // An answer without an id is an event.
+            const id = 1 + Math.floor(Math.random() * 0xFFFFFF)
+            service.writer.write(new apk.wire.Envelope(id, type, cmd.encode()).encode())
 
-            return messageResolver.await(id, resolver)
+            return requests.add(id)
         }
 
         const keyEvent = (data: any) =>
             runAgentCommand(apk.wire.MessageType.DO_KEYEVENT, new apk.wire.KeyEventRequest(data))
 
+        // The text goes through the device shell: quote it so it can never run as a command.
+        // It may be a password, and adb repeats the command in its errors: keep it out of the log.
+        const input = createInputQueue((text) =>
+            adb.getDevice(options.serial).execOut('am broadcast -a ADB_INPUT_TEXT --es msg ' + quoteShellArg(text))
+                .catch((err: any) => {
+                    throw new Error(String(err?.message || err).split(' lastMessage:')[0])
+                })
+        )
+
+        const opensApp = async(key: string) => {
+            const action = formFactor.tv ? undefined : PHONE_KEYS.get(key)
+            if (!action) {
+                return false
+            }
+            const answer = await adb.getDevice(options.serial).execOut('am start -a ' + action)
+            return !/^Error: /m.test(String(answer))
+        }
+
+        const sendKey = (event: any, key: string) =>
+            input.key(async() => {
+                if (event !== apk.wire.KeyEvent.PRESS || !await opensApp(key)) {
+                    keyEvent({event, keyCode: keyutil.namedKey(key)})
+                }
+            })
+                .catch((e: any) => log.warn(e.message))
+
         const plugin = new class extends EventEmitter {
-            // The text goes through the device shell: quote it so it can never run as a command.
-            type = (text: string) =>
-                devutil.executeShellCommand('am broadcast -a ADB_INPUT_TEXT --es msg ' + quoteShellArg(text))
+            type = (text: string) => input.type(text)
+            selectKeyboard = (): Promise<void> => apk.selectKeyboard()
 
             paste = async(text: string) => {
                 try {
@@ -329,23 +309,27 @@ export default syrup.serial()
                         }
                     })
 
-            acquireWakeLock = () =>
-                runServiceCommand(apk.wire.MessageType.SET_WAKE_LOCK, new apk.wire.SetWakeLockRequest(true))
+            acquireWakeLock = () => {
+                isInUse = true
+                return runServiceCommand(apk.wire.MessageType.SET_WAKE_LOCK, new apk.wire.SetWakeLockRequest(true))
                     .then((data) => {
                         const response = apk.wire.SetWakeLockResponse.decode(data)
                         if (!response.success) {
                             throw new Error('Unable to acquire WakeLock')
                         }
                     })
+            }
 
-            releaseWakeLock = () =>
-                runServiceCommand(apk.wire.MessageType.SET_WAKE_LOCK, new apk.wire.SetWakeLockRequest(false))
+            releaseWakeLock = () => {
+                isInUse = false
+                return runServiceCommand(apk.wire.MessageType.SET_WAKE_LOCK, new apk.wire.SetWakeLockRequest(false))
                     .then((data) => {
                         const response = apk.wire.SetWakeLockResponse.decode(data)
                         if (!response.success) {
                             throw new Error('Unable to release WakeLock')
                         }
                     })
+            }
 
             identity = async() => {
                 log.info('Calling Do Identify gRPC')
@@ -498,11 +482,9 @@ export default syrup.serial()
                     .then((data) => {
                         const response = apk.wire.GetRingerModeResponse.decode(data)
 
-                        // Reflection to decode enums to their string values, otherwise
-                        // we only get an integer
-                        const ringerMode = apk.builder
-                            .lookup('jp.co.cyberagent.stf.proto.RingerMode')
-                            .children[response.mode].name
+                        // The response has the number of the mode, its users want the name.
+                        const ringerMode = Object.keys(apk.wire.RingerMode)
+                            .find(name => apk.wire.RingerMode[name] === response.mode)
 
                         if (!response.success) {
                             throw new Error('Unable to get ringer mode')
@@ -593,32 +575,10 @@ export default syrup.serial()
             }
         }()
 
-        const waitForAgentDeath = (conn: Duplex, ms = 3000) => new Promise<void>(resolve => {
-            let timeout = setTimeout(resolve, ms)
-            conn.once('end', async() => {
-                clearTimeout(timeout)
-                runSingleRelaunch(async() => {
-                    const startTime = Date.now()
-                    log.important('Agent connection ended, attempting to relaunch')
-                    try {
-                        await openAgent()
-                        log.important('Agent relaunched in %sms', Date.now() - startTime)
-                    }
-                    catch (err: any) {
-                        log.fatal('Agent connection could not be relaunched: %s', err.message)
-                        lifecycle.fatal()
-                    }
-                    finally {
-                        resolve()
-                    }
-                })
-            })
-
-            conn.on('error', (err: any) => {
-                log.fatal('Agent connection had an error: %s', err.message)
-                lifecycle.fatal()
-            })
-        })
+        const closeAgent = () => {
+            agent.socket = null
+            agent.writer = null
+        }
 
         const openAgent = async() => {
             log.info('Launching agent')
@@ -630,35 +590,30 @@ export default syrup.serial()
             const out = await adb.getDevice(options.serial).shell(util.format("CLASSPATH='%s' exec app_process /system/bin '%s'", apk.path, apk.main))
             streamutil.talk(log, 'Agent says: "%s"', out)
 
-            agent.socket = await devutil.waitForLocalSocket(agent.sock)
-
+            const socket: Duplex = await devutil.waitForLocalSocket(agent.sock)
             agent.writer = new ms.DelimitingStream()
-            agent.writer.pipe(agent.socket!)
+            agent.writer.pipe(socket)
+            agent.socket = socket
 
-            return waitForAgentDeath(agent.socket!)
-        }
-
-        const onServiceDeath = async() => {
-            return runSingleRelaunch(async() => {
-                try {
-                    const startTime = Date.now()
-                    log.important('Service connection ended, attempting to relaunch')
-
-                    service.reader?.removeAllListeners()
-                    service.reader = null
-                    service.writer = null
-                    service.socket = null
-                    agent.writer = null
-                    agent.socket = null
-
-                    await openAgent() // restart agent
-                    await openService()
-                    log.important('Service relaunched in %sms', Date.now() - startTime)
-                }
-                catch (err: any) {
-                    log.fatal('[prepareForServiceDeath] Service connection could not be relaunched: %s', err?.message)
+            socket.on('error', (err: any) => {
+                if (agent.socket === socket) {
+                    log.fatal('Agent connection had an error: %s', err.message)
                     lifecycle.fatal()
                 }
+            })
+
+            // It may end again right away, and the app is started only after an agent that stays.
+            await new Promise<void>(resolve => {
+                const timer = setTimeout(resolve, AGENT_START_MS)
+                socket.once('end', () => {
+                    clearTimeout(timer)
+                    // Another one may have taken its place, then this end is no news.
+                    if (agent.socket === socket) {
+                        closeAgent()
+                        openAgain('Agent')
+                    }
+                    resolve()
+                })
             })
         }
 
@@ -668,85 +623,103 @@ export default syrup.serial()
         const openService = async() => {
             log.info('Launching service')
 
-            await openAgent()
             await callService(util.format("-a '%s' -n '%s'", apk.startIntent.action, apk.startIntent.component))
 
-            service.socket = await devutil.waitForLocalSocket(service.sock)
-
-            service.reader = service.socket!.pipe(new ms.DelimitedStream())
-            service.reader.on('data', data => handleEnvelope(data))
+            const socket: Duplex = await devutil.waitForLocalSocket(service.sock)
+            const reader = socket.pipe(new ms.DelimitedStream())
+            reader.on('data', data => handleEnvelope(data))
 
             service.writer = new ms.DelimitingStream()
-            service.writer.pipe(service.socket!)
+            service.writer.pipe(socket)
+            service.socket = socket
 
-            let serviceDeathHandled = false
-            const handleServiceDeath = () => {
-                if (serviceDeathHandled) {
+            const handleEnd = () => {
+                if (service.socket !== socket) {
                     return
                 }
-                serviceDeathHandled = true
-                void onServiceDeath()
+                requests.failAll(new Error('The connection to Mercury\'s app on the device has ended'))
+                reader.removeAllListeners()
+                service.writer = null
+                service.socket = null
+                closeAgent() // It starts anew together with the app.
+                openAgain('Service')
             }
+            socket.once('end', handleEnd)
+            socket.on('error', handleEnd)
 
-            service.socket!.once('end', handleServiceDeath)
-            service.socket!.once('error', handleServiceDeath)
-
-            await devutil.executeShellCommand('settings put system screen_brightness 0')
-            await devutil.executeShellCommand('settings put system screen_brightness_mode 0')
-            await devutil.executeShellCommand('input keyevent 26')
+            if (isInUse) {
+                plugin.acquireWakeLock()
+                    .catch((err: any) => log.warn('The screen may go off, the app could not keep it on: %s', err?.message || err))
+                // When the app was stopped by force, Android has chosen another keyboard.
+                plugin.selectKeyboard()
+            }
         }
 
-        await openService()
+        const openMissing = async() => {
+            for (let attempt = 1; !agent.socket || !service.socket; attempt++) {
+                if (attempt > MAX_ATTEMPTS) {
+                    throw new Error('It ends again right after its start')
+                }
+                await (agent.socket ? openService() : openAgent())
+            }
+        }
+
+        // Often both connections end together, or one ends while the other is being opened. So there is one opening
+        // for both, and it goes on until nothing is missing.
+        let opening: Promise<void> | null = null
+        const openBoth = () => opening ??= openMissing().finally(() => {
+            opening = null
+        })
+
+        const openAgain = async(name: string) => {
+            if (opening) {
+                return
+            }
+            const startTime = Date.now()
+            log.important('%s connection ended, attempting to relaunch', name)
+            try {
+                await openBoth()
+                log.important('%s relaunched in %sms', name, Date.now() - startTime)
+            }
+            catch (err: any) {
+                log.fatal('%s connection could not be relaunched: %s', name, err?.message)
+                lifecycle.fatal()
+            }
+        }
+
+        await openBoth()
+
+        // Only now: when the app starts again later, somebody may be using the device.
+        await devutil.executeShellCommand('settings put system screen_brightness 0')
+        await devutil.executeShellCommand('settings put system screen_brightness_mode 0')
+        // Turns the screen of an idle phone off. On a TV the power key means standby, which
+        // can shut its network down, and this connection with it.
+        if (!formFactor.tv) {
+            await devutil.executeShellCommand('input keyevent 26')
+        }
 
         router
             .on(PhysicalIdentifyMessage, (channel) => {
                 plugin.identity()
+                    .catch((e: any) => log.warn('Could not show which device this is: %s', e?.message || e))
                 push.send([
                     channel,
                     wireutil.reply(options.serial).okay()
                 ])
             })
-            .on(KeyDownMessage, (channel, message) => {
-                try {
-                    keyEvent({
-                        event: apk.wire.KeyEvent.DOWN,
-                        keyCode: keyutil.namedKey(message.key)
-                    })
-                }
-                catch (e: any) {
-                    log.warn(e.message)
-                }
-            })
-            .on(KeyUpMessage, (channel, message) => {
-                try {
-                    keyEvent({
-                        event: apk.wire.KeyEvent.UP,
-                        keyCode: keyutil.namedKey(message.key)
-                    })
-                }
-                catch (e: any) {
-                    log.warn(e.message)
-                }
-            })
-            .on(KeyPressMessage, (channel, message) => {
-                try {
-                    keyEvent({
-                        event: apk.wire.KeyEvent.PRESS,
-                        keyCode: keyutil.namedKey(message.key)
-                    })
-                }
-                catch (e: any) {
-                    log.warn(e.message)
-                }
-            })
+            .on(KeyDownMessage, (channel, message) => sendKey(apk.wire.KeyEvent.DOWN, message.key))
+            .on(KeyUpMessage, (channel, message) => sendKey(apk.wire.KeyEvent.UP, message.key))
+            .on(KeyPressMessage, (channel, message) => sendKey(apk.wire.KeyEvent.PRESS, message.key))
             .on(TypeMessage, (channel, message) =>
                 plugin.type(message.text)
+                    .catch((e: any) => log.warn('Could not type the text: %s', e?.message || e))
             )
             .on(RotateMessage, (channel, message) =>
                 plugin.rotate(message.rotation)
             )
             .on(UnlockDeviceMessage, (channel, message) =>
                 plugin.unlockDevice()
+                    .catch((e: any) => log.warn('Could not unlock the device: %s', e?.message || e))
             )
         return plugin
     })

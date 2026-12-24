@@ -8,11 +8,16 @@
 # the appium-ios-remotexpc version in package.json) instead of running from
 # the user-writable Mercury runtime. Mercury's ios-tunnel-daemon.mjs runs the
 # tunnel script and recreates the tunnels when a device worker finds one stale.
+# It also runs ios-tunnel-appletv.mjs, which opens tunnels to Apple TVs over the
+# network once they are paired.
 #
-# Usage: mercury ios-tunnel [install|uninstall|status|ensure]
+# Usage: mercury ios-tunnel [install|uninstall|status|ensure|pair-tv [name]]
 #
 # `ensure` runs on every iOS provider deploy (install, update, ios-auto): it
 # installs the tunnel, or updates it to the pinned version, when needed.
+#
+# `pair-tv` pairs an Apple TV with tvOS 27 or later, once per TV. Its tunnel
+# needs this pairing in addition to the one in Xcode.
 
 set -euo pipefail
 
@@ -25,10 +30,12 @@ TUNNEL_DIR="/Library/Application Support/Mercury/ios-tunnel"
 LOG_PATH="/Library/Logs/mercury-ios-tunnel.log"
 DAEMON_SOURCE="$SCRIPT_DIR/ios-tunnel-daemon.mjs"
 DAEMON_PATH="${TUNNEL_DIR}/mercury-tunnel-daemon.mjs"
+APPLE_TV_SOURCE="$SCRIPT_DIR/ios-tunnel-appletv.mjs"
+APPLE_TV_PATH="${TUNNEL_DIR}/mercury-appletv-tunnel.mjs"
 REGISTRY_URL="http://127.0.0.1:42314/remotexpc/tunnels"
 
 usage() {
-  echo "Usage: mercury ios-tunnel [install|uninstall|status|ensure]"
+  echo "Usage: mercury ios-tunnel [install|uninstall|status|ensure|pair-tv [name]]"
 }
 
 # The appium-ios-remotexpc version Mercury pins, and the one the tunnel runs.
@@ -63,8 +70,9 @@ tunnel_status() {
     node -e '
       const registry = JSON.parse(process.argv[1])
       const tunnels = Object.values(registry.tunnels || registry || {})
+        .filter(t => Object.keys(t.services || {}).length)
       console.log(`Tunnels: ${tunnels.length}`)
-      for (const t of tunnels) console.log(`  ${t.udid} ${t.address}`)
+      for (const t of tunnels) console.log(`  ${t.udid} ${t.address}${t.connectionType === "WiFi" ? " (Apple TV)" : ""}`)
     ' "$tunnels" 2>/dev/null || true
   else
     echo "iOS tunnel: installed, registry not reachable yet (log: ${LOG_PATH})"
@@ -77,8 +85,15 @@ install_tunnel() {
     echo "The iOS tunnel is only supported on macOS." >&2
     exit 1
   fi
-  local node_bin version
+  local node_bin version own_node
   node_bin="$(command -v node || true)"
+  # Mercury's own Node.js when it is installed. mercuryctl.sh and the update put it first in PATH.
+  # Started by hand, the daemon would keep the Node.js of that shell, and a Homebrew upgrade would
+  # change it under the tunnel.
+  own_node="${MERCURY_HOME:-$HOME/.mercury-farm}/node"
+  if [[ "$node_bin" != "$own_node/"* && -x "$own_node/current/bin/node" ]]; then
+    node_bin="$own_node/current/bin/node"
+  fi
   if [[ -z "$node_bin" ]]; then
     echo "Node.js is required. Install it with: brew install node" >&2
     exit 1
@@ -104,6 +119,7 @@ install_tunnel() {
     --no-audit --no-fund --omit=dev --save-exact --loglevel=error \
     "appium-ios-remotexpc@${version}" >/dev/null
   sudo install -m 644 -o root -g wheel "$DAEMON_SOURCE" "$DAEMON_PATH"
+  sudo install -m 644 -o root -g wheel "$APPLE_TV_SOURCE" "$APPLE_TV_PATH"
 
   # The tunnel stores its registry port under HOME; pointing HOME at this user
   # lets the provider, which runs as this user, find the registry.
@@ -142,6 +158,11 @@ install_tunnel() {
 
   <key>ThrottleInterval</key>
   <integer>10</integer>
+
+  <!-- Without a type launchd runs the job below every app (priority 20 instead of 31). Every picture
+       of a device's screen passes through this tunnel: on a busy Mac it would arrive late. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
 
   <key>StandardOutPath</key>
   <string>${LOG_PATH}</string>
@@ -203,19 +224,26 @@ ensure_tunnel() {
     reason="is not installed"
   elif [[ "$installed" != "$wanted" ]]; then
     reason="runs appium-ios-remotexpc ${installed}, Mercury needs ${wanted}"
-  elif ! cmp -s "$DAEMON_SOURCE" "$DAEMON_PATH"; then
+  elif ! cmp -s "$DAEMON_SOURCE" "$DAEMON_PATH" || ! cmp -s "$APPLE_TV_SOURCE" "$APPLE_TV_PATH"; then
     reason="needs Mercury's updated tunnel daemon"
   elif [[ ! -f "$PLIST_PATH" ]] || ! registry_running; then
     reason="is not running"
+  elif ! grep -q '<key>ProcessType</key>' "$PLIST_PATH"; then
+    # Installed before the type was set: its screens fall behind on a busy Mac.
+    reason="runs below the priority of an app"
   else
     echo "iOS tunnel: up to date (appium-ios-remotexpc ${installed})"
     return 0
   fi
 
   echo "The iOS tunnel ${reason}. iOS 27+ devices need it for the native screen stream."
+  local until_then="iOS 27+ devices use WDA MJPEG screen capture"
+  if registry_running; then
+    until_then="the installed one keeps running"
+  fi
   if ! can_use_sudo; then
     echo "WARNING: Installing it needs sudo. Run 'mercury ios-tunnel install' in a terminal;" >&2
-    echo "         until then iOS 27+ devices use WDA MJPEG screen capture." >&2
+    echo "         until then ${until_then}." >&2
     return 0
   fi
   echo "Installing it now (sudo may ask for your password)..."
@@ -225,6 +253,17 @@ ensure_tunnel() {
     echo "         until then iOS 27+ devices use WDA MJPEG screen capture." >&2
   fi
   return 0
+}
+
+# Runs as the user, in whose home the LaunchDaemon looks for the pairing.
+pair_tv() {
+  if [[ ! -f "$APPLE_TV_PATH" ]]; then
+    echo "The iOS tunnel is not installed or outdated. Run 'mercury ios-tunnel install' first." >&2
+    exit 1
+  fi
+  # The pairing contains a private key.
+  umask 077
+  node "$APPLE_TV_PATH" pair "$@"
 }
 
 case "${1:-status}" in
@@ -239,6 +278,10 @@ case "${1:-status}" in
     ;;
   ensure)
     ensure_tunnel
+    ;;
+  pair-tv)
+    shift
+    pair_tv "$@"
     ;;
   -h|--help|help)
     usage

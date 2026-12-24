@@ -1,11 +1,13 @@
 import EventEmitter from 'events'
-import net, {Socket} from 'net'
+import {adbCommand} from './network-devices.js'
 
 type ADBDeviceType = 'unknown' | 'bootloader' | 'device' | 'recovery' | 'sideload' | 'offline' | 'unauthorized' // https://android.googlesource.com/platform/system/core/+/android-4.4_r1/adb/adb.c#394
 
 interface ADBDevice {
     serial: string
     type: ADBDeviceType
+
+    /** It did not answer for a while, and its worker was taken away */
     isStuck: boolean
     reconnect: () => Promise<boolean>
 }
@@ -52,26 +54,11 @@ class ADBObserver extends EventEmitter<ADBEvents> {
     private healthCheckTimeout: NodeJS.Timeout | null = null
 
     private readonly requestTimeoutMs: number = 5000 // 5 second timeout per request
-    private readonly initialReconnectDelayMs: number = 100
-    private readonly maxReconnectAttempts: number = 8
-
-    private connection: Socket | null = null
-    private requestQueue: Array<{
-        command: string
-        resolve: (value: string) => void
-        reject: (error: Error) => void
-        needData: boolean
-        isRawStream?: boolean // For device commands after transport (shell:, logcat:, etc.)
-        timer?: NodeJS.Timeout // Set when request is in-flight
-        rawStreamBuffer?: Buffer // Accumulated data for raw stream responses
-        rawStreamStarted?: boolean // True once OKAY received and we're accumulating raw stream data
-    }> = []
+    private readonly ending = new AbortController()
 
     private shouldContinuePolling: boolean = false
     private isPolling: boolean = false
     private isDestroyed: boolean = false
-    private isConnecting: boolean = false
-    private isReconnecting: boolean = false
 
     constructor(options?: {intervalMs?: number; healthCheckIntervalMs?: number; host?: string; port?: number}) {
         if (ADBObserver.instance) {
@@ -121,13 +108,13 @@ class ADBObserver extends EventEmitter<ADBEvents> {
             clearTimeout(this.healthCheckTimeout)
             this.healthCheckTimeout = null
         }
-        this.closeConnection()
         ADBObserver.instance = null
     }
 
     destroy(): void {
         this.isDestroyed = true
         this.stop()
+        this.ending.abort(new Error('The observer was stopped'))
         this.devices.clear()
         this.deviceHealthAttempts.clear()
         this.removeAllListeners()
@@ -140,6 +127,16 @@ class ADBObserver extends EventEmitter<ADBEvents> {
 
     getDevice(serial: string): ADBDevice | undefined {
         return this.devices.get(serial)
+    }
+
+    /**
+     * Destroying the observer fails the request in flight. Nobody listens by then, and
+     * an error event without a listener would be thrown.
+     */
+    private emitError(error: Error): void {
+        if (!this.isDestroyed) {
+            this.emit('error', error)
+        }
     }
 
     /**
@@ -170,11 +167,6 @@ class ADBObserver extends EventEmitter<ADBEvents> {
                     // Device state changed (update event)
                     const oldType = existingDevice.type
                     existingDevice.type = deviceEntry.state as ADBDevice['type']
-
-                    if (isOnline(existingDevice.type)) {
-                        existingDevice.isStuck = false
-                    }
-
                     this.emit('update', existingDevice, oldType)
                 }
             }
@@ -190,7 +182,7 @@ class ADBObserver extends EventEmitter<ADBEvents> {
             }
         }
         catch (error: any) {
-            this.emit('error', error)
+            this.emitError(error)
         }
         finally {
             this.isPolling = false
@@ -232,63 +224,65 @@ class ADBObserver extends EventEmitter<ADBEvents> {
     }
 
     /**
-     * Perform health checks on all tracked devices using getprop command
+     * Ask all tracked devices whether they answer. One that hangs holds up nothing but its own answer.
      */
     private async performHealthChecks(): Promise<void> {
         if (this.isDestroyed || this.devices.size === 0) {
             return
         }
 
+        const devices = this.getDevices().filter(({type}) => isOnline(type))
+        const answers = await Promise.all(devices.map(device => this.checkDeviceHealth(device)))
+
+        if (!this.isDestroyed) {
+            const ok = answers.filter(Boolean).length
+            this.emit('healthcheck', {ok, bad: answers.length - ok})
+        }
+    }
+
+    private async checkDeviceHealth(device: ADBDevice): Promise<boolean> {
+        const {serial} = device
+        const now = Date.now()
+
         try {
-            let now = 0,
-                ok = 0,
-                bad = 0
-
-            // Check each tracked device
-            for (const [serial, device] of this.devices.entries()) {
-                if (this.isDestroyed || !this.shouldContinuePolling) {
-                    break
-                }
-
-                if (device.isStuck || !isOnline(device.type)) {
-                    continue
-                }
-
-                now = Date.now()
-
-                try {
-                    // Use shell command to check if device is responsive
-                    // This is more reliable than get-state
-                    // sendADBCommand already has a timeout (requestTimeoutMs)
-                    await this.sendADBCommand('shell:getprop ro.build.version.sdk', serial)
-
-                    // Device responded successfully - reset failure tracking
-                    if (this.deviceHealthAttempts.has(serial)) {
-                        this.deviceHealthAttempts.delete(serial)
-                    }
-
-                    ok++
-                }
-                catch (error: any) {
-                    console.log(`ADBObserver Healthcheck error: ${error?.message || error}`)
-
-                    // Device didn't respond - track failure and potentially reconnect
-                    this.handleDeviceHealthCheckFailure(serial, device, now)
-                    bad++
-                }
-            }
-
-            this.emit('healthcheck', { ok, bad })
+            // Use shell command to check if device is responsive
+            // This is more reliable than get-state
+            await this.sendADBCommand('shell:getprop ro.build.version.sdk', serial)
         }
         catch (error: any) {
-            this.emit('error', new Error(`Health check failed: ${error.message}`))
+            void this.handleDeviceHealthCheckFailure(device, now, error)
+            return false
+        }
+
+        // Device responded successfully - reset failure tracking
+        this.deviceHealthAttempts.delete(serial)
+        if (device.isStuck) {
+            this.forgetDevice(device)
+        }
+        return true
+    }
+
+    /**
+     * The provider removed the worker when the device got stuck. The next poll reports a forgotten
+     * device as connected again, which starts a new one.
+     */
+    private forgetDevice(device: ADBDevice): void {
+        if (this.devices.get(device.serial) === device) {
+            this.devices.delete(device.serial)
         }
     }
 
     /**
      * Handle health check failure with backoff and reconnection attempts
      */
-    private async handleDeviceHealthCheckFailure(serial: string, device: ADBDevice, now: number): Promise<void> {
+    private async handleDeviceHealthCheckFailure(device: ADBDevice, now: number, error: Error): Promise<void> {
+        const {serial} = device
+        // Unplugged meanwhile, or without a worker already
+        if (this.devices.get(serial) !== device || device.isStuck) {
+            return
+        }
+
+        console.log(`ADBObserver Healthcheck error of ${serial}: ${error?.message || error}`)
         const attemptInfo = this.deviceHealthAttempts.get(serial)
 
         if (!attemptInfo) {
@@ -307,15 +301,15 @@ class ADBObserver extends EventEmitter<ADBEvents> {
 
         if (attemptInfo.attempts >= this.maxHealthCheckAttempts) {
             device.isStuck = true
-            this.devices.set(device.serial, device)
             this.emit('stuck', device, attemptInfo)
 
             // Reset tracking for potential future recovery
             this.deviceHealthAttempts.delete(serial)
 
             // Attempt reconnection (for network devices)
-            await device.reconnect()
-            return
+            if (await device.reconnect()) {
+                this.forgetDevice(device)
+            }
         }
     }
 
@@ -330,460 +324,12 @@ class ADBObserver extends EventEmitter<ADBEvents> {
     }
 
     /**
-     * Establish or reuse persistent connection to ADB server
+     * Send a command to the ADB server, or to the device with this serial
      */
-    private async ensureConnection(): Promise<Socket> {
-        if (this.connection && !this.connection.destroyed) {
-            return this.connection
-        }
-
-        if (this.isConnecting || this.isReconnecting) {
-            // Wait for ongoing connection or reconnection attempt
-            return new Promise((resolve, reject) => {
-                const checkConnection = () => {
-                    if (this.connection && !this.connection.destroyed) {
-                        resolve(this.connection)
-                    }
-                    else if (!this.isConnecting && !this.isReconnecting) {
-                        reject(new Error('Connection failed'))
-                    }
-                    else {
-                        setTimeout(checkConnection, 10)
-                    }
-                }
-                checkConnection()
-            })
-        }
-
-        return this.createConnection()
-    }
-
-    /**
-     * Create new connection to ADB server
-     */
-    private async createConnection(): Promise<Socket> {
-        this.isConnecting = true
-
-        return new Promise((resolve, reject) => {
-            const client = net.createConnection({
-                port: this.port,
-                host: this.host,
-                noDelay: true,
-                keepAlive: true,
-                keepAliveInitialDelay: 30000
-            }, () => {
-                this.connection = client
-                this.isConnecting = false
-                this.setupConnectionHandlers(client)
-                resolve(client)
-            })
-
-            client.on('error', (err) => {
-                this.isConnecting = false
-                this.connection = null
-                reject(err)
-            })
+    private sendADBCommand(command: string, serial?: string): Promise<string> {
+        return adbCommand({
+            host: this.host, port: this.port, command, serial, timeoutMs: this.requestTimeoutMs, signal: this.ending.signal
         })
-    }
-
-    /**
-     * Setup event handlers for persistent connection
-     */
-    private setupConnectionHandlers(client: Socket): void {
-        let responseBuffer = Buffer.alloc(0) as Buffer
-
-        client.on('data', (data) => {
-            responseBuffer = Buffer.concat([responseBuffer, data])
-            responseBuffer = this.processADBResponses(responseBuffer)
-        })
-
-        client.on('close', () => {
-            this.connection = null
-
-            // Special handling for raw stream in progress - connection close means command completed
-            if (this.requestQueue.length > 0 && this.requestQueue[0].rawStreamStarted) {
-                const request = this.requestQueue.shift()!
-                if (request.timer) {
-                    clearTimeout(request.timer)
-                }
-                const responseData = request.rawStreamBuffer!.toString('utf-8').trim()
-                request.resolve(responseData)
-
-                // Process next request in queue (will reconnect if needed)
-                if (this.shouldContinuePolling && !this.isDestroyed) {
-                    this.processNextRequest()
-                }
-                return
-            }
-
-            // Clear the timeout of in-flight request but keep it for potential retry
-            if (this.requestQueue.length > 0 && this.requestQueue[0].timer) {
-                clearTimeout(this.requestQueue[0].timer)
-                delete this.requestQueue[0].timer
-            }
-
-            // Attempt to reconnect if we should continue polling
-            if (this.shouldContinuePolling && !this.isDestroyed) {
-                this.attemptReconnect()
-            }
-            else {
-                // Reject all queued requests (including in-flight one)
-                for (const request of this.requestQueue) {
-                    request.reject(new Error('Connection closed'))
-                }
-                this.requestQueue = []
-            }
-        })
-
-        client.on('error', (err) => {
-            this.connection = null
-            this.emit('error', err)
-        })
-    }
-
-    /**
-     * Process ADB protocol responses and return remaining buffer
-     */
-    private processADBResponses(buffer: Buffer): Buffer {
-        if (!this.requestQueue.length) {
-            return buffer
-        }
-
-        const request = this.requestQueue[0]!
-        let offset = 0
-
-        // Special handling for raw stream that's already started
-        // Once OKAY is received for raw stream, we only accumulate data (no more status codes)
-        if (request.rawStreamStarted) {
-            // Accumulate all data
-            if (buffer.length > 0) {
-                request.rawStreamBuffer = Buffer.concat([request.rawStreamBuffer || Buffer.alloc(0), buffer])
-
-                // Check if we have a complete line (newline detected)
-                // For commands like getprop that return single-line output, complete immediately
-                const bufferString = request.rawStreamBuffer.toString('utf-8')
-                if (bufferString.includes('\n')) {
-                    if (this.requestQueue.length > 0 && this.requestQueue[0] === request) {
-                        this.requestQueue.shift()
-                        if (request.timer) {
-                            clearTimeout(request.timer)
-                        }
-                        const responseData = bufferString.trim()
-                        request.resolve(responseData)
-
-                        // After transport session, close connection for next device/command
-                        this.closeConnectionAfterTransport()
-
-                        // Process next request in queue (will reconnect)
-                        this.processNextRequest()
-                    }
-                }
-            }
-
-            return Buffer.alloc(0) // All data consumed
-        }
-
-        // Check if we have at least status bytes
-        if (buffer.length < 4) {
-            return buffer
-        }
-
-        const status = buffer.subarray(offset, offset + 4).toString('ascii')
-
-        if (status === 'FAIL') {
-            // For FAIL responses, we always have length-prefixed error message
-            if (buffer.length < 8) {
-                return buffer // Need more data for length
-            }
-
-            const lengthHex = buffer.subarray(offset + 4, offset + 8).toString('ascii')
-            const dataLength = parseInt(lengthHex, 16)
-
-            if (buffer.length < 8 + dataLength) {
-                return buffer // Need more data for complete error message
-            }
-
-            const errorMessage = buffer.subarray(offset + 8, offset + 8 + dataLength).toString('utf-8')
-
-            if (this.requestQueue.length > 0) {
-                const request = this.requestQueue.shift()!
-                if (request.timer) {
-                    clearTimeout(request.timer)
-                }
-                request.reject(new Error(errorMessage || 'ADB command failed'))
-                // Process next request in queue
-                this.processNextRequest()
-            }
-
-            return buffer.subarray(offset + 8 + dataLength)
-        }
-
-        if (status === 'OKAY') {
-            offset += 4 // Consume OKAY status
-
-            // Handle different response types based on request
-            if (request.isRawStream) {
-                // For device commands after transport (shell:, logcat:, etc.)
-                // Response is: OKAY + raw unstructured stream (no length prefix)
-
-                // Mark that we've started raw stream mode
-                // This prevents processing any further status codes for this request
-                request.rawStreamStarted = true
-                request.rawStreamBuffer = Buffer.alloc(0)
-
-                // Accumulate any data that came with OKAY in this packet
-                if (buffer.length > offset) {
-                    request.rawStreamBuffer = Buffer.concat([request.rawStreamBuffer, buffer.subarray(offset)])
-                }
-
-                // Check if we already have a complete line (newline detected)
-                const bufferString = request.rawStreamBuffer.toString('utf-8')
-                if (bufferString.includes('\n')) {
-                    if (this.requestQueue.length > 0) {
-                        this.requestQueue.shift()
-                        if (request.timer) {
-                            clearTimeout(request.timer)
-                        }
-                        const responseData = bufferString.trim()
-                        request.resolve(responseData)
-
-                        // After transport session, close connection for next device/command
-                        this.closeConnectionAfterTransport()
-
-                        // Process next request in queue (will reconnect if needed)
-                        this.processNextRequest()
-                    }
-                }
-                // If no newline yet, wait for more data (will be handled by rawStreamStarted check above)
-
-                return Buffer.alloc(0) // All data consumed
-            }
-            else if (request.needData) {
-                // For host commands with length-prefixed data
-                if (buffer.length - offset < 4) {
-                    return buffer.subarray(offset - 4) // Need more data for length, return including OKAY
-                }
-
-                const lengthHex = buffer.subarray(offset, offset + 4).toString('ascii')
-                const dataLength = parseInt(lengthHex, 16)
-
-                if (buffer.length - offset < 4 + dataLength) {
-                    return buffer.subarray(offset - 4) // Need more data, return including OKAY
-                }
-
-                const responseData = buffer.subarray(offset + 4, offset + 4 + dataLength).toString('utf-8')
-
-                if (this.requestQueue.length > 0) {
-                    this.requestQueue.shift()
-                    if (request.timer) {
-                        clearTimeout(request.timer)
-                    }
-                    request.resolve(responseData)
-                    // Process next request in queue
-                    this.processNextRequest()
-                }
-
-                return buffer.subarray(offset + 4 + dataLength)
-            }
-            else {
-                // For commands that only expect OKAY (like host:transport:<serial>)
-                if (this.requestQueue.length > 0) {
-                    this.requestQueue.shift()
-                    if (request.timer) {
-                        clearTimeout(request.timer)
-                    }
-                    request.resolve('')
-                    // Process next request in queue
-                    this.processNextRequest()
-                }
-
-                return buffer.subarray(offset)
-            }
-        }
-
-        // Unknown status or need more data
-        return buffer
-    }
-
-    /**
-     * Send command to ADB server using persistent connection
-     * Requests are queued and processed sequentially
-     */
-    private async sendADBCommand(command: string, host?: string): Promise<string> {
-        await this.ensureConnection()
-
-        return new Promise((resolve, reject) => {
-            if (host) {
-                // First, switch to device transport mode
-                this.requestQueue.push({
-                    command: `host:transport:${host}`,
-                    needData: false,
-                    resolve: () => {
-                        // After transport succeeds, socket is now a tunnel to device's adbd
-                        // Device commands (shell:, logcat:, etc.) return raw streams, not length-prefixed data
-                        this.requestQueue.push({
-                            command,
-                            resolve,
-                            reject,
-                            needData: false,
-                            isRawStream: true // Mark as raw stream response
-                        })
-                        this.processNextRequest()
-                    },
-                    reject
-                })
-            } else {
-                // Host commands have length-prefixed responses
-                this.requestQueue.push({command, resolve, reject, needData: true})
-            }
-
-            // Try to process the queue if no request is currently in-flight
-            this.processNextRequest()
-        })
-    }
-
-    /**
-     * Process the next request in the queue if no request is currently in-flight
-     */
-    private processNextRequest(): void {
-        // Don't process if queue is empty or first request already in-flight
-        if (this.requestQueue.length === 0 || this.requestQueue[0].timer) {
-            return
-        }
-
-        // Don't process if connection is not available
-        if (!this.connection || this.connection.destroyed) {
-            return
-        }
-
-        // Get the first request in queue (don't shift yet - only shift on response)
-        const request = this.requestQueue[0]
-        const {command, reject} = request
-
-        // Set up timeout for this request
-        const timer = setTimeout(() => {
-            if (this.requestQueue.length > 0 && this.requestQueue[0] === request) {
-                this.requestQueue.shift() // Remove the timed-out request
-                reject(new Error(`Request timeout after ${this.requestTimeoutMs}ms: ${command}`))
-                // Process next request in queue
-                this.processNextRequest()
-            }
-        }, this.requestTimeoutMs)
-
-        // Mark request as in-flight by setting its timer
-        request.timer = timer
-
-        // Send the command
-        const commandBuffer = Buffer.from(command, 'utf-8')
-        const lengthHex = commandBuffer.length.toString(16).padStart(4, '0')
-        const message = Buffer.concat([
-            Buffer.from(lengthHex, 'ascii'),
-            commandBuffer
-        ])
-
-        this.connection.write(message, (err) => {
-            if (err && this.requestQueue.length > 0 && this.requestQueue[0] === request) {
-                clearTimeout(request.timer!)
-                this.requestQueue.shift() // Remove the failed request
-                reject(err)
-                // Process next request in queue
-                this.processNextRequest()
-            }
-        })
-    }
-
-    /**
-     * Attempt to reconnect with exponential backoff
-     */
-    private async attemptReconnect(): Promise<void> {
-        if (this.isReconnecting || this.isDestroyed) {
-            return
-        }
-
-        this.isReconnecting = true
-
-        for (let attempt = 0; attempt < this.maxReconnectAttempts; attempt++) {
-            // Calculate exponential backoff delay
-            const delay = this.initialReconnectDelayMs * Math.pow(2, attempt)
-
-            // Wait before attempting reconnection
-            await new Promise(resolve => setTimeout(resolve, delay))
-
-            if (!this.shouldContinuePolling || this.isDestroyed) {
-                this.isReconnecting = false
-                return
-            }
-
-            try {
-                // Attempt to create a new connection
-                await this.createConnection()
-                this.isReconnecting = false
-
-                // Resend the in-flight request if it exists
-                if (this.requestQueue.length > 0 && !this.requestQueue[0].timer) {
-                    // The first request was in-flight but timer was cleared on disconnect
-                    // Resend it by calling processNextRequest
-                    this.processNextRequest()
-                }
-
-                return // Successfully reconnected
-            }
-            catch {
-                // Continue to next attempt
-                continue
-            }
-        }
-
-        // All reconnection attempts failed
-        this.isReconnecting = false
-
-        const error = new Error(`Failed to reconnect to ADB server after ${this.maxReconnectAttempts} attempts`)
-        this.emit('error', error)
-
-        // Reject all queued requests (including in-flight one)
-        for (const request of this.requestQueue) {
-            if (request.timer) {
-                clearTimeout(request.timer)
-            }
-            request.reject(error)
-        }
-        this.requestQueue = []
-    }
-
-    /**
-     * Close connection after transport session (device-specific command)
-     * This is necessary because after host:transport:<serial>, the socket becomes
-     * a dedicated tunnel to that device and cannot be reused for other commands
-     */
-    private closeConnectionAfterTransport(): void {
-        if (this.connection && !this.connection.destroyed) {
-            this.connection.destroy()
-            this.connection = null
-        }
-
-        // Don't reject queued requests - they will be processed with a new connection
-        // Don't reset reconnection state - let it continue if needed
-    }
-
-    /**
-     * Close the persistent connection
-     */
-    private closeConnection(): void {
-        if (this.connection && !this.connection.destroyed) {
-            this.connection.destroy()
-            this.connection = null
-        }
-
-        this.isReconnecting = false
-
-        // Reject all queued requests (including in-flight one)
-        for (const request of this.requestQueue) {
-            if (request.timer) {
-                clearTimeout(request.timer)
-            }
-            request.reject(new Error('Connection closed'))
-        }
-        this.requestQueue = []
     }
 
     /**
@@ -824,16 +370,17 @@ class ADBObserver extends EventEmitter<ADBEvents> {
                     // Try to reconnect the device using ADB protocol (for network devices)
                     // For USB devices, this might not be applicable
                     if (device.serial.includes(':') && !this.isDestroyed) {
+                        const {host, port} = this
                         if (this.devices.has(device.serial)) {
                             try {
-                                await this.sendADBCommand(`host:disconnect:${device.serial}`)
+                                await adbCommand({host, port, command: `host:disconnect:${device.serial}`})
                             }
                             catch {
                                 // Ignore disconnect errors
                             }
                         }
 
-                        await this.sendADBCommand(`host:connect:${device.serial}`)
+                        await adbCommand({host, port, command: `host:connect:${device.serial}`})
                         await new Promise(resolve => setTimeout(resolve, 1000))
 
                         const devices = await this.getADBDevices()
@@ -842,8 +389,7 @@ class ADBObserver extends EventEmitter<ADBEvents> {
                         )
 
                         if (reconnectedDevice && isOnline(reconnectedDevice.state)) {
-                            device.type = 'device'
-                            device.isStuck = false
+                            // The next poll sees the new state and emits the update that starts the worker.
                             return true
                         }
                     }

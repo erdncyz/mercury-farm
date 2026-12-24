@@ -1,6 +1,5 @@
 import EventEmitter from 'node:events'
-import { Simctl } from 'node-simctl'
-import { DeviceInfo } from 'node-simctl/build/lib/subcommands/list.js'
+import { Simctl, type DeviceInfo } from 'node-simctl'
 
 interface IOSSimEvents {
     attached: [string]

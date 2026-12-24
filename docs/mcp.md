@@ -16,6 +16,8 @@ the remote connect URL, release them, and read Builds and usage history.
 > **Self-signed certificate:** Mercury generates its own HTTPS certificate, which scripts and test clients reject (`CERTIFICATE_VERIFY_FAILED`). Call the same API over `http://YOUR_DOMAIN` from scripts, or trust the certificate on the client.
 
 - URL: `https://YOUR_DOMAIN/api/v1/mcp` (Streamable HTTP, stateless)
+- Protocol: `2026-07-28` and the older versions from `2024-11-05` on. The client
+  picks one by itself.
 - Auth: the same access token as the REST API. Create it in **Settings → Keys**
   and send it as `Authorization: Bearer YOUR_TOKEN`.
 
@@ -146,8 +148,10 @@ device, explore the app, report bugs with screenshots, and write the test.
    ```
 
    Run `appium.setup` on the Appium host. For Android, check that the last
-   two commands return `device` and `mercury-ready`. If offline, disconnect
-   only that endpoint and retry once. Stop on failure and record the failed step.
+   two commands return `device` and `mercury-ready`. A device can report
+   `unauthorized` or `offline` for a moment after `adb connect`; ask again for up
+   to ten seconds. If it stays offline, disconnect only that endpoint and retry
+   once. Stop on failure and record the failed step.
    Pass the returned `appium.session` directly to `appium_session_management`.
    It includes `action=create`, `platform` and JSON-encoded `capabilities`.
    The example above shows the raw capabilities for other clients.
@@ -186,6 +190,8 @@ installing apps through XCUITest) may not work from another machine.
 > **Self-signed sertifika:** Mercury kendi HTTPS sertifikasını üretir; script'ler ve test istemcileri bunu reddeder (`CERTIFICATE_VERIFY_FAILED`). Script'lerden aynı API'yi `http://YOUR_DOMAIN` üzerinden çağırın ya da sertifikayı istemcide güvenilir yapın.
 
 - URL: `https://YOUR_DOMAIN/api/v1/mcp` (Streamable HTTP, durumsuz)
+- Protokol: `2026-07-28` ve `2024-11-05`'ten itibaren eski sürümler. İstemci
+  uygun olanı kendisi seçer.
 - Kimlik doğrulama: REST API ile aynı erişim token'ı. **Settings → Keys**
   ekranından oluşturup `Authorization: Bearer YOUR_TOKEN` olarak gönderin.
 
@@ -240,9 +246,11 @@ gezer, hataları ekran görüntüsüyle raporlar ve testi yazar.
    anahtarını **Settings → Keys → ADB Keys** altına kaydedin.
 3. `connect_device`, `remoteConnectUrl` yanında bir `appium` bloğu döner.
    `appium.setup` komutlarını Appium sunucusunda çalıştırın. Android'de
-   son iki komutun `device` ve `mercury-ready` döndürdüğünü kontrol edin.
-   `offline` durumunda yalnızca o cihazın bağlantısını kesip bir kez daha
-   deneyin. Hata sürerse başarısız adımı kaydedin. `appium.session` alanını
+   son iki komutun `device` ve `mercury-ready` döndürdüğünü kontrol edin. Cihaz
+   `adb connect`'ten sonra kısa süre `unauthorized` veya `offline` görünebilir;
+   on saniyeye kadar yeniden sorun. `offline` kalırsa yalnızca o cihazın
+   bağlantısını kesip bir kez daha deneyin. Hata sürerse başarısız adımı
+   kaydedin. `appium.session` alanını
    doğrudan `appium_session_management` aracına verin. Bu alan `action=create`,
    `platform` ve JSON metnine çevrilmiş `capabilities` içerir. iOS'ta Appium
    sunucusundan `appium.statusUrl` adresine beş saniye zaman aşımıyla GET

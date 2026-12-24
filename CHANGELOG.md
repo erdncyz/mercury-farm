@@ -9,6 +9,397 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] — 2026-12-24
+
+### Added / Eklendi
+
+- Apple TV over the network (experimental): Mercury finds the Apple TVs this Mac is paired with, shows their screen and controls them with remote keys below the screen, clicks on the picture or the computer's keyboard. Apps can be installed and text typed from the control page. No cable is needed. As with iPhones, tvOS 27 and later use the native screen and input through the RemoteXPC tunnel, which the new `mercury ios-tunnel pair-tv` pairs with the TV once; older versions use WebDriverAgent. List the TVs in `IOS_APPLE_TVS` ([setup](docs/apple-tv.md)). Tried with the tvOS 27.3 simulator, which also appears in Mercury; not yet tried on a real Apple TV.
+- Ağ üzerinden Apple TV (deneysel): Mercury bu Mac'in eşleştiği Apple TV'leri buluyor, ekranlarını gösteriyor ve ekranın altındaki kumanda tuşlarıyla, görüntüye tıklayarak ya da bilgisayar klavyesiyle kontrol ediyor. Kontrol sayfasından uygulama yüklenip metin yazılabiliyor. Kablo gerekmiyor. iPhone'lardaki gibi tvOS 27 ve üstü, RemoteXPC tüneli üzerinden yerel ekranı ve girişi kullanıyor; tünel TV ile yeni `mercury ios-tunnel pair-tv` komutuyla bir kez eşleştiriliyor. Eski sürümler WebDriverAgent kullanıyor. TV'ler `IOS_APPLE_TVS` ile seçiliyor ([kurulum](docs/apple-tv.md#türkçe)). Mercury'de de görünen tvOS 27.3 simülatörüyle denendi; henüz gerçek bir Apple TV'de denenmedi.
+- Android TV over the network: Mercury connects to the addresses in `MERCURY_ADB_NETWORK_DEVICES`, and connects again when they come back. Other network devices stay left out ([setup](docs/android-setup.md#step-2--prepare-an-android-tv-optional)).
+- Ağ üzerinden Android TV: Mercury `MERCURY_ADB_NETWORK_DEVICES` içindeki adreslere bağlanıyor, geri geldiklerinde yeniden bağlanıyor. Diğer ağ cihazları yine dışarıda kalıyor ([kurulum](docs/android-setup.md#adım-2--android-tv-hazırla-isteğe-bağlı)).
+- Android TV: the control page shows the arrow and OK keys of the remote, and a landscape screen.
+- Android TV: kontrol sayfasında kumandanın yön ve OK tuşları ile yatay bir ekran var.
+- Samsung TV (experimental): the new `mercury samsung-tv <address>` connects a Samsung (Tizen) TV and brings it back when it is switched on again. The control page lists the TV's apps, opens them, shows their HTML, files and console, and installs signed `.wgt` and `.tpk` packages. There is no live screen and no remote ([setup](docs/smart-tv-tizen.md)). Tried only with a stand-in TV; not yet tried on a real Samsung TV.
+- Samsung TV (deneysel): yeni `mercury samsung-tv <adres>` komutu Samsung (Tizen) TV'yi bağlıyor, TV kapanıp açılınca da geri getiriyor. Kontrol sayfası TV'nin uygulamalarını listeliyor, açıyor, HTML'lerini, dosyalarını ve konsollarını gösteriyor, imzalı `.wgt` ve `.tpk` paketlerini yüklüyor. Canlı ekran ve kumanda yok ([kurulum](docs/smart-tv-tizen.md#türkçe)). Yalnızca taklit bir TV ile denendi; henüz gerçek bir Samsung TV'de denenmedi.
+- LG TV and Roku (experimental): Mercury reaches LG TVs (webOS) and Roku players, sticks and TVs over the network, at the addresses in `MERCURY_LG_TVS` and `MERCURY_ROKUS`. The control page has the remote's keys, typing, the list of apps and links. An LG TV shows everything on its screen, about 2 pictures a second; a Roku shows only the app installed from Mercury, about 1 a second. With the developer mode of the TV, Mercury installs `.ipk` (LG) and `.zip` (Roku) packages; a Roku also shows the log of that app ([setup](docs/lg-roku.md)). There is no Appium, so an automation run gets such a TV only by its type (`webos`, `roku`) or serial. Tried only with stand-in TVs; not yet tried on a real LG TV or Roku.
+- LG TV ve Roku (deneysel): Mercury, LG TV'lere (webOS) ve Roku oynatıcı, stick ve TV'lere ağ üzerinden, `MERCURY_LG_TVS` ve `MERCURY_ROKUS` içindeki adreslerle ulaşıyor. Kontrol sayfasında kumanda tuşları, yazma, uygulama listesi ve bağlantılar var. LG TV ekranındaki her şeyi saniyede yaklaşık 2 kareyle gösteriyor; Roku yalnızca Mercury'den yüklenen uygulamayı, saniyede yaklaşık 1 kareyle. TV'nin geliştirici moduyla Mercury `.ipk` (LG) ve `.zip` (Roku) paketlerini yüklüyor; Roku'da o uygulamanın logu da görünüyor ([kurulum](docs/lg-roku.md#türkçe)). Appium yok; bu yüzden otomasyon koşumları böyle bir TV'yi yalnızca tipi (`webos`, `roku`) ya da serial'ı verilirse alıyor. Yalnızca taklit TV'lerle denendi; henüz gerçek bir LG TV veya Roku'da denenmedi.
+- API and MCP: `tvos` reserves Apple TVs (`type` in the API, `platform` in MCP); `ios` leaves them out.
+- API ve MCP: `tvos` Apple TV ayırıyor (API'de `type`, MCP'de `platform`); `ios` onları kapsamıyor.
+- Login page: the text and the moving device wall show the TVs too: Android TV, Apple TV, Samsung TV, LG TV and Roku.
+- Giriş sayfası: yazıda ve kayan cihaz duvarında TV'ler de var: Android TV, Apple TV, Samsung TV, LG TV ve Roku.
+- Login page: the name and email of your last sign-in are already filled in. The browser keeps them, also after you log out. LDAP sign-in is unchanged.
+- Giriş sayfası: son girişinizdeki ad ve e-posta alanlarda hazır geliyor. Tarayıcı bunları siz çıkış yapsanız da saklıyor. LDAP girişi aynı.
+- Login page: a notice at the top says when a newer Mercury is out. Hovering or tapping it shows what changed in that version, in the page's language.
+- Giriş sayfası: yeni bir Mercury sürümü çıktığında üstte bir bildirim görünüyor. Üzerine gelince ya da dokununca o sürümdeki değişiklikler sayfanın dilinde açılıyor.
+- iOS: with `IOS_WDA_REGISTER_DEVICES=1` Mercury registers new devices with your Apple developer team by itself. It is off by default, because every device takes one of the team's places for the year ([settings](docs/ios-setup.md#settings)).
+- iOS: `IOS_WDA_REGISTER_DEVICES=1` ile Mercury yeni cihazları Apple geliştirici ekibinize kendisi kaydediyor. Her cihaz ekibin o yılki yerlerinden birini kullandığı için bu varsayılan olarak kapalı ([ayarlar](docs/ios-setup.md#ayarlar)).
+- Usage page: the report downloads as PDF, Excel or CSV, in the page's language. PDF and Excel start with the Mercury logo, the time range, the filters and a summary, followed by the table. All sessions that match the filters are included, also beyond the newest 5,000 that the page counts. The columns of the CSV have new names and a new order.
+- Kullanım sayfası: rapor PDF, Excel ya da CSV olarak, sayfanın dilinde indirilebiliyor. PDF ve Excel'in başında Mercury logosu, zaman aralığı, filtreler ve özet, altında tablo var. Filtrelere uyan bütün oturumlar raporda yer alıyor, sayfanın saydığı en yeni 5.000 oturumdan eskileri de. CSV'deki sütunların adları ve sırası değişti.
+
+### Changed / Değişti
+
+- Booking: a booked device stays yours until the time is up, even if you do not touch it or close the page. Releasing the booking no longer ends your session. Before, five idle minutes ended both, and a released device looked free to everybody while you were still using it.
+- Rezervasyon: ayırdığınız cihaz, ona dokunmasanız ya da sayfayı kapatsanız da süre dolana kadar sizde kalıyor. Rezervasyonu bırakmak artık oturumunuzu bitirmiyor. Önceden beş dakika boşta kalınca ikisi de bitiyordu; bırakılan cihaz da siz kullanırken herkese boş görünüyordu.
+- Only the person who uses a device, or an administrator, can end its session. Only devices of your own groups can be taken or get a note. The pages followed these rules already, but Mercury's websocket did not check them.
+- Bir cihazın oturumunu yalnızca onu kullanan kişi ya da bir yönetici bitirebiliyor. Yalnızca kendi gruplarınızdaki cihazları alabiliyor ve onlara not yazabiliyorsunuz. Sayfalar bu kurallara zaten uyuyordu, Mercury'nin websocket'i ise denetlemiyordu.
+- Settings → Shell: only an administrator can run a command on devices that somebody else uses. Everybody who was signed in could send one to all devices, although not from the page.
+- Ayarlar → Kabuk: başkasının kullandığı cihazlarda yalnızca yönetici komut çalıştırabiliyor. Önceden giriş yapmış herkes, sayfadan olmasa da, bütün cihazlara komut gönderebiliyordu.
+- Settings → Users: administrators cannot take away their own rights. A Mercury with one administrator could end up without any.
+- Ayarlar → Kullanıcılar: yöneticiler kendi yetkilerini alamıyor. Önceden tek yöneticisi olan bir Mercury yöneticisiz kalabiliyordu.
+- Settings → Users: whoever becomes an administrator, or no longer is one, has the new rights at once. Pages that are already open show the settings of an administrator accordingly. Such a page kept the old rights until it was loaded again.
+- Ayarlar → Kullanıcılar: yönetici yapılan ya da yöneticiliği alınan kişinin yetkileri hemen değişiyor. Açık sayfaları da yönetici ayarlarını buna göre gösteriyor. Önceden açık bir sayfa, yeniden yüklenene kadar eski yetkilerle kalıyordu.
+- API: a program that is not logged in gets HTTP 401 and the reason. It was sent to the login page and took that for the answer. Browsers still go to the login page.
+- API: giriş yapmamış bir program HTTP 401 ve nedenini alıyor. Önceden giriş sayfasına yönlendiriliyor, onu cevap sanıyordu. Tarayıcılar yine giriş sayfasına gidiyor.
+- Android: `.aab` files are no longer offered for installation, and the page says to build an `.apk` instead. They never worked, because an app bundle is made for the Play Store.
+- Android: yüklenebilecek dosyalar arasında artık `.aab` yok; sayfa onun yerine `.apk` derlemenizi yazıyor. Uygulama paketleri Play Store için olduğundan bunlar hiç çalışmıyordu.
+- Android: the live screen no longer asks a STUN server of Google for its address. In a network without internet that took five seconds, and the picture stayed on the slower connection. Your own servers in `SCREEN_WEBRTC_ICE_SERVERS` are still used ([network](docs/streaming.md#webrtc-network)).
+- Android: canlı ekran artık adresini Google'ın bir STUN sunucusuna sormuyor. İnternetsiz ağda bu beş saniye sürüyor, görüntü de yavaş bağlantıda kalıyordu. `SCREEN_WEBRTC_ICE_SERVERS` içindeki kendi sunucularınız yine kullanılıyor ([ağ](docs/streaming.md#webrtc-ağı)).
+- Restarting a device from the control page: the page waits for it and takes it again by itself, with the rest of your booking. Before, both ended, and you had to open the device anew.
+- Kontrol sayfasından yeniden başlatma: sayfa cihazın dönmesini bekliyor ve onu, kalan rezervasyonunuzla birlikte kendiliğinden geri alıyor. Önceden ikisi de bitiyordu, cihazı yeniden açmanız gerekiyordu.
+- Android devices connected over the network: the page asks before it turns airplane mode on, because that ends Mercury's own connection to the device.
+- Ağ üzerinden bağlı Android cihazlar: uçak modunu açmadan önce sayfa soruyor, çünkü bu, Mercury'nin cihazla bağlantısını da kesiyor.
+- Groups now really separate devices: only the people in a group see and use its devices. A device that was moved to a group stayed visible to everybody. After the update every device belongs where Settings → Groups says, so people may see fewer devices than before.
+- Gruplar artık cihazları gerçekten ayırıyor: bir grubun cihazlarını yalnızca o gruptakiler görüyor ve kullanıyor. Önceden bir gruba taşınan cihaz herkese görünmeye devam ediyordu. Güncellemeden sonra her cihaz Ayarlar → Gruplar'da yazan yerde; bu yüzden bazı kişiler eskisinden az cihaz görebilir.
+- Groups: only the owner, a moderator or an administrator changes the users and devices of a group, and a group books only devices that its owner may book. Through the API every member could do both.
+- Gruplar: bir grubun kullanıcılarını ve cihazlarını yalnızca sahibi, moderatörü ya da bir yönetici değiştirebiliyor; grup da yalnızca sahibinin ayırabileceği cihazları alıyor. Önceden API üzerinden her üye ikisini de yapabiliyordu.
+- Automation: WebDriverAgent 17.7.0, the Appium drivers XCUITest 13.13.1 and UiAutomator2 10.12.0, appium-ios-remotexpc 6.2.13 and node-simctl 10.0.10. After the update every device that uses WebDriverAgent builds it once more, and the iOS tunnel asks for the password of the Mac.
+- Otomasyon: WebDriverAgent 17.7.0, Appium sürücüleri XCUITest 13.13.1 ve UiAutomator2 10.12.0, ayrıca appium-ios-remotexpc 6.2.13 ve node-simctl 10.0.10. Güncellemeden sonra WebDriverAgent kullanan her cihaz onu bir kez daha derliyor, iOS tüneli de Mac'in parolasını soruyor.
+- MCP: the server also speaks the newest protocol, `2026-07-28`, at the same address ([details](docs/mcp.md#endpoint-and-authentication)). Nothing changes for clients with an older one.
+- MCP: sunucu aynı adreste en yeni protokolü, `2026-07-28`'i de konuşuyor ([ayrıntılar](docs/mcp.md#endpoint-ve-kimlik-doğrulama)). Eski protokolü kullanan istemciler için bir şey değişmiyor.
+- Packages: the MongoDB driver 7.10.1, protobufjs 8.8.1, node-forge, fast-uri, engine.io, ip-address, js-yaml, xmldom, moment and brace-expansion are on versions that close their known vulnerabilities.
+- Paketler: MongoDB sürücüsü 7.10.1, protobufjs 8.8.1, node-forge, fast-uri, engine.io, ip-address, js-yaml, xmldom, moment ve brace-expansion, bilinen güvenlik açıklarını kapatan sürümlerinde.
+
+### Fixed / Düzeltildi
+
+- Samsung TV: Mercury now uses the commands that TVs on sale accept. The earlier ones were made for emulators and Samsung's own test TVs, so a normal TV showed no version, screen size or apps and could not open or install one.
+- Samsung TV: Mercury artık satıştaki TV'lerin kabul ettiği komutları kullanıyor. Eskileri emülatörler ve Samsung'un kendi test TV'leri içindi; normal bir TV'nin sürümü, ekran boyutu ve uygulamaları görünmüyor, uygulama açılamıyor ve yüklenemiyordu.
+- Android: removing an app on the control page works. The request did not carry the app's name, so it always failed.
+- Android: kontrol sayfasında uygulama kaldırma çalışıyor. İstek uygulamanın adını taşımadığı için hep başarısız oluyordu.
+- Android: port forwarding on the control page works. The request never reached the device, and larger transfers would have arrived damaged. The page now lists the ports that are really open, also after you load it again. It says why a port could not be opened, and when nothing answers at the target ([guide](docs/android-setup.md#reach-a-service-on-your-computer)).
+- Android: kontrol sayfasındaki port yönlendirme çalışıyor. İstek cihaza hiç ulaşmıyordu, ulaşsa da büyük aktarımlar bozuk gelecekti. Sayfa artık gerçekten açık olan portları listeliyor, yeniden yüklendiğinde de. Bir port açılamazsa nedenini, hedeften yanıt gelmezse bunu yazıyor ([kılavuz](docs/android-setup.md#bilgisayarındaki-bir-servise-eriş)).
+- Android: airplane mode can be turned off again on the control page. The button could only turn it on. If the device does not change it, as on Android 10 and older, the page says so.
+- Android: uçak modu kontrol sayfasından yeniden kapatılabiliyor. Düğme yalnızca açabiliyordu. Android 10 ve öncesindeki gibi cihaz modu değiştirmezse sayfa bunu yazıyor.
+- Android TV: apps made only for TVs open after they are installed. Mercury looked for a phone's launcher entry, which they do not have.
+- Android TV: yalnızca TV için yapılmış uygulamalar yüklendikten sonra açılıyor. Mercury bu uygulamalarda olmayan telefon başlatıcı girişini arıyordu.
+- Android TV: Mercury no longer sends the power key when it starts on a TV. It turns a phone's screen off, but puts a TV into standby and can cut its network connection.
+- Android TV: Mercury TV'de başlarken artık güç tuşunu göndermiyor. Bu tuş telefonda yalnızca ekranı kapatıyor, TV'yi ise bekleme moduna alıp ağ bağlantısını kesebiliyordu.
+- Android: a device that drops and reconnects is usable again. It could come back without a worker, or get lost when it returned while its old worker was still stopping.
+- Android: bağlantısı kopup geri gelen cihaz yeniden kullanılabiliyor. Cihaz süreci başlamadan listeye dönebiliyor ya da eski süreci kapanırken geri gelirse kayboluyordu.
+- Android: reconnecting one slow device no longer holds up the checks of all others, and stopping the provider during a check no longer ends in an unhandled error.
+- Android: yavaş bir cihaza yeniden bağlanmak artık diğer cihazların kontrolünü bekletmiyor; kontrol sırasında durdurulan provider artık yakalanmamış hatayla kapanmıyor.
+- Android: a phone that stops answering no longer takes the others with it. Mercury sent all its commands to ADB over one connection. A hanging phone could block it; then every session ended, and new phones were not seen. A phone that answers again also comes back by itself. It stayed away until it was plugged in again, and so did all phones after ADB had been away for a minute and a half.
+- Android: cevap vermeyi bırakan bir telefon artık diğerlerini de götürmüyor. Önceden Mercury ADB'ye bütün komutlarını tek bağlantıdan gönderiyordu. Takılan bir telefon onu tıkayabiliyor, o zaman bütün oturumlar bitiyor, yeni takılan telefonlar da görülmüyordu. Yeniden cevap veren telefon da kendiliğinden geri geliyor. Önceden çıkarılıp takılana kadar gelmiyordu; ADB bir buçuk dakika yok olunca bütün telefonlara aynısı oluyordu.
+- Android: a device that hangs while Mercury prepares it is prepared again. After ten minutes Mercury gave it up, and it stayed on *Preparing…*. The same happened to a phone that was plugged in again while its old session was still closing.
+- Android: hazırlanırken takılan bir cihaz yeniden hazırlanıyor. Önceden Mercury on dakika sonra vazgeçiyor, cihaz *Hazırlanıyor…* yazısında kalıyordu. Eski oturumu kapanırken yeniden takılan telefona da aynısı oluyordu.
+- Android: devices connected over the network also start when the ADB server runs on the provider's own machine.
+- Android: ADB sunucusu provider ile aynı makinedeyken ağ üzerinden bağlı cihazlar da açılıyor.
+- Android: text typed fast arrives in the right order. Letters could swap places, and Backspace or Enter could overtake the text before it, most of all on slow devices.
+- Android: hızlı yazılan metin doğru sırayla geliyor. Özellikle yavaş cihazlarda harfler yer değiştirebiliyor, silme ya da Enter tuşu önceki metnin önüne geçebiliyordu.
+- iOS: a restart that fails is reported on the control page instead of ending the device's worker.
+- iOS: başarısız olan yeniden başlatma artık cihazın sürecini kapatmıyor, kontrol sayfasında bildiriliyor.
+- iOS below 27: WebDriverAgent ends together with the device's worker. When a worker crashed, the old one kept running next to the new one.
+- iOS 27 altı: WebDriverAgent cihazın süreciyle birlikte kapanıyor. Süreç çökünce eskisi yenisinin yanında çalışmaya devam ediyordu.
+- Android, iOS and VNC: one bad connection to a device's screen no longer ends the device's worker. A malformed access token was enough for that, without signing in; on Android and VNC a damaged network packet was too.
+- Android, iOS ve VNC: cihazın ekranına gelen tek bir bozuk bağlantı artık cihazın sürecini kapatmıyor. Giriş yapmadan gönderilen bozuk bir erişim jetonu buna yetiyordu; Android ve VNC'de bozuk bir ağ paketi de yetiyordu.
+- Android: a shell command that ADB refuses or that breaks off no longer ends the device's worker. The control page shows an error right away instead of waiting a minute for an answer.
+- Android: ADB'nin reddettiği ya da yarıda kopan bir shell komutu artık cihazın sürecini kapatmıyor. Kontrol sayfası bir dakika yanıt beklemek yerine hatayı hemen gösteriyor.
+- iOS: a file that the storage does not accept during a download no longer ends the device's worker. The Files tab says why a file could not be downloaded, on Android as well.
+- iOS: indirme sırasında deponun kabul etmediği bir dosya artık cihazın sürecini kapatmıyor. Dosyalar sekmesi bir dosya indirilemediğinde nedenini yazıyor; Android'de de.
+- Android: files can be downloaded from a device in an installed Mercury. The device's worker sent them to a storage unit that takes none. A download that stands still now ends with an error.
+- Android: kurulu Mercury'de cihazdan dosya indirilebiliyor. Cihazın süreci dosyayı, dosya kabul etmeyen bir depo birimine gönderiyordu. Takılıp kalan indirme artık hatayla bitiyor.
+- Files can be taken from a device only by the person who has reserved it. Anyone who was signed in could ask for them.
+- Bir cihazdan yalnızca onu ayıran kişi dosya alabiliyor. Önceden giriş yapmış herkes isteyebiliyordu.
+- VNC: a viewer who is refused or has already left no longer causes another connection to the device.
+- VNC: reddedilen ya da çoktan ayrılmış bir izleyici artık cihaza bir bağlantı daha açtırmıyor.
+- API: while the database does not answer, requests get an HTTP 500 and the log names the reason. The first such request used to end the whole API unit.
+- API: veritabanı cevap vermezken istekler HTTP 500 alıyor ve loglarda asıl neden yazıyor. Önceden böyle ilk istek bütün API birimini kapatıyordu.
+- Storage: files can be uploaded and fetched only with the token of an existing user. The serial number of a device in use was enough to upload files without signing in, and to fetch a file whose address was known.
+- Depo: dosyalar yalnızca var olan bir kullanıcının jetonuyla yüklenip alınabiliyor. Önceden kullanımdaki bir cihazın seri numarası, giriş yapmadan dosya yüklemeye ve adresi bilinen bir dosyayı almaya yetiyordu.
+- Storage: while the database does not answer, an upload from a device gets an HTTP 500 and the log names the reason. It used to end the whole storage unit.
+- Depo: veritabanı cevap vermezken cihazdan gelen yükleme HTTP 500 alıyor ve loglarda asıl neden yazıyor. Önceden bu, bütün depo birimini kapatıyordu.
+- Storage: screenshots that a script takes over Mercury's websocket are stored again, on Android and iOS, and can be fetched whole or scaled down (`?crop=200x`). The storage refused them, and every request for a picture got an HTTP 500.
+- Depo: bir betiğin Mercury'nin websocket'i üzerinden aldığı ekran görüntüleri Android ve iOS'ta yeniden saklanıyor, tam boyda ya da küçültülmüş (`?crop=200x`) alınabiliyor. Depo bunları reddediyor, her resim isteği de HTTP 500 alıyordu.
+- Logs: when an API request fails inside Mercury, the entry says why, and opening it shows the place in the code and the stack. Nearly all of these entries stopped after a text like `Failed to get builds:`, and a second one without any information followed.
+- Loglar: Mercury içinde hata alan API isteğinin kaydında artık neden yazıyor; kaydı açınca koddaki yer ve hata yığını görünüyor. Önceden bu kayıtların neredeyse hepsi `Failed to get builds:` gibi bir yazıdan sonra bitiyor, ardından bilgi vermeyen ikinci bir kayıt geliyordu.
+- Logs: problems of devices, sign-ins and the other units name their reason too, and opening the entry shows the stack. Many of these entries stopped after a text like `Setting Wifi enabled failed`; those of VNC devices came without the place in the code.
+- Loglar: cihazların, girişlerin ve diğer birimlerin hata kayıtlarında da artık neden yazıyor, kaydı açınca hata yığını görünüyor. Önceden bu kayıtların çoğu `Setting Wifi enabled failed` gibi bir yazıdan sonra bitiyordu; VNC cihazlarınkinde koddaki yer de yoktu.
+- Android: text typed or pasted on the control page no longer gets into the logs. The device's worker wrote all of it to its console, passwords included, and after a failed paste it could show on the Logs page.
+- Android: kontrol sayfasında yazılan ya da yapıştırılan metin artık loglara girmiyor. Cihazın süreci bunların hepsini, şifreler dahil, kendi konsoluna yazıyordu; başarısız bir yapıştırmadan sonra metin Loglar sayfasında da görünebiliyordu.
+- iOS: downloading a file from a device no longer leaves a false error in the log every time.
+- iOS: cihazdan dosya indirmek artık her seferinde loga sahte bir hata yazmıyor.
+- Logs: opening the screen of an Android or VNC device that is no longer reserved is logged as a warning instead of an error.
+- Loglar: artık ayrılmış olmayan bir Android ya da VNC cihazının ekranını açmak hata yerine uyarı olarak kaydediliyor.
+- OAuth sign-in: somebody who is not let in reads why: their address is not allowed, or it did not arrive. They used to get an HTTP 500 error page.
+- OAuth girişi: içeri alınmayan kişi artık nedenini okuyor: adresine izin verilmiyor ya da adresi Mercury'ye ulaşmadı. Önceden HTTP 500 hata sayfası çıkıyordu.
+- OAuth sign-in: `--oauth-domain example.com` lets in only addresses of that domain and its subdomains. Addresses that merely end the same way, such as `eve@notexample.com`, got in too. Upper and lower case no longer matter, and `@example.com` still leaves the subdomains out.
+- OAuth girişi: `--oauth-domain example.com` yalnızca bu alan adının ve alt alan adlarının adreslerini içeri alıyor. Önceden `eve@notexample.com` gibi yalnızca sonu aynı olan adresler de giriyordu. Büyük-küçük harf artık fark etmiyor; `@example.com` alt alan adlarını yine dışarıda bırakıyor.
+- SAML sign-in works ([setup](docs/authentication.md#saml-single-sign-on)). The sign-in unit ended as soon as it started, and an installed Mercury had no setting for the certificate of the identity provider; it is `SAML_ID_PROVIDER_CERT` now. The email can also come as `mail`, as the claim of Entra ID and AD FS, or as the Name ID.
+- SAML girişi çalışıyor ([kurulum](docs/authentication.md#saml-ile-tek-oturum-açma)). Giriş birimi açılır açılmaz kapanıyordu; kurulu Mercury'de kimlik sağlayıcının sertifikası için bir ayar da yoktu, artık `SAML_ID_PROVIDER_CERT` var. E-posta `mail` alanında, Entra ID ve AD FS claim'inde ya da Name ID'de de gelebiliyor.
+- `mercury local` starts again. The proxy in front of its units ended with an error and took all of them with it.
+- `mercury local` yeniden açılıyor. Birimlerinin önündeki proxy hata verip kapanıyor, hepsini de kapatıyordu.
+- Error notices on the pages can be read wherever they appear. Buttons below them used to shine through.
+- Sayfalardaki hata bildirimleri nerede çıkarsa çıksın okunuyor. Önceden altlarındaki düğmeler görünüyordu.
+- Login page: a rejected sign-in shows the real reason, such as an incorrect username or password. It always said that Mercury could not be reached.
+- Giriş sayfası: reddedilen girişte artık gerçek neden yazıyor, örneğin kullanıcı adının ya da şifrenin hatalı olduğu. Önceden hep Mercury'ye ulaşılamadığı yazıyordu.
+- Login page: after an error you can try again right away. The sign-in button stayed disabled until you changed a field.
+- Giriş sayfası: hatadan sonra hemen tekrar deneyebiliyorsunuz. Giriş düğmesi, bir alanı değiştirene kadar devre dışı kalıyordu.
+- Email fields: addresses such as `jane@example.c` or `jane doe@example.com` are marked as invalid while you type, at sign-in and when an admin creates a user. They were accepted before, although nobody can sign in with them.
+- E-posta alanları: `ayse@ornek.c` ya da `ayse kaya@ornek.com` gibi adresler girişte ve yönetici kullanıcı oluştururken daha yazarken geçersiz olarak işaretleniyor. Önceden kabul ediliyorlardı, oysa bu adreslerle giriş yapılamıyor.
+- LDAP sign-in: a directory that is down or does not answer is reported within about 10 seconds. Without a service account the page could wait forever, and a password check that took too long was reported as a wrong password.
+- LDAP girişi: kapalı olan ya da cevap vermeyen dizin yaklaşık 10 saniye içinde hata olarak gösteriliyor. Servis hesabı yokken sayfa sonsuza kadar bekleyebiliyor, uzun süren şifre kontrolü de hatalı şifre sayılıyordu.
+- Devices page: the filter bar moves to a second line when it does not fit. In Turkish, with a TV connected, the grid and list buttons were cut off at the right edge.
+- Cihazlar sayfası: filtre çubuğu sığmadığında ikinci satıra geçiyor. Türkçe arayüzde TV bağlıyken ızgara ve liste düğmeleri sağ kenarda kesiliyordu.
+- Settings → Groups: devices that another group has already booked for the same time are listed under Conflicts. The list was always empty.
+- Ayarlar → Gruplar: aynı saat için başka bir grubun ayırdığı cihazlar Çakışmalar'da listeleniyor. Liste önceden hep boştu.
+- Pages stay up to date after `mercury up`, `mercury update` or a broken connection. They gave up after a few attempts and showed old devices until you reloaded them. A device lost in the meantime is reported.
+- Sayfalar `mercury up`, `mercury update` ya da kopan bir bağlantıdan sonra güncel kalıyor. Önceden birkaç denemeden sonra vazgeçiyor, siz yenileyene kadar eski cihazları gösteriyorlardı. Bu sırada kaybedilen cihaz bildiriliyor.
+- Pages: whoever opens or reloads Mercury while it starts or is updated reads *Mercury is starting…*, and the page opens by itself when Mercury is ready. The browser showed a bare *502 Bad Gateway* until you reloaded at the right moment.
+- Sayfalar: Mercury başlarken ya da güncellenirken onu açan veya yenileyen *Mercury başlıyor…* yazısını görüyor, Mercury hazır olunca sayfa kendiliğinden açılıyor. Önceden tarayıcı, siz doğru anda yenileyene kadar çıplak bir *502 Bad Gateway* gösteriyordu.
+- Pages: every page says when it has no connection to Mercury, and that it reconnects by itself. The list of devices looked current while it stood still.
+- Sayfalar: her sayfa, Mercury ile bağlantısı olmadığında bunu ve kendiliğinden yeniden bağlanacağını söylüyor. Önceden cihaz listesi, dururken güncel görünüyordu.
+- A device that comes back, such as an iPhone plugged in again, becomes available without a reload. When two messages about one device arrived shortly after each other, the first one was lost.
+- Geri gelen bir cihaz, örneğin yeniden takılan iPhone, sayfa yenilenmeden kullanılabilir oluyor. Bir cihaz hakkında art arda iki mesaj geldiğinde ilki kayboluyordu.
+- iOS 27 and later: during a call the control page says that iOS shares no screen, and the picture comes by itself once the call has ended. Before, it showed a general error next to the label LIVE.
+- iOS 27 ve üstü: arama sırasında kontrol sayfası iOS'un ekranını paylaşmadığını yazıyor, arama bitince görüntü kendiliğinden geliyor. Önceden CANLI etiketinin yanında genel bir hata görünüyordu.
+- iOS 27 and later: a screen that fails to start is tried again. If the tunnel is missing, the page names the command that installs it.
+- iOS 27 ve üstü: açılamayan ekran yeniden deneniyor. Tünel yoksa sayfa onu kuran komutu yazıyor.
+- iOS 27 and later: links of apps, such as `myapp://home`, open on the iPhone. Only web pages did; any other link was dropped without a word.
+- iOS 27 ve üstü: `uygulamam://ana` gibi uygulama bağlantıları iPhone'da açılıyor. Yalnızca web sayfaları açılıyor, diğer bağlantılar hiçbir uyarı olmadan yok sayılıyordu.
+- iOS 27 and later: the picture freezes far less when the Mac is busy. Pictures that arrive together now wait for their turn. Before, they were thrown away and the screen stood still until the device's next keyframe, up to two seconds. On a Mac that stays too busy to keep up, the picture goes on, late, and Mercury asks the device for a keyframe that brings it up to date.
+- iOS 27 ve üstü: Mac meşgulken görüntü çok daha az donuyor. Toplu gelen görüntüler sırasını bekliyor. Önceden atılıyor, ekran cihazın bir sonraki anahtar karesine kadar, iki saniyeye varan süre donuk kalıyordu. Mac yetişemeyecek kadar meşgul kalırsa görüntü gecikmeli de olsa akmaya devam ediyor ve Mercury cihazdan, görüntüyü güncel hâle getiren bir anahtar kare istiyor.
+- iOS on a Mac: the iOS provider and the tunnel of iOS 27 devices run with the priority of an app. macOS ran them below every app, so the screens of iOS devices stuttered and froze while the Mac was busy. The tunnel gets this when it is installed again: the next update does that and asks for the Mac's password.
+- Mac'te iOS: iOS sağlayıcısı ve iOS 27 cihazlarının tüneli bir uygulamanın önceliğiyle çalışıyor. Önceden macOS bunları bütün uygulamaların altında çalıştırıyor, Mac meşgulken iOS cihazlarının ekranı takılıyor ve donuyordu. Tünel bu ayarı yeniden kurulunca alıyor: bir sonraki güncelleme bunu yapıyor ve Mac'in parolasını soruyor.
+- iOS below 27: a long press no longer stops the picture. Before, the screen stood still while the press ran on the phone, and its menu showed only when the press was over.
+- iOS 27 altı: uzun basış artık görüntüyü durdurmuyor. Önceden basış telefonda sürerken ekran donuyor, açtığı menü ancak basış bitince görünüyordu.
+- iOS below 27: swipes made shortly after each other are no longer lost. While one gesture still ran on the phone, only the last of the following swipes was kept; now up to three wait and run in order.
+- iOS 27 altı: art arda yapılan kaydırmalar artık kaybolmuyor. Önceden bir hareket telefonda sürerken sonrakilerden yalnızca sonuncusu tutuluyordu; artık üçe kadarı bekleyip sırayla çalışıyor.
+- Control page: when a phone does not open a link, for instance because no app claims it, the page says so.
+- Kontrol sayfası: telefon bir bağlantıyı açmazsa, örneğin onu açacak uygulama yoksa, sayfa bunu yazıyor.
+- Android: text typed on the control page also arrives on a device that Mercury has just been installed on. Android did not always accept Mercury's keyboard the first time, and everything typed was lost.
+- Android: kontrol sayfasında yazılan metin, Mercury'nin yeni kurulduğu cihaza da ulaşıyor. Android, Mercury'nin klavyesini ilk seferde her zaman kabul etmiyor, yazılan her şey kayboluyordu.
+- Docker Desktop 4.97 and later: when nobody can open Mercury's address, `mercury up` and `mercury status` say which Docker setting to turn on ([setup](docs/getting-started.md#step-1--install-the-prerequisites)).
+- Docker Desktop 4.97 ve üstü: Mercury'nin adresi hiçbir yerden açılmıyorsa `mercury up` ve `mercury status` hangi Docker ayarının açılacağını yazıyor ([kurulum](docs/getting-started.md#adım-1--gereksinimleri-kur)).
+- `mercury status`, `logs`, `cert` and `version` also work while `mercury up` or `mercury ios-auto` is running. They stopped with the message that another update was running.
+- `mercury status`, `logs`, `cert` ve `version`, `mercury up` ya da `mercury ios-auto` çalışırken de kullanılabiliyor. Önceden başka bir güncellemenin sürdüğünü yazıp duruyorlardı.
+- When the Mac joins another network, `mercury status` says that Mercury still uses the old address, and `mercury up` takes the new one over for iPhones and iPads, too. Their screens stayed black until `mercury ios-auto` ran as well, and nothing told that.
+- Mac başka bir ağa geçince `mercury status` Mercury'nin eski adreste kaldığını yazıyor, `mercury up` da yeni adresi iPhone ve iPad'ler için de alıyor. Bu cihazların ekranı `mercury ios-auto` da çalıştırılana kadar siyah kalıyordu ve bunu hiçbir şey söylemiyordu.
+- Info tab: no carrier called *null*, a rounded frame rate and no IMEI on an Android TV. The network type no longer disappears when the phone's mobile network changes.
+- Bilgi sekmesi: *null* adlı operatör yok, kare hızı yuvarlanıyor, Android TV'de IMEI görünmüyor. Telefonun mobil ağı değişince ağ türü artık kaybolmuyor.
+- Turkish pages: headings in capitals are spelled right, such as SİSTEM and BELİRTEÇ, and screen readers read the pages in Turkish.
+- Türkçe sayfalar: büyük harfli başlıklar doğru yazılıyor, örneğin SİSTEM ve BELİRTEÇ; ekran okuyucular da sayfaları Türkçe okuyor.
+- Control page: the search field of the logs has room for a word, and the dates in the file list are no longer cut off. On the Devices page, all TVs are drawn in the same size.
+- Kontrol sayfası: log arama alanına artık bir kelime sığıyor, dosya listesindeki tarihler kesilmiyor. Cihazlar sayfasında bütün TV'ler aynı boyda çiziliyor.
+- iOS 27 and later: every tap reaches the phone. After Mercury connected, the phone could ignore all taps while swipes still worked. `mercury ios-auto` and `mercury update` build the touch helper again when it has changed, and *Repair touch* on the Advanced tab now works here too.
+- iOS 27 ve üstü: her dokunuş telefona ulaşıyor. Mercury bağlandıktan sonra telefon, kaydırmalar çalışırken bütün dokunuşları yok sayabiliyordu. `mercury ios-auto` ve `mercury update`, değişen dokunma yardımcısını yeniden derliyor; Gelişmiş sekmesindeki *Dokunmayı onar* artık burada da çalışıyor.
+- iOS 27 and later: text arrives as typed on every keyboard layout. On a Turkish keyboard `ş`, `@` or `?` turned into other characters. Emoji and long text are pasted; iOS may ask you to allow it.
+- iOS 27 ve üstü: metin her klavye düzeninde yazıldığı gibi geliyor. Türkçe klavyede `ş`, `@` ya da `?` başka karakterlere dönüşüyordu. Emoji ve uzun metinler yapıştırılıyor; iOS bunun için izin isteyebilir.
+- iOS 27 and later: Home, the app switcher and the volume keys work at the first press, also inside an app and in landscape. The first press was often lost, and the app switcher went to the home screen.
+- iOS 27 ve üstü: Ana Sayfa, uygulama değiştirici ve ses tuşları ilk basışta çalışıyor, uygulama içinde ve yatay ekranda da. İlk basış çoğu zaman kayboluyor, uygulama değiştirici ana ekrana gidiyordu.
+- iOS: *Restart* works. It called a program that the setup neither installs nor mentions. Mercury now uses Xcode's `devicectl`, or `idevicediagnostics` below iOS 17, and boots a simulator again. The key next to the screen asks first, like the button on the Advanced tab.
+- iOS: *Yeniden Başlat* çalışıyor. Kurulumun yüklemediği ve hiçbir yerde anmadığı bir programı çağırıyordu. Mercury artık Xcode'un `devicectl` aracını, iOS 17 altında `idevicediagnostics` programını kullanıyor, simülatörü de kapatıp açıyor. Ekranın yanındaki tuş, Gelişmiş sekmesindeki düğme gibi önce soruyor.
+- iOS: an app can be removed again on the control page after you have installed it there, as on Android.
+- iOS: kontrol sayfasından yüklediğiniz uygulama, Android'deki gibi yine oradan kaldırılabiliyor.
+- Installing an app: a failed upload, a damaged file or an app that the device refuses now ends with the reason. The page stayed at 25 % or showed only an unknown error.
+- Uygulama yükleme: yarıda kalan yükleme, bozuk dosya ya da cihazın kabul etmediği uygulama artık nedeniyle bitiyor. Önceden sayfa %25'te kalıyor ya da yalnızca bilinmeyen bir hata gösteriyordu.
+- iOS simulators: the Files and Logs tabs, the clipboard, unlocking, and text with Turkish letters or emoji work. Below iOS 27 the frame turns with the screen, and apps built for a device (`.ipa`) open. *Mute* and *Camera*, which a simulator does not have, are gone.
+- iOS simülatörleri: Dosyalar ve Günlükler sekmeleri, pano, kilit açma, Türkçe harfli ya da emojili metin çalışıyor. iOS 27 altında çerçeve ekranla birlikte dönüyor, cihaz için derlenmiş uygulamalar (`.ipa`) da açılıyor. Simülatörde olmayan *Sessize Al* ve *Kamera* tuşları kaldırıldı.
+- Inspector: when WebDriverAgent does not start, the page says why, for instance that the phone waits for its passcode. After you stop it, touch works again at once.
+- Inspector: WebDriverAgent başlamazsa sayfa nedenini yazıyor, örneğin telefonun parola beklediğini. Durdurduktan sonra dokunma hemen yeniden çalışıyor.
+- Control page: when the screen does not turn, the page says what can keep it, for instance the orientation lock of the phone. *Alerts* says when there is none.
+- Kontrol sayfası: ekran dönmezse sayfa bunun nedenini yazıyor, örneğin telefonun yön kilidini. *Uyarılar* da bekleyen uyarı yoksa bunu söylüyor.
+- Android TV: when you open a web address on a TV without a browser, the page says that it was not opened.
+- Android TV: tarayıcısı olmayan TV'de web adresi açmak istediğinizde sayfa adresin açılmadığını yazıyor.
+- Settings → Shell: the command reaches all Android devices, and their answers appear. Nothing happened before.
+- Ayarlar → Kabuk: komut bütün Android cihazlara ulaşıyor, yanıtları da görünüyor. Önceden hiçbir şey olmuyordu.
+- Logs tab: the search finds a word in all lines that the page has kept. It looked only at the newest 100.
+- Günlükler sekmesi: arama, sayfanın tuttuğu bütün satırlara bakıyor. Önceden yalnızca en yeni 100 satırda arıyordu.
+- Settings: the search finds any part of a word, such as `example` in `deniz@example.com`, and shows the first page of the results.
+- Ayarlar: arama kelimenin her yerini buluyor, örneğin `deniz@example.com` içinde `example`; sonuçları da ilk sayfadan gösteriyor.
+- The language that you chose stays after you load the page again.
+- Seçtiğiniz dil sayfa yenilenince de kalıyor.
+- Before something is deleted or ended, the question names it: the user, the group, the token or the person whose session it is.
+- Bir şey silinmeden ya da bitirilmeden önceki soru onun adını söylüyor: kullanıcı, grup, belirteç ya da oturumun sahibi.
+- Turkish pages: notices, durations, times and the server's own messages are in Turkish too, and all of them address you in the same way.
+- Türkçe sayfalar: bildirimler, süreler, saatler ve sunucunun kendi mesajları da Türkçe; hepsi size aynı biçimde hitap ediyor.
+- Narrow windows: nothing is cut off or pushed out of the page any more, for instance *Stop using*, *Stop* on the Inspector tab and the buttons of groups and teams.
+- Dar pencereler: artık hiçbir şey kesilmiyor ya da sayfanın dışına taşmıyor, örneğin *Kullanmayı bırak*, Inspector sekmesindeki *Durdur* ve grup ile takım düğmeleri.
+- Devices page: an iPhone or simulator that Mercury sees for the first time shows its name and iOS version at once, also while Mercury still prepares it. It showed only its serial number.
+- Cihazlar sayfası: Mercury'nin ilk kez gördüğü iPhone ya da simülatör adını ve iOS sürümünü hemen gösteriyor, Mercury onu henüz hazırlarken de. Önceden yalnızca seri numarası görünüyordu.
+- Devices page: an iPhone, iPad or Apple TV that cannot get ready says what to do, for instance that it must be registered with your Apple developer team, that it is locked, or that it may ask for its passcode. It stayed on *Preparing…*, and Mercury built WebDriverAgent for it again every few seconds. Now it tries once a minute ([solutions](docs/troubleshooting.md#ios)).
+- Cihazlar sayfası: hazırlanamayan iPhone, iPad ya da Apple TV ne yapmanız gerektiğini yazıyor; örneğin Apple geliştirici ekibinize kaydedilmesi gerektiğini, kilitli olduğunu ya da parolasını istiyor olabileceğini. Önceden *Hazırlanıyor…* yazısında kalıyor, Mercury de onun için birkaç saniyede bir WebDriverAgent'ı yeniden derliyordu. Artık dakikada bir deniyor ([çözümler](docs/troubleshooting.md#ios-1)).
+- iOS: after you save another signing team, WebDriverAgent starts at once. The first build still carried the app name of the team before, so the start failed twice before a third build worked.
+- iOS: başka bir imzalama ekibi kaydettiğinizde WebDriverAgent hemen başlıyor. Önceden ilk derlemede hâlâ önceki ekibin uygulama adı yazıyordu; başlatma iki kez başarısız oluyor, ancak yeni bir derlemeyle çalışıyordu.
+- iOS below 27: touch works on a device that does not tell the size of its screen, such as an iPhone 12 with iOS 26.6. Without the size Mercury dropped every touch.
+- iOS 27 altı: ekran boyutunu bildirmeyen cihazlarda, örneğin iOS 26.6'lı iPhone 12'de dokunma çalışıyor. Mercury boyutu bilmediği için her dokunuşu yok sayıyordu.
+- iOS below 27: *Home* also leaves a question that iOS asks, such as the one about airplane mode, and a long press lasts as long as you hold it. Home did nothing there, and a press of less than a second opened the app instead of its menu.
+- iOS 27 altı: *Ana Sayfa*, iOS'un sorduğu bir soruyu da (örneğin uçak moduyla ilgili olanı) kapatıyor. Uzun basış da siz tuttuğunuz kadar sürüyor. Önceden soru açıkken Ana Sayfa bir şey yapmıyor, bir saniyeden kısa basış da menü yerine uygulamayı açıyordu.
+- iOS: a control page that is loaded again while Appium Inspector runs says so and can stop it, and the Inspector goes on. The iPhone refused every touch there, without a word about the reason, and below iOS 27 and on Apple TV the Inspector lost its session. The API also no longer reports a device as remotely connected after its user has left.
+- iOS: Appium Inspector çalışırken yeniden yüklenen kontrol sayfası bunu yazıyor ve Inspector'ı durdurabiliyor; Inspector da kesilmeden sürüyor. Önceden iPhone o sayfada her dokunuşu reddediyor, sayfa nedenini söylemiyordu; iOS 27 altında ve Apple TV'de Inspector oturumu da kopuyordu. Ayrıca API, kullanıcısı ayrılmış bir cihazı artık uzaktan bağlı göstermiyor.
+- iOS: an iPhone, iPad or simulator whose screen sleeps wakes when you take it. If it locks itself later, the page says so under the picture and offers *Unlock*. The picture was black while the page called it live.
+- iOS: ekranı kapalı bir iPhone, iPad ya da simülatör siz alınca uyanıyor. Cihaz sonradan kendini kilitlerse sayfa bunu görüntünün altında yazıyor ve *Kilidi aç* düğmesini gösteriyor. Önceden görüntü siyahtı, sayfa ise canlı olduğunu yazıyordu.
+- iPads: Mercury tells an iPad by its hardware, also a simulator that has a name of its own, and every page calls its system iPadOS. A device that connected for the first time could end up with the name *iPhone*.
+- iPad: Mercury bir iPad'i donanımından tanıyor, kendi adı olan bir simülatörü de; her sayfa sistemini iPadOS diye yazıyor. İlk kez bağlanan bir cihazın adı *iPhone* olarak kalabiliyordu.
+- Many open pages no longer slow Mercury down. Each change of a device went to every page as many times as there were open pages.
+- Çok sayıda açık sayfa artık Mercury'yi yavaşlatmıyor. Bir cihazdaki her değişiklik, her sayfaya açık sayfa sayısı kadar gönderiliyordu.
+- API: `GET /devices/{serial}/groups` and `GET /devices/{serial}/bookings` work. They always answered with HTTP 404 or 500.
+- API: `GET /devices/{serial}/groups` ve `GET /devices/{serial}/bookings` çalışıyor. Hep HTTP 404 ya da 500 ile cevap veriyorlardı.
+- Addresses without the `#`, such as `/devices`, open the page. They said that the frontend build is missing.
+- `#` olmadan yazılan adresler, örneğin `/devices`, sayfayı açıyor. Önceden arayüz derlemesinin eksik olduğunu yazıyorlardı.
+- Logs: Node.js's own notices are no longer recorded as errors.
+- Loglar: Node.js'in kendi bildirimleri artık hata olarak kaydedilmiyor.
+- `install.sh` repairs an installation whose version folder is missing. It stopped with an error.
+- `install.sh`, sürüm klasörü eksik olan bir kurulumu onarıyor. Önceden hata verip duruyordu.
+- Android and VNC: the picture of a device ends with the session. A page that stayed open went on showing the screen, also while the next person used the device. iPhones and TVs did this right already.
+- Android ve VNC: cihazın görüntüsü oturumla birlikte bitiyor. Açık kalan bir sayfa, cihazı sonraki kişi kullanırken de ekranı göstermeye devam ediyordu. iPhone'lar ve TV'ler bunu zaten doğru yapıyordu.
+- Watching an automation: the page says when it has ended, and shows the next one on the device by itself. It went on saying that the automation was running. Whoever then used the device by hand found *Watch live* instead of *Open* on its card.
+- Otomasyonu canlı izleme: sayfa otomasyonun sona erdiğini yazıyor, cihazdaki sonrakini de kendiliğinden gösteriyor. Önceden otomasyonun sürdüğünü yazmaya devam ediyordu. Cihazı ardından elle kullanan kişi de kartta *Aç* yerine *Canlı izle* görüyordu.
+- Android: typing works beside a physical keyboard too, which every emulator has. Everything that was typed got lost. Mercury turns on Android's setting for it ([how](docs/android-setup.md#use-a-device)).
+- Android: fiziksel klavyesi olan cihazlarda da yazılabiliyor; emülatörlerin hepsinde vardır. Önceden yazılan her şey kayboluyordu. Mercury bunun için Android'in bir ayarını açıyor ([ayrıntı](docs/android-setup.md#cihazı-kullan)).
+- Android: the stream quality at the top of the control page works. *Sharp*, *Balanced* and *Fast* changed nothing. A `SCREEN_WEBRTC_BITRATE` above 4 Mbps is no longer cut down either.
+- Android: kontrol sayfasının üstündeki yayın kalitesi çalışıyor. *Net*, *Dengeli* ve *Hızlı* hiçbir şeyi değiştirmiyordu. 4 Mbps'nin üstündeki `SCREEN_WEBRTC_BITRATE` değerleri de artık düşürülmüyor.
+- Android: *Mute* silences the sound. It turned the microphone off. *Camera* and *Search* open these apps also on phones that have no such keys.
+- Android: *Sessize Al* sesi kapatıyor. Önceden mikrofonu kapatıyordu. *Kamera* ve *Ara*, bu tuşları olmayan telefonlarda da ilgili uygulamayı açıyor.
+- Android: links of apps, such as `myapp://home`, open the app, and `tel:` and `mailto:` links work too. The page sent every link to the browser.
+- Android: `uygulamam://ana` gibi uygulama bağlantıları uygulamayı açıyor, `tel:` ve `mailto:` bağlantıları da çalışıyor. Önceden sayfa her bağlantıyı tarayıcıya gönderiyordu.
+- Android: the Files tab says when a folder does not exist or may not be read. It looked empty. *Launch activity* says why an activity did not start.
+- Android: Dosyalar sekmesi bir klasör yoksa ya da okunamıyorsa bunu yazıyor. Önceden klasör boş görünüyordu. *Aktivite başlat* da aktivitenin neden açılmadığını yazıyor.
+- Advanced tab: an Android TV gets only the keys that do something there. The keys for services say what they do, such as *Keep activities* instead of *Disable DKA*.
+- Gelişmiş sekmesi: Android TV'de yalnızca orada işe yarayan tuşlar var. Servis tuşları ne yaptıklarını söylüyor, örneğin *DKA* yerine *Etkinlikleri sakla*.
+- Info tab: values that a device does not know are left out. An Android device showed words such as `unknown_0`, and an iPhone a voltage and a temperature that were never measured.
+- Bilgi sekmesi: cihazın bilmediği değerler artık yazılmıyor. Android cihazlarda `unknown_0` gibi sözcükler, iPhone'larda da hiç ölçülmemiş bir voltaj ve sıcaklık görünüyordu.
+- iOS below 27: text arrives as typed, also when it is pasted or typed fast. Several letters at once got lost, and the word `home` pressed the Home key. Emoji and Turkish letters work.
+- iOS 27 altı: metin yazıldığı gibi geliyor, yapıştırıldığında ya da hızlı yazıldığında da. Birlikte gelen harfler kayboluyor, `home` sözcüğü de Ana Sayfa tuşuna basıyordu. Emoji ve Türkçe harfler de çalışıyor.
+- iOS below 27: the clipboard, *Unlock device*, *Camera* and *Repair touch* work. The clipboard brings WebDriverAgent to the front for a moment, and then the app that was open returns ([why](docs/ios-setup.md#below-ios-27)). WebDriverAgent has changed for this, so these devices build it once more and stay on *Preparing* for some minutes after the update.
+- iOS 27 altı: pano, *Cihazın kilidini aç*, *Kamera* ve *Dokunmayı onar* çalışıyor. Pano kullanılırken WebDriverAgent kısa bir an öne geliyor, ardından açık olan uygulama geri dönüyor ([nedeni](docs/ios-setup.md#ios-27-altı)). Bunun için WebDriverAgent değişti; bu cihazlar onu bir kez daha derliyor ve güncellemeden sonra birkaç dakika *Hazırlanıyor* görünüyor.
+- iOS below 27: the live screen opens sooner. Mercury first asked these devices for the screen stream that only iOS 27 and later have.
+- iOS 27 altı: canlı ekran daha çabuk açılıyor. Mercury bu cihazlardan önce yalnızca iOS 27 ve üstünde olan ekran akışını istiyordu.
+- iOS below 27 and simulators: Home also leaves the app switcher and the search. It went back to the app that was open before.
+- iOS 27 altı ve simülatörler: Ana Sayfa uygulama değiştiriciden ve aramadan da çıkıyor. Önceden daha önce açık olan uygulamaya dönüyordu.
+- iOS simulators: a simulator stays *Preparing…* until its iOS has started. It was offered right after it was switched on, and whoever took it had a black screen for up to half a minute. An iPhone Duo that sleeps wakes before it is folded; that fold took most of a minute. A simulator also has its name and iOS version on a busy Mac. It was sometimes listed by its serial number with iOS 0.0, and an iPhone Duo then had no fold buttons.
+- iOS simülatörleri: yeni açılan bir simülatör, iOS'u açılana kadar *Hazırlanıyor…* olarak kalıyor. Önceden açılır açılmaz sunuluyordu ve alan kişi yarım dakikaya kadar siyah ekran görüyordu. Uyuyan iPhone Duo da katlanmadan önce uyanıyor; bu katlama bir dakikaya yakın sürüyordu. Simülatörün adı ve iOS sürümü yoğun bir Mac'te de geliyor. Önceden bazen seri numarasıyla ve iOS 0.0 olarak listeleniyor, iPhone Duo'da da katlama düğmeleri çıkmıyordu.
+- iPhone Duo simulator: the page follows the screen that is on, shows how far the phone is open, turns it when it is open, and draws the frame the way the picture lies. *Partially open* takes two seconds instead of twenty. AXe is no longer needed for the inner screen. A simulator that was just started shows its picture; mostly it stayed black until you folded the phone.
+- iPhone Duo simülatörü: sayfa hangi ekran açıksa onu izliyor, telefonun ne kadar açık olduğunu doğru gösteriyor, onu açıkken de döndürüyor ve çerçeveyi görüntünün durduğu yönde çiziyor. *Yarı açık* yirmi yerine iki saniye sürüyor. İç ekran için artık AXe gerekmiyor. Yeni başlatılan simülatörün görüntüsü geliyor; önceden çoğu zaman telefonu siz katlayana kadar gelmiyordu.
+- Apple TV: the page has only the keys that do something there, and *Repair remote control* brings lost keys back. The Files tab works for Apple TV simulators.
+- Apple TV: sayfada yalnızca orada işe yarayan tuşlar var; *Kumandayı onar* çalışmayan tuşları geri getiriyor. Dosyalar sekmesi Apple TV simülatörlerinde çalışıyor.
+- Samsung TV: the console follows the light or dark theme and shows local times. *Launch*, *Terminate* and the download keys are always visible and work with the keyboard; they appeared only under the mouse.
+- Samsung TV: konsol açık ya da koyu temaya uyuyor ve saatleri yerel saatle gösteriyor. *Başlat*, *Sonlandır* ve indirme düğmeleri hep görünüyor, klavyeyle de çalışıyor; önceden yalnızca fareyle üzerine gelince çıkıyorlardı.
+- Roku: in standby the page says so, and any key switches it on. It said that the home screen was open.
+- Roku: beklemedeyken sayfa bunu yazıyor, herhangi bir tuş da onu açıyor. Önceden ana ekranın açık olduğunu yazıyordu.
+- A device that vanishes without a word, such as a Samsung TV that is switched off or every device of a computer that is, leaves the list within half a minute. With a second device connected it stayed there as available, and an open page never heard of it.
+- Haber vermeden giden bir cihaz, örneğin kapatılan bir Samsung TV ya da kapanan bir bilgisayardaki bütün cihazlar, yarım dakika içinde listeden düşüyor. Önceden ikinci bir cihaz bağlıysa listede kullanılabilir görünmeye devam ediyor, açık bir sayfa da bunu hiç öğrenmiyordu.
+- Android: a device that restarts is shown as *Preparing* until it can be used again. For some seconds it looked free, and whoever opened it then waited a minute for an error.
+- Android: yeniden başlayan bir cihaz, kullanılabilir olana kadar *Hazırlanıyor* görünüyor. Önceden birkaç saniye boşta görünüyor, o anda açan kişi bir dakika sonra hata alıyordu.
+- Android: a new phone stays on the list while it asks whether this computer may debug it, and its card says what to do. It could disappear after half a minute, and the card spoke of a rejected ADB key.
+- Android: yeni bir telefon, bu bilgisayara izin verilip verilmeyeceğini sorarken listede kalıyor, kartı da ne yapılacağını yazıyor. Önceden yarım dakika sonra kaybolabiliyor, kartta da ADB anahtarının reddedildiği yazıyordu.
+- When a device refuses something, the page gives its reason in your language.
+- Bir cihaz bir isteği reddettiğinde sayfa nedenini sizin dilinizde yazıyor.
+- After you leave a device, the page no longer asks for it. If it was removed in the meantime, a notice about it could appear on another page.
+- Bir cihazdan ayrıldıktan sonra sayfa onu artık sormuyor. Cihaz bu arada silindiyse başka bir sayfada onunla ilgili bir bildirim çıkabiliyordu.
+- Settings → Users: names can have letters of every language, such as `Ayşe Çelik`. The quota form shows that it has saved: its button waits for the next change.
+- Ayarlar → Kullanıcılar: adlarda her dilin harfleri kullanılabiliyor, örneğin `Ayşe Çelik`. Kota formu kaydettiğini belli ediyor: düğmesi bir sonraki değişikliğe kadar bekliyor.
+- Settings → Devices: the delete key of a single device keeps to the removal filters, like the one for all devices, so a connected device is not lost by accident. The question says when the device is connected.
+- Ayarlar → Cihazlar: tek bir cihazın silme düğmesi de, hepsini silen düğme gibi silme filtrelerine uyuyor; bağlı bir cihaz yanlışlıkla silinmiyor. Cihaz bağlıysa soru bunu söylüyor.
+- The tables of the Usage page and of Settings → Groups and Devices fit on a laptop, and long group names can be read there. Their last columns were cut off.
+- Kullanım sayfasının ve Ayarlar'daki Gruplar ile Cihazlar'ın tabloları dizüstü ekranına sığıyor, uzun grup adları da okunuyor. Önceden son sütunları kesiliyordu.
+- Usage page: a time range that ends before it begins is explained, and numbers are written as in your language, such as `1.5h` or `1,5sa`.
+- Kullanım sayfası: başlamadan biten bir zaman aralığı açıklanıyor, sayılar da dilinize göre yazılıyor, örneğin `1,5sa`.
+- When the connection between Mercury and a device breaks, its user and the booking stay, and the open page goes on by itself once the device is back. After half a minute the pages showed the device without its user. After ten minutes it came back only when it was plugged in again.
+- Mercury ile bir cihaz arasındaki bağlantı kesildiğinde kullanıcısı da rezervasyon da korunuyor; cihaz dönünce açık sayfa kendiliğinden devam ediyor. Önceden yarım dakika sonra cihaz sayfalarda kullanıcısız görünüyor, on dakika sonra ise ancak çıkarılıp yeniden takılınca dönüyordu.
+- An open control page goes on working when Mercury's websocket service restarts. Keys and touches went nowhere until the page was loaded again.
+- Mercury'nin websocket servisi yeniden başladığında açık kontrol sayfası çalışmaya devam ediyor. Önceden sayfa yeniden yüklenene kadar tuşlar ve dokunuşlar cihaza ulaşmıyordu.
+- *Try to reconnect* says at once why a device cannot be opened. It waited for a minute and then only said that the request had timed out.
+- *Yeniden bağlanmayı dene*, cihazın neden açılamadığını hemen yazıyor. Önceden bir dakika bekleyip yalnızca zaman aşımı olduğunu söylüyordu.
+- A page that had no connection for a while, for example on a laptop that slept, says that the session on the device has ended in the meantime. It often only showed that the picture was gone, or called the reason unknown. Without a connection the page says *Connecting* above the last picture, no longer *Live*.
+- Bir süre bağlantısı olmayan sayfa, örneğin uykudan uyanan bir dizüstünde, cihazdaki oturumun bu arada sona erdiğini söylüyor. Önceden çoğu zaman yalnızca görüntünün gittiği görülüyor ya da sebebin bilinmediği yazıyordu. Bağlantı yokken sayfa son görüntünün üstünde artık *Canlı* değil *Bağlanıyor* yazıyor.
+- *Repair touch* says that it is done when touches arrive again, and why if it did not work. It said so at once, while an iPhone still needed some seconds.
+- *Dokunmayı onar*, bittiğini dokunuşlar yeniden ulaşınca söylüyor, olmadıysa nedenini yazıyor. Önceden iPhone'un birkaç saniyeye daha ihtiyacı varken hemen bittiğini yazıyordu.
+- A device keeps its name, place, note, port and group however long it is away. They were lost after ten minutes. A device that has none of these is still forgotten, and its group no longer counts it.
+- Bir cihaz adını, yerini, notunu, portunu ve grubunu ne kadar uzak kalırsa kalsın koruyor. Önceden bunlar on dakika sonra siliniyordu. Bunların hiçbiri olmayan bir cihaz yine unutuluyor, grubu da onu artık saymıyor.
+- Settings → Groups: changes reach everybody's open pages at once: the users, moderators, name and devices of a group, and the list of devices. Somebody who was added to a group had to load the page again before opening its devices.
+- Ayarlar → Gruplar: değişiklikler herkesin açık sayfasına hemen ulaşıyor: bir grubun kullanıcıları, moderatörleri, adı ve cihazları, ayrıca cihaz listesi. Önceden gruba eklenen kişi, cihazlarını açmadan önce sayfayı yeniden yüklemek zorundaydı.
+- Settings → Groups: a group that repeats has its devices only at its own times, and repeats as often as you ask. It kept them in between and ended one time too early. A group planned for more than 24 days ahead no longer begins at once.
+- Ayarlar → Gruplar: tekrarlanan bir grup cihazlarını yalnızca kendi saatlerinde alıyor ve istediğiniz kadar tekrarlanıyor. Önceden onları aradaki sürede de tutuyor, bir tekrar eksik yapıyordu. 24 günden uzak bir tarihe planlanan grup da artık hemen başlamıyor.
+- Settings → Groups: the times of a group that has devices can be changed, and a booked device can be moved to another group that its user is in. Both were refused. When a device cannot be added, for example because the quota is used up, the group stays; it was deleted. A group that you may not create is no longer there afterwards.
+- Ayarlar → Gruplar: içinde cihaz olan bir grubun saatleri değiştirilebiliyor, rezerve bir cihaz da kullanıcısının bulunduğu başka bir gruba taşınabiliyor. Önceden ikisi de reddediliyordu. Örneğin kota dolduğu için bir cihaz eklenemezse grup duruyor; önceden siliniyordu. Oluşturma yetkiniz olmayan bir grup da artık reddedildikten sonra listede kalmıyor.
+- Settings → Groups and Teams: every administrator can edit all groups, also without being in them. Requests for a group or team that no longer exists get an answer instead of waiting for ever. Deleted users and groups leave their teams, too.
+- Ayarlar → Gruplar ve Takımlar: her yönetici, içinde olmasa da bütün grupları düzenleyebiliyor. Artık var olmayan bir grup ya da takım için yapılan istekler sonsuza dek beklemek yerine cevap alıyor. Silinen kullanıcılar ve gruplar takımlarından da çıkıyor.
+- API: an automation that asks for one more device while none is free keeps the devices it has. Its group was deleted in the middle of the run.
+- API: boşta cihaz yokken bir cihaz daha isteyen otomasyon elindeki cihazları koruyor. Önceden grubu, koşumun ortasında siliniyordu.
+- Settings → Users: a name that consists only of spaces is refused.
+- Ayarlar → Kullanıcılar: yalnızca boşluklardan oluşan bir ad kabul edilmiyor.
+- Settings → Groups and Teams: names can have letters of every language, such as `Çağrı Merkezi`, and the page says what a name may contain. Only English letters were accepted. The class of a group is written in your language everywhere.
+- Ayarlar → Gruplar ve Takımlar: adlarda her dilin harfleri kullanılabiliyor, örneğin `Çağrı Merkezi`; sayfa bir adda neler olabileceğini de söylüyor. Önceden yalnızca İngilizce harfler kabul ediliyordu. Grubun sınıfı her yerde sizin dilinizde yazıyor.
+- Control page: a device that is gone is marked *DISCONNECTED*, and its screen says why. The page went on saying *LIVE* or *CONNECTING*.
+- Kontrol sayfası: bağlantısı kopan cihazda *BAĞLANTI KOPTU* yazıyor, ekranı da nedenini söylüyor. Sayfa *CANLI* ya da *BAĞLANIYOR* yazmaya devam ediyordu.
+- API: a request that is refused, for example because a value is missing, no longer ends the connection, and the log says in one line which request it was and why. That entry was empty before.
+- API: reddedilen bir istek, örneğin bir değer eksik olduğunda, artık bağlantıyı kesmiyor; log da hangi isteğin neden reddedildiğini tek satırda yazıyor. Bu kayıt önceden boştu.
+- API: a booking can last a part of a minute, such as `59.5` for `POST /devices/{serial}/book`.
+- API: bir rezervasyon dakikanın bir bölümü kadar da sürebiliyor, örneğin `POST /devices/{serial}/book` için `59.5`.
+- API: automations that ask for a device at the same moment never get the same one. With several pipelines at once two of them often did, and one could not connect.
+- API: aynı anda cihaz isteyen otomasyonlar hiçbir zaman aynı cihazı almıyor. Önceden birkaç pipeline aynı anda başlayınca bu sık oluyor, biri cihaza bağlanamıyordu.
+- API: administrators always get the devices of their own runs. When two runs began at the same moment, one of them could be refused.
+- API: yöneticiler kendi koşularının cihazlarını her zaman alıyor. Önceden iki koşu aynı anda başlayınca birininki reddedilebiliyordu.
+- API: an automation that runs again and again is no longer refused with "groups number quota is reached" while it has no device. A run that began while another one ended could be counted twice; the update counts again.
+- API: art arda çalışan bir otomasyon, elinde hiç cihaz yokken artık "groups number quota is reached" cevabını almıyor. Önceden bir koşu başlarken başka biri bitince iki kez sayılabiliyordu; güncelleme sayacı yeniden sayıyor.
+- API: two changes of a booking at the same moment both count, also when it just begins or goes on to its next time. One that ends while it is changed gives back exactly its own time. A device that was taken out could stay in the booking, even after its end, and the quota of its owner was wrong from then on.
+- API: bir rezervasyonda aynı anda yapılan iki değişiklik de geçerli oluyor, rezervasyon tam o sırada başlasa ya da sıradaki zamanına geçse bile. Değiştirilirken biten rezervasyon da kotaya tam kendi süresini geri veriyor. Önceden çıkarılan bir cihaz rezervasyonda, hatta o bittikten sonra da kalabiliyor, sahibinin kotası da o andan sonra yanlış sayılıyordu.
+- Test runs: the device of a run whose time is up is free a few seconds after its test, and bookings begin in time, also while scripts ask for a device every second. Each of these requests put both off, so a test that waited for this device never got it.
+- Test koşuları: süresi dolan koşunun cihazı, testi bitince birkaç saniyede boşalıyor; rezervasyonlar da vaktinde başlıyor, betikler her saniye cihaz sorsa bile. Önceden her soru ikisini de erteliyordu; bu cihazı bekleyen bir test ona hiç kavuşamıyordu.
+- Test runs: watching a run no longer makes it longer. The page sent requests to the device when it was opened and closed. The device took them for use, and a run whose time was nearly up began its time anew.
+- Test koşuları: bir koşuyu izlemek artık onu uzatmıyor. İzleme sayfası açılıp kapanırken cihaza komut gönderiyordu; cihaz bunu kullanım sayıyor, süresi dolmak üzere olan koşu baştan başlıyordu.
+- Security: only the person who uses a device can open or close its remote connection. Before, any signed-in user could end the connection of somebody else's automation run with a request of their own making.
+- Güvenlik: bir cihazın uzak bağlantısını yalnızca onu kullanan kişi açıp kapatabiliyor. Önceden giriş yapmış herhangi biri, elle hazırladığı bir istekle başkasının otomasyon koşusunun bağlantısını kesebiliyordu.
+- Device page: what you do in the very first moment after a device has opened is no longer lost. The device had already said yes while the server still turned its new user away.
+- Cihaz sayfası: cihaz açılır açılmaz yaptığınız ilk işlem artık kaybolmuyor. Cihaz izni vermiş olsa da sunucu yeni kullanıcısını kısa bir süre daha tanımıyordu.
+- Android: while the ADB server of the Mac restarts, the log says that it does not answer. Before, Mercury started another one inside its container, which knew no device and stayed there, and the log held only its error.
+- Android: Mac'in ADB sunucusu yeniden başlarken günlük onun cevap vermediğini yazıyor. Önceden Mercury kendi konteynerinde hiçbir cihazı tanımayan ikinci bir sunucu başlatıyordu; bu orada kalıyor, günlükte de yalnız onun hatası görünüyordu.
+- Builds page: in a narrow window every column can be read, and the person who started a run stands below its name. The headings "Devices" and "Tests" lay on top of each other, and the names of the devices were cut off.
+- Koşumlar sayfası: dar bir pencerede bütün sütunlar okunuyor, koşuyu başlatan kişi de adının altında yazıyor. Önceden "Cihazlar" ve "Testler" başlıkları üst üste biniyor, cihazların adları görünmüyordu.
+- Appium at Mercury's address: commands no longer hang for up to a minute or end with the error 504 when several tests run at once. nginx opened a new connection for every command, and Docker Desktop left some of them unanswered; at 60 commands a second that was almost every other one.
+- Mercury'nin adresindeki Appium: birkaç test aynı anda çalışırken komutlar artık bir dakikaya kadar takılmıyor ve 504 hatasıyla bitmiyor. Önceden nginx her komut için yeni bir bağlantı açıyordu, Docker Desktop da bazılarını cevapsız bırakıyordu; saniyede 60 komutta bu neredeyse iki komuttan biriydi.
+- API: a pipeline that releases several runs in one request gets "deleted" also when one of them was over already. The answer was "not found", although the others were released.
+- API: birkaç koşuyu tek istekle bırakan bir pipeline, biri zaten bitmiş olsa da "silindi" cevabını alıyor. Önceden diğerleri bırakıldığı hâlde cevap "bulunamadı" oluyordu.
+- Settings: only administrators change the announcement that everybody sees. The page showed it only to them, but the server also took it from other users, together with settings of the administrator. Two settings that are saved at the same moment are both kept.
+- Ayarlar: herkesin gördüğü duyuruyu yalnız yöneticiler değiştirebiliyor. Sayfa bunu yalnız onlara gösteriyordu, ama sunucu diğer kullanıcılardan da, yöneticinin ayarlarıyla birlikte, kabul ediyordu. Aynı anda kaydedilen iki ayarın ikisi de kalıyor.
+- API: an automation gets a device that is free until its end. If the one it had picked was booked by somebody for later, it was refused, although others were free.
+- API: otomasyon, süresinin sonuna kadar boş olan bir cihaz alıyor. Önceden seçtiği cihazı biri ileri bir saate ayırmışsa, başka boş cihaz varken bile reddediliyordu.
+- API: installing an app with `POST /autotests/install/{serial}` works on every device that can install apps, and says why if it fails ([how](docs/automation-api.md#install-an-app)). iPhones, iPads and TVs installed the app without ever answering. An address with `apk` in it was changed unless the file was in Mercury, and the whole address of an upload did not work.
+- API: `POST /autotests/install/{serial}` ile uygulama kurmak, uygulama kurabilen her cihazda çalışıyor ve olmazsa nedenini söylüyor ([nasıl](docs/automation-api.md#uygulama-kurma)). Önceden iPhone, iPad ve TV'ler uygulamayı kuruyor ama hiç yanıt vermiyordu. Dosya Mercury'de değilse içinde `apk` geçen adres bozuluyor, yüklenen dosyanın tam adresi de çalışmıyordu.
+- API: only whoever uses a device or has reserved it can install an app on it, and the access token stays within Mercury. Every user could install on every device of their groups, and the server with the app received the token.
+- API: bir cihaza yalnızca onu kullanan ya da ayıran kişi uygulama kurabiliyor, erişim token'ı da Mercury dışına çıkmıyor. Önceden her kullanıcı gruplarındaki bütün cihazlara kurabiliyor, token da uygulamanın bulunduğu sunucuya gidiyordu.
+- API: `addDevices` keeps to the limit of two devices for users and needs `amount` or `serials`. Without them the automation took every free device. It also marked an automation that was over as failed.
+- API: `addDevices`, kullanıcılar için iki cihaz sınırına uyuyor ve `amount` ya da `serials` istiyor. Önceden bunlar yazılmazsa otomasyon boştaki bütün cihazları alıyordu. Bitmiş bir otomasyonu da başarısız olarak işaretliyordu.
+- API and MCP: the results of 500 scenarios are accepted with long error messages, too. More than 100 KB were refused without a reason.
+- API ve MCP: 500 senaryonun sonucu, hata metinleri uzun olsa da kabul ediliyor. Önceden 100 KB'ın üstü nedeni söylenmeden reddediliyordu.
+- Logs: a request for a device while none is free no longer leaves the error *Headers already sent*.
+- Loglar: boşta cihaz yokken gelen istek artık *Headers already sent* hatası bırakmıyor.
+- Connecting with ADB: `adb connect` to a reserved device says `connected to` at once when your computer's key is registered. It always said `failed to authenticate`, and the device opened a moment later: a script that went straight on did not find it, and an assistant asked for a key that was registered. A key added before this version is refused once more, for a moment, at its first connection.
+- ADB ile bağlanma: bilgisayarınızın anahtarı kayıtlıysa ayrılmış bir cihaza `adb connect` hemen `connected to` diyor. Önceden her seferinde `failed to authenticate` diyor, cihaz bir an sonra açılıyordu: hemen devam eden betik cihazı bulamıyor, asistan da kayıtlı olan anahtarı istiyordu. Bu sürümden önce eklenmiş bir anahtar ilk bağlantısında bir kez daha, kısa süreliğine reddedilir.
+- Example tests: the Java, Ruby and Playwright examples wait until the device is there, the Settings tests open Settings on its first page and check that the tapped page opened, and the Playwright ones bring their own page. The Settings test failed when the test before it had left another page open, and on some phones it passed although it had tapped the home screen; the Playwright ones looked for a heading that example.com no longer has.
+- Örnek testler: Java, Ruby ve Playwright örnekleri cihaz hazır olana kadar bekliyor, Ayarlar testleri Ayarlar'ı ilk sayfasında açıp dokunulan sayfanın açıldığını doğruluyor, Playwright örnekleri de kendi sayfasını kullanıyor. Önceden Ayarlar testi, bir önceki test başka bir sayfayı açık bıraktığında başarısız oluyor, bazı telefonlarda ise ana ekrana dokunduğu hâlde başarılı sayılıyordu; Playwright örnekleri de example.com'da artık olmayan bir başlığı arıyordu.
+- Appium runs with the priority of an app, so other programs on a busy Mac no longer slow tests down as much. macOS ran it below every app.
+- Appium bir uygulamanın önceliğiyle çalışıyor; böylece yoğun bir Mac'teki diğer programlar testleri artık o kadar yavaşlatmıyor. Önceden macOS onu bütün uygulamaların altında çalıştırıyordu.
+- Appium on Android: a device whose test crashed goes back to the others by itself. When Appium ended the forgotten session, the connection to the device stayed, and as long as Android Studio was open on the Mac the device stayed reserved.
+- Android'de Appium: testi çöken bir cihaz kendiliğinden diğerlerine dönüyor. Önceden Appium unutulan oturumu kapatsa da cihazla bağlantı kalıyor, Mac'te Android Studio açık olduğu sürece cihaz ayrılmış duruyordu.
+- Appium: updating a driver with Appium's own `appium driver update` leaves Mercury's plugin in place. Before, the update switched it off, and every Android session after it ended with "was not in the list of connected devices".
+- Appium: bir sürücüyü Appium'un kendi `appium driver update` komutuyla güncellemek Mercury eklentisine dokunmuyor. Önceden güncelleme eklentiyi devre dışı bırakıyor, sonraki her Android oturumu "was not in the list of connected devices" hatasıyla bitiyordu.
+- Android on a Mac: ADB commands no longer get lost. While several tests ran, Docker Desktop ignored about one in a hundred new connections to the Mac's ADB server. Appium then gave up on a command after 20 seconds, and a phone that was plugged in could show up as much as a minute late.
+- Mac'te Android: ADB komutları artık kaybolmuyor. Önceden birkaç test aynı anda çalışırken Docker Desktop, Mac'in ADB sunucusuna açılan yaklaşık her yüz bağlantıdan birini yok sayıyordu. Appium da o komuttan 20 saniye sonra vazgeçiyor, takılan telefon bir dakikaya kadar geç görünebiliyordu.
+- Android: a phone that restarts no longer gets its worker started again and again while it is away. This happened when the worker had failed just before the phone went offline.
+- Android: yeniden başlayan bir telefonun süreci, telefon yokken artık tekrar tekrar açılmıyor. Önceden süreç telefon gitmeden hemen önce hata verdiyse bu oluyordu.
+- Android: copy and paste, rotation, the battery state and Wi-Fi keep working when Mercury's helper app on the phone has to start again. Its two parts often end together, and then only one of them was opened again: the rest was missing until the provider restarted. The restart also turned off the screen of a phone that was in use.
+- Android: Mercury'nin telefondaki yardımcı uygulaması yeniden başlamak zorunda kaldığında kopyala-yapıştır, döndürme, pil durumu ve Wi-Fi çalışmaya devam ediyor. Önceden çoğu zaman birlikte kapanan iki parçasından yalnız biri yeniden açılıyor, diğerinin işlevleri sağlayıcı yeniden başlayana kadar eksik kalıyordu. Yeniden başlama, kullanımdaki telefonun ekranını da kapatıyordu.
+- Android: an empty clipboard is shown as empty on the control page. The page said `success`.
+- Android: boş bir pano kontrol sayfasında boş görünüyor. Önceden `success` yazıyordu.
+- Control page: Ctrl/⌘ + C on the picture of a device copies the text on its clipboard to yours. The text came too late for the browser, so nothing was copied.
+- Kontrol sayfası: cihazın görüntüsündeyken Ctrl/⌘ + C, cihazın panosundaki metni sizinkine kopyalıyor. Önceden metin tarayıcıya geç ulaştığı için hiçbir şey kopyalanmıyordu.
+- Android: a phone that does not answer for a moment, just when somebody starts to use it, no longer loses its worker.
+- Android: tam biri kullanmaya başlarken bir an yanıt vermeyen telefonun süreci artık sonlanmıyor.
+- A device whose worker crashed comes back by itself, also when the new worker cannot be started at once, for example because a port is taken. It stayed away until the provider restarted.
+- Süreci çöken bir cihaz, yeni süreç örneğin bir port dolu olduğu için hemen başlatılamasa da kendiliğinden geri geliyor. Önceden sağlayıcı yeniden başlayana kadar kayboluyordu.
+- Updating a Mac: when the new iOS provider does not start, the update shows its error. The version before came back in that case, but the reason was gone.
+- Mac'te güncelleme: yeni iOS sağlayıcısı açılmazsa güncelleme hatasını gösteriyor. Önceden bu durumda bir önceki sürüm geri geliyor, ama neden kayboluyordu.
+
 ## [0.27.0] — 2026-12-23
 
 ### Added / Eklendi

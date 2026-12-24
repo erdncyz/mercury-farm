@@ -5,6 +5,9 @@ import connect, {trustedAdbKeys} from '../lib/units/device/plugins/connect.js'
 import {WireRouter} from '../lib/wire/router.js'
 import {AdbKeysUpdatedMessage} from '../lib/wire/wire.js'
 
+/** A key as a connection gives it. Its numbers do not matter here. */
+const key = fingerprint => ({fingerprint, n: {toString: () => 'c5', bitLength: () => 8}, e: 3})
+
 async function bridge({trustedAdbKeys: trusted = '', keys = ['known']} = {}) {
     const group = Object.assign(new EventEmitter(), {get: async() => ({group: 'reserved'})})
     const router = new WireRouter()
@@ -18,7 +21,7 @@ async function bridge({trustedAdbKeys: trusted = '', keys = ['known']} = {}) {
     const sent = []
     const connector = {init({handlers}) { this.handlers = handlers }, stop() {}}
     await connect.invoke({serial: 'android', connectPort: 12019, trustedAdbKeys: trusted}, adb, router,
-        {send: packet => sent.push(packet)}, group, {channel: 'solo'}, () => 'farm:12019', connector, {}, null)
+        {send: ([channel, data]) => channel === 'solo' && sent.push(data)}, group, {channel: 'solo'}, () => 'farm:12019', connector, {}, null)
     group.emit('join', {}, keys)
     return {handlers: connector.handlers, group, server, router, sent}
 }
@@ -34,12 +37,12 @@ test('Android bridge waits for listening and keeps reservation auth across recon
     assert.equal(ready, false)
     server.emit('listening')
     assert.equal(await started, 'farm:12019')
-    await server.auth({fingerprint: 'known'})
-    await server.auth({fingerprint: 'known'})
+    await server.auth(key('known'))
+    await server.auth(key('known'))
     assert.equal(sent.length, 0)
-    await assert.rejects(server.auth({fingerprint: 'other'}), /Auth failed/)
+    await assert.rejects(server.auth(key('other')), /Auth failed/)
     group.emit('autojoin', 'other', false)
-    await server.auth({fingerprint: 'known'})
+    await server.auth(key('known'))
     assert.equal(sent.length, 1)
     assert.equal(router.emitter.listeners(AdbKeysUpdatedMessage.typeName).length, 1)
     await handlers.stop()
@@ -65,12 +68,12 @@ test('the Mercury host key is accepted only while the device is reserved', async
     server.emit('listening')
     await started
     // Reserved by a user whose own keys do not include the host key.
-    await server.auth({fingerprint: '3f:56'})
+    await server.auth(key('3f:56'))
     assert.equal(sent.length, 0)
-    await assert.rejects(server.auth({fingerprint: 'stranger'}), /Auth failed/)
+    await assert.rejects(server.auth(key('stranger')), /Auth failed/)
     group.emit('leave')
-    await assert.rejects(server.auth({fingerprint: '3f:56'}), /Auth failed/)
+    await assert.rejects(server.auth(key('3f:56')), /Auth failed/)
     group.emit('join', {}, [])
-    await server.auth({fingerprint: '3f:56'})
+    await server.auth(key('3f:56'))
     await handlers.stop()
 })

@@ -15,9 +15,30 @@
 #   MERCURY_TOKEN     UI > Settings > Keys > Access Tokens
 require 'json'
 require 'net/http'
+require 'open3'
 require 'uri'
 
 class MercuryClient
+  # Connects adb on the machine where Appium runs (via: ['ssh', 'user@host'] for another one) and
+  # waits until the device is there: adb tells of a failure only in its text, and a device can need
+  # a moment after "connect".
+  #
+  # adb'yi Appium'un çalıştığı makinede bağlar (başka makine için via: ['ssh', 'user@host']) ve cihaz
+  # hazır olana kadar bekler: adb hatayı yalnızca metin olarak yazar, cihazın açılması da "connect"ten
+  # sonra biraz sürebilir.
+  def self.adb_connect(remote, via: [], timeout: 10)
+    system(*via, 'adb', 'connect', remote) || raise('adb connect failed / başarısız')
+    deadline = Time.now + timeout
+    until Open3.capture2e(*via, 'adb', '-s', remote, 'get-state').first.strip == 'device'
+      if Time.now > deadline
+        raise "adb cannot use / adb kullanamıyor: #{remote}. " \
+              'Is ~/.android/adbkey.pub in Settings > Keys > ADB Keys? / Anahtar orada kayıtlı mı?'
+      end
+
+      sleep 0.2
+    end
+  end
+
   def initialize(base_url: ENV.fetch('MERCURY_BASE_URL'), token: ENV.fetch('MERCURY_TOKEN'))
     @base_url = base_url.sub(%r{/+$}, '')
     @token = token

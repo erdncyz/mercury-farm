@@ -44,6 +44,7 @@ public class SingleRun {
         System.out.printf("Reserved / Ayrıldı: %s (%s / %s) — group=%s%n",
             serial, device.get("model").getAsString(), device.get("version").getAsString(), groupId);
 
+        boolean passed = false;
         try {
             String remote = client.useDevice(serial);
             System.out.println("remoteConnectUrl: " + remote);
@@ -62,9 +63,10 @@ public class SingleRun {
             // Appium session'ını burada aç; koşum Builds'de "Running" görünür.
             Thread.sleep(Integer.parseInt(env("MERCURY_HOLD_SECONDS", "30")) * 1000L);
             // -------------------------------------------------------------------
+            passed = true;
         }
         finally {
-            client.release(groupId); // always released / her durumda bırakılır
+            client.release(groupId, passed); // always released / her durumda bırakılır
             System.out.println("Released group / Grup bırakıldı: " + groupId);
         }
     }

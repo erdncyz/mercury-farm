@@ -21,6 +21,7 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMPOSE_FILE="${PROJECT_DIR}/docker-compose-macos.yaml"
 ENV_FILE="${PROJECT_DIR}/scripts/variables.env"
 REPOSITORY="${MERCURY_REPOSITORY:-erdncyz/mercury-farm}"
+IOS_SERVICE="gui/$(id -u)/com.mercury.ios-provider"
 UPDATE_TEMP_INSTALLER=""
 UPDATE_CONFIG_BACKUP=""
 UPDATE_MARKER=""
@@ -66,15 +67,23 @@ UPDATE_LOCK="${INSTALL_ROOT}/.update.lock"
 
 requested_command="${1:-help}"
 lock_required=0
+looks_only=0
 case "$requested_command" in
   update|up|down|ios|ios-auto|auth)
     lock_required=1
     ;;
+  status|logs|cert|version|help|-h|--help)
+    looks_only=1
+    ;;
 esac
+busy_message="Another mercury command is still running. Try again when it has finished."
 
 if [[ "${MERCURY_UPDATE_ACTIVE:-0}" != "1" && \
   "${MERCURY_UPDATE_LOCK_HELD:-0}" != "1" ]]; then
-  if [[ -f "$UPDATE_MARKER" || "$lock_required" -eq 1 ]]; then
+  if [[ "$looks_only" -eq 1 ]] && ! /usr/bin/lockf -k -s -t 0 "$UPDATE_LOCK" /usr/bin/true; then
+    # A command that only looks does not disturb the one at work, whose half-done update is not one to recover from.
+    MERCURY_UPDATE_ACTIVE=1
+  elif [[ -f "$UPDATE_MARKER" || "$lock_required" -eq 1 ]]; then
     set +e
     /usr/bin/lockf -k -t 0 "$UPDATE_LOCK" \
       /usr/bin/env \
@@ -85,13 +94,11 @@ if [[ "${MERCURY_UPDATE_ACTIVE:-0}" != "1" && \
     set -e
 
     if [[ "$lock_exit" -eq 75 ]]; then
-      echo "Another Mercury update is already running." >&2
+      echo "$busy_message" >&2
     fi
     exit "$lock_exit"
-  fi
-
-  if ! /usr/bin/lockf -k -t 0 "$UPDATE_LOCK" /usr/bin/true; then
-    echo "Another Mercury update is already running." >&2
+  elif ! /usr/bin/lockf -k -t 0 "$UPDATE_LOCK" /usr/bin/true; then
+    echo "$busy_message" >&2
     exit 1
   fi
 fi
@@ -203,8 +210,11 @@ Commands:
   down     Stop the Docker stack without deleting persistent volumes
   ios      Run the iOS provider in the foreground
   ios-auto Install or refresh the iOS provider LaunchAgent
-  ios-tunnel [install|uninstall|status]
-           Manage the root tunnel for the native iOS 27+ screen stream
+  ios-tunnel [install|uninstall|status|pair-tv]
+           Manage the root tunnel for the native iOS 27+ screen stream; pair-tv
+           pairs an Apple TV with it (tvOS 27 or later, once per TV)
+  samsung-tv ADDRESS
+           Connect a Samsung (Tizen) TV for as long as this command runs
   appium [--uninstall]
            Install or update the managed Appium server (Inspector tab, iOS and Android
            tests), including Java 17 and the Android SDK it needs for Android
@@ -362,6 +372,73 @@ wait_for_stack() {
   return 1
 }
 
+# The address in the command line of a provider. Its devices name it for their screens, and it takes over
+# another one only when it starts.
+provider_address() {
+  sed -n 's/.* --public-ip \([^ ]*\).*/\1/p'
+}
+
+docker_provider_address() {
+  docker inspect --format '{{join .Config.Cmd " "}}' mercury-provider 2>/dev/null | provider_address || true
+}
+
+ios_provider_address() {
+  local pid
+  pid="$(launchctl print "$IOS_SERVICE" 2>/dev/null | awk '$1 == "pid" { print $3; exit }' || true)"
+  [[ -z "$pid" ]] || ps -ww -o command= -p "$pid" 2>/dev/null | provider_address || true
+}
+
+configured_address() {
+  local domain
+  domain="$(read_env MERCURY_DOMAIN | tr -d "'\"")"
+  echo "${domain:-localhost}"
+}
+
+# A Mac that joins another network gets another address. Tells whether Mercury still uses the old one.
+warn_old_address() {
+  local address used
+  address="$(/bin/bash "$PROJECT_DIR/scripts/auto-configure-network.sh" --print)"
+  address="${address:-$(configured_address)}"
+  for used in "$(docker_provider_address)" "$(ios_provider_address)"; do
+    if [[ -n "$used" && "$used" != "$address" ]]; then
+      cat >&2 <<EOF
+
+WARNING: Mercury was started with the address ${used}. Its address is ${address} now.
+Take it over with: ${INSTALL_ROOT}/mercury up
+EOF
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Docker Desktop 4.97 and later opens ports below 1024, so 80 and 443, to this Mac's loopback address
+# alone until a setting is on. wait_for_stack asks over loopback, so it does not notice.
+warn_closed_address() {
+  [[ "$(uname -s)" == "Darwin" ]] || return 0
+  local domain port status=0
+  domain="$(read_env MERCURY_DOMAIN)"
+  port="$(read_env MERCURY_PORT)"
+  case "$domain" in
+    "" | localhost | 127.*) return 0 ;;
+  esac
+
+  curl --insecure --silent --output /dev/null --noproxy '*' --max-time 5 \
+    "https://${domain}:${port:-443}/" || status=$?
+  # Docker accepts such a connection and drops it at once. Other failures have other reasons.
+  case "$status" in
+    35 | 52 | 56) ;;
+    *) return 0 ;;
+  esac
+  cat >&2 <<EOF
+
+WARNING: https://${domain} drops every connection, so nobody can open Mercury there yet.
+Docker Desktop 4.97 and later opens this address only when its setting is on. Turn it on:
+  Docker Desktop > Settings > Advanced > Allow privileged port forwarding to external machines > Apply
+Then run again: ${INSTALL_ROOT}/mercury up
+EOF
+}
+
 command_up() {
   require_docker
   /bin/bash "$PROJECT_DIR/scripts/auto-configure-network.sh"
@@ -383,13 +460,22 @@ command_up() {
     return 1
   fi
 
-  local domain
-  domain="$(read_env MERCURY_DOMAIN)"
-  echo "Mercury is running at https://${domain:-localhost}"
+  local domain ios_address
+  domain="$(configured_address)"
+  ios_address="$(ios_provider_address)"
+  if [[ -n "$ios_address" && "$ios_address" != "$domain" ]]; then
+    echo "Restarting the iOS provider: it still uses the address ${ios_address}."
+    launchctl kickstart -k "$IOS_SERVICE"
+  fi
+
+  echo "Mercury is running at https://${domain}"
   echo "To remove the browser's certificate warning, see: mercury cert"
-  if [[ "$(read_env AUTH_MODE | tr -d "'\"")" != "ldap" ]]; then
+  local auth_mode
+  auth_mode="$(read_env AUTH_MODE | tr -d "'\"")"
+  if [[ "${auth_mode:-mock}" == "mock" ]]; then
     echo "Anyone can sign in with any name and email. To use your company directory: mercury auth ldap"
   fi
+  warn_closed_address
 }
 
 # Prints Mercury's certificate and how to make browsers trust it. The
@@ -448,7 +534,7 @@ command_update() {
   trap 'exit 130' HUP INT TERM
   trap 'cleanup_update_transaction' EXIT
 
-  if launchctl print "gui/$(id -u)/com.mercury.ios-provider" >/dev/null 2>&1; then
+  if launchctl print "$IOS_SERVICE" >/dev/null 2>&1; then
     ios_auto_enabled=1
   fi
   if [[ ! -x "${PROJECT_DIR}/node_modules/.bin/tsx" ]]; then
@@ -539,8 +625,10 @@ command_auth() {
 command_status() {
   require_docker
   compose ps
+  # Nothing answers at an old address, whatever Docker's settings are.
+  warn_old_address || warn_closed_address
 
-  if launchctl print "gui/$(id -u)/com.mercury.ios-provider" >/dev/null 2>&1; then
+  if launchctl print "$IOS_SERVICE" >/dev/null 2>&1; then
     echo "iOS provider LaunchAgent: running"
     local team
     team="$(sed -n 's/^IOS_WDA_DEVELOPMENT_TEAM=//p' "$HOME/.mercury-farm-runtime/.ios-provider.env" 2>/dev/null | tail -n 1)"
@@ -553,8 +641,10 @@ command_status() {
     else
       echo "Node.js (iOS provider, Appium): Mercury's ${pinned_node} missing, using $(command -v node || echo none) (run: ~/.mercury-farm/mercury ios-auto)"
     fi
-    if [[ -x "${INSTALL_ROOT}/native/fastinput-helper" ]]; then
+    if MERCURY_HOME="$INSTALL_ROOT" /bin/bash "$PROJECT_DIR/scripts/install-ios-native.sh" fastinput-current; then
       echo "iOS 27+ touch input helper: installed"
+    elif [[ -x "${INSTALL_ROOT}/native/fastinput-helper" ]]; then
+      echo "iOS 27+ touch input helper: outdated, touches can get lost (run: ~/.mercury-farm/mercury ios-auto)"
     else
       echo "iOS 27+ touch input helper: missing (run: ~/.mercury-farm/mercury ios-auto)"
     fi
@@ -630,6 +720,13 @@ case "$command_name" in
     ;;
   ios-tunnel)
     exec /bin/bash "$PROJECT_DIR/scripts/ios-tunnel.sh" "$@"
+    ;;
+  samsung-tv)
+    if [[ ! -d "${PROJECT_DIR}/node_modules" ]]; then
+      echo "Samsung TVs need the full installation. Run the installer without --android-only." >&2
+      exit 1
+    fi
+    MERCURY_HOME="$INSTALL_ROOT" exec /bin/bash "$PROJECT_DIR/scripts/start-samsung-tv.sh" "$@"
     ;;
   appium)
     MERCURY_HOME="$INSTALL_ROOT" /bin/bash "$PROJECT_DIR/scripts/install-appium.sh" "$@"

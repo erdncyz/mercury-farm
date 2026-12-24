@@ -108,6 +108,43 @@ test('failed remote endpoint startup replies immediately instead of timing out',
     assert.equal(connector.startPromise, null)
 })
 
+test('the farm hears that a connection has ended with its user', async() => {
+    const {connector, sent} = await createConnector()
+    const told = () => sent.splice(0).map(([channel, data]) => {
+        const {message} = Envelope.fromBinary(data)
+        return [channel, message.typeUrl.split('/').pop()]
+    })
+    await connector.stop()
+    assert.deepEqual(told(), [], 'there was none')
+
+    await connector.start('txn_start')
+    told()
+    await connector.stop()
+    assert.deepEqual(told(), [[wireutil.global, 'ConnectStoppedMessage']])
+
+    await connector.start('txn_start')
+    told()
+    await connector.stop('txn_stop')
+    assert.deepEqual(told(), [['txn_stop', 'TransactionDoneMessage'], ['txn_stop', 'ConnectStoppedMessage']])
+
+    connector.handlers.stop = async() => {
+        throw new Error('no answer')
+    }
+    await connector.stop()
+    assert.deepEqual(told(), [])
+})
+
+test('a reason that was written for users reaches them', async() => {
+    const {connector, sent} = await createConnector(async() => {
+        throw Object.assign(new Error('Enter the passcode on the phone'), {forUser: true})
+    })
+
+    await connector.start('txn_failed')
+
+    const {message} = Envelope.fromBinary(sent[0][1])
+    assert.equal(Any.unpack(message, TransactionDoneMessage).data, 'Enter the passcode on the phone')
+})
+
 test('concurrent failed starts acknowledge each caller and allow a subsequent retry', async() => {
     const pending = Promise.withResolvers()
     let starts = 0

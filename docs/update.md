@@ -31,7 +31,9 @@
 
 - Downloads the latest GitHub Release, verifies its checksum and pins the
   digest of the matching `ghcr.io/erdncyz/mercury-farm:vX.Y.Z` image.
-- Restarts the Docker services with the new image.
+- Restarts the Docker services with the new image. In these seconds a page that
+  somebody opens says *Mercury is starting…* and then opens by itself. A page that
+  is already open says *No connection to Mercury* and reconnects.
 - On iOS hosts: redeploys the iOS provider, updates the RemoteXPC tunnel,
   builds the iOS 27+ touch input helper if it is missing, and installs or
   updates the managed Appium server and its Mercury plugin.
@@ -48,7 +50,7 @@ If `status` shows `WDA signing team: not set`, save it once with
 [iOS devices](./ios-setup.md#step-3--save-the-webdriveragent-signing-team)).
 
 If no password is entered, or there is no terminal, the update still completes
-and prints a warning; iOS 27+ devices then show no screen until you run
+and prints a warning; iOS 27+ and tvOS 27+ devices then show no screen until you run
 `~/.mercury-farm/mercury ios-tunnel install`.
 
 ### Safety
@@ -102,7 +104,9 @@ the [Releases page](https://github.com/erdncyz/mercury-farm/releases).
 
 - En son GitHub Release'i indirir, checksum'ını doğrular ve aynı sürümdeki
   `ghcr.io/erdncyz/mercury-farm:vX.Y.Z` image'ının digest'ini sabitler.
-- Docker servislerini yeni image ile yeniden başlatır.
+- Docker servislerini yeni image ile yeniden başlatır. O saniyelerde açılan bir
+  sayfada *Mercury başlıyor…* yazar ve sayfa sonra kendiliğinden açılır. Önceden
+  açık olan bir sayfada *Mercury ile bağlantı yok* yazar ve sayfa yeniden bağlanır.
 - iOS host'larında: iOS provider'ı yeniden kurar, RemoteXPC tünelini günceller,
   eksikse iOS 27+ dokunma yardımcısını derler, yönetilen Appium sunucusunu ve
   Mercury eklentisini kurar ya da günceller.
@@ -119,7 +123,7 @@ the [Releases page](https://github.com/erdncyz/mercury-farm/releases).
 [iOS cihazlar](./ios-setup.md#adım-3--webdriveragent-imzalama-ekibini-kaydet)).
 
 Şifre girilmezse ya da terminal yoksa güncelleme yine tamamlanır ve bir uyarı
-yazar; iOS 27+ cihazlar `~/.mercury-farm/mercury ios-tunnel install`
+yazar; iOS 27+ ve tvOS 27+ cihazlar `~/.mercury-farm/mercury ios-tunnel install`
 çalıştırılana kadar ekran göstermez.
 
 ### Güvenlik

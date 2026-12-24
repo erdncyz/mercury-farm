@@ -26,10 +26,16 @@ export default syrup.serial()
             !message.requirements || grouputil.match(ident, message.requirements)
         )
 
+        // A device without this is still of use to its user.
+        const setWakeLock = (change: Promise<void>) =>
+            change.catch((err: any) => log.warn('Could not change whether the screen stays on: %s', err?.message || err))
+
         group.on('join', () => {
             service.freezeRotation(0)
             service.sendCommand('input keyevent 224') // KEYCODE_WAKEUP
-            service.acquireWakeLock()
+                .catch((err: any) => log.warn('Could not turn the screen on: %s', err?.message || err))
+            service.selectKeyboard() // The user before may have chosen another one.
+            setWakeLock(service.acquireWakeLock())
         })
 
         group.on('leave', async() => {
@@ -43,7 +49,7 @@ export default syrup.serial()
                 log.error('Resetting the screen on group.leave failed: %s', err?.message)
             }
             finally {
-                service.releaseWakeLock()
+                setWakeLock(service.releaseWakeLock())
             }
         })
 

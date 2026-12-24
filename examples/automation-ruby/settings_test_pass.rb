@@ -22,16 +22,20 @@ require_relative 'appium_session'
 run_name = ENV.fetch('MERCURY_RUN', "settings-pass-#{Time.now.strftime('%Y%m%d-%H%M%S')}")
 
 with_mercury_appium_session(run_name: run_name) do |driver, type|
+  # Step 1: open Settings on its first page. The test before this one may have left another page open.
+  # Adım 1: Ayarlar'ı ilk sayfasında aç. Önceki bir test başka bir sayfayı açık bırakmış olabilir.
+  app_id = type == 'ios' ? 'com.apple.Preferences' : 'com.android.settings'
+  driver.terminate_app(app_id)
+  driver.activate_app(app_id)
+
   if type == 'ios'
-    # Step 1: open Settings / Adım 1: Ayarlar'ı aç
-    driver.activate_app('com.apple.Preferences')
-    puts 'Settings opened / Ayarlar açıldı'
 
     # Step 2: tap "General" (cihaz diline göre "Genel")
     general = driver.find_element(
       :xpath,
       "//XCUIElementTypeCell[.//XCUIElementTypeStaticText[@name='General' or @name='Genel']]"
     )
+    puts 'Settings opened / Ayarlar açıldı'
     general.click
     puts "Tapped 'General' / 'Genel'e tıklandı"
 
@@ -42,20 +46,18 @@ with_mercury_appium_session(run_name: run_name) do |driver, type|
     )
     puts 'General screen verified / Genel ekranı doğrulandı'
   else
-    # Step 1: open Settings / Adım 1: Ayarlar'ı aç
-    driver.activate_app('com.android.settings')
+    # Step 2: tap the second row of the list (works in any language; the first row is often the account)
+    # Adım 2: listenin ikinci satırına dokun (her dilde çalışır; ilk satır çoğunlukla hesaptır)
+    row = driver.find_element(:xpath, "(//android.widget.TextView[@resource-id='android:id/title'])[2]")
     puts 'Settings opened / Ayarlar açıldı'
+    title = row.text
+    first_page = driver.current_activity
+    row.click
+    puts "Tapped '#{title}' / '#{title}' tıklandı"
 
-    # Step 2: verify Settings is in the foreground / Adım 2: Ayarlar önde mi?
-    package = driver.current_package
-    raise "Settings not in foreground (got #{package})" unless package.include?('settings')
-
-    # Step 3: tap the first visible settings entry (works on any language)
-    # Adım 3: görünen ilk ayar satırına tıkla (her dilde çalışır)
-    first_entry = driver.find_element(:xpath, '(//android.widget.TextView)[1]')
-    entry_text = first_entry.text
-    first_entry.click
-    puts "Tapped '#{entry_text}' / '#{entry_text}' tıklandı"
+    # Step 3: verify that its page opened / Adım 3: sayfasının açıldığını doğrula
+    Selenium::WebDriver::Wait.new(timeout: 10).until { driver.current_activity != first_page }
+    puts 'Page verified / Sayfa doğrulandı'
   end
 
   puts ''

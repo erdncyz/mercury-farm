@@ -144,6 +144,21 @@ if [ ! -f "$STAGING_DIR/scripts/install-ios-provider-launchagent.sh" ]; then
   exit 1
 fi
 
+# Touch input on iOS 27+ devices needs Fast Input. Without it their screen shows
+# but taps are ignored, so build it once per host, and again when an update
+# changes its source. It is ready before the new provider starts.
+NATIVE_DIR="${MERCURY_HOME:-$HOME/.mercury-farm}/native"
+if ! /bin/bash "$STAGING_DIR/scripts/install-ios-native.sh" fastinput-current; then
+  echo "Building the iOS 27+ touch input helper (fastinput-helper)..."
+  if ! /bin/bash "$STAGING_DIR/scripts/install-ios-native.sh" fastinput; then
+    if [ -x "$NATIVE_DIR/fastinput-helper" ]; then
+      echo "WARNING: Could not build the new fastinput-helper; the installed one stays, touches on iOS 27+ devices can get lost. Retry: bash $RUNTIME_DIR/scripts/install-ios-native.sh fastinput" >&2
+    else
+      echo "WARNING: Could not build fastinput-helper; iOS 27+ devices will not take input. Retry: bash $RUNTIME_DIR/scripts/install-ios-native.sh fastinput" >&2
+    fi
+  fi
+fi
+
 AGENT_STOPPED=1
 launchctl bootout "gui/${USER_UID}/${LABEL}" >/dev/null 2>&1 || true
 rm -rf "$BACKUP_DIR"
@@ -181,6 +196,10 @@ elif [ -f "$BACKUP_DIR/.ios-provider.env" ]; then
   cp "$BACKUP_DIR/.ios-provider.env" "$RUNTIME_DIR/.ios-provider.env"
 fi
 
+# What the new provider writes from here on. When it does not stay, this file goes away together with it.
+ERROR_LOG="$RUNTIME_DIR/ios-provider.launchd.err.log"
+ERROR_LOG_START=$(($({ cat "$ERROR_LOG" 2>/dev/null || true; } | wc -c) + 1))
+
 echo "Installing LaunchAgent (runtime-only source)..."
 if ! /bin/bash "$RUNTIME_DIR/scripts/install-ios-provider-launchagent.sh"; then
   echo "ERROR: New iOS provider failed to start." >&2
@@ -188,7 +207,8 @@ if ! /bin/bash "$RUNTIME_DIR/scripts/install-ios-provider-launchagent.sh"; then
 fi
 
 if ! wait_for_launchagent; then
-  echo "ERROR: New iOS provider did not remain running." >&2
+  echo "ERROR: New iOS provider did not remain running. Its last words:" >&2
+  { tail -c "+$ERROR_LOG_START" "$ERROR_LOG" 2>/dev/null | grep -v '^$' | tail -n 15 >&2; } || true
   exit 1
 fi
 
@@ -198,15 +218,6 @@ rm -rf "$BACKUP_DIR"
 # The native iOS 27+ screen stream needs a root tunnel. Install or update it
 # here so hosts get it without a manual step; this never fails the deploy.
 /bin/bash "$RUNTIME_DIR/scripts/ios-tunnel.sh" ensure || true
-
-# Touch input on iOS 27+ devices needs Fast Input. Without it their screen shows
-# but taps are ignored, so build it once per host.
-NATIVE_DIR="${MERCURY_HOME:-$HOME/.mercury-farm}/native"
-if [ ! -x "$NATIVE_DIR/fastinput-helper" ]; then
-  echo "Building the iOS 27+ touch input helper (fastinput-helper)..."
-  /bin/bash "$RUNTIME_DIR/scripts/install-ios-native.sh" fastinput ||
-    echo "WARNING: Could not build fastinput-helper; iOS 27+ devices will not take input. Retry: bash $RUNTIME_DIR/scripts/install-ios-native.sh fastinput" >&2
-fi
 
 # Simulators (the iPhone Duo too) show their screen and take input through Meta
 # idb. Without its companion they list as Available but open to a blank screen.

@@ -63,7 +63,8 @@ Mercury Device Farm, gerçek Android ve iOS cihazları tarayıcı üzerinden uza
 | **Pano Erişimi** | Android ve iOS cihaz panosundaki metni okuma ve güncelleme |
 | **Shell Erişimi** | Uzaktan ADB/shell komut çalıştırma |
 | **Logcat Streaming** | Android logcat çıktısını gerçek zamanlı izleme |
-| **Tizen TV Desteği** | Samsung Smart TV desteği |
+| **Tizen TV Desteği** | Samsung TV'lerde uygulama açma, inceleme ve yükleme, canlı ekran yok |
+| **LG TV ve Roku Desteği** | Ağ üzerinden kumanda tuşları, yazma, görüntü ve uygulamalar |
 | **VNC Desteği** | VNC üzerinden cihaz bağlantısı |
 
 ---
@@ -140,7 +141,8 @@ Mercury Device Farm, gerçek Android ve iOS cihazları tarayıcı üzerinden uza
 | **JWT** | jws | 3.2.2 | Token tabanlı yetkilendirme |
 | **Cihaz İletişimi** | @u4/adbkit | 5.1.7 | Android ADB protokolü |
 | **iOS Otomasyon** | WebDriverAgent (Appium) | 16.15.3 | iOS cihaz kontrolü |
-| **Tizen** | appium-sdb | 1.0.1-beta | Samsung Tizen desteği |
+| **Tizen** | chrome-remote-interface | 0.34.0 | Samsung TV uygulamalarını inceleme; TV'ye Samsung'un `sdb` aracıyla ulaşılır |
+| **LG TV, Roku** | SSAP (WebSocket), ECP (HTTP) | — | Uzaktan kumanda; LG uygulamaları `ssh` ile yüklenir |
 | **USB (iOS)** | @irdk/usbmux | 0.2.2 | iOS USB multiplexing |
 | **Ekran Yakalama** | minicap-prebuilt | 1.1.2 | Android ekran yakalama |
 | **Dokunma Girdisi** | minitouch-prebuilt | 1.3.0 | Android dokunma simülasyonu |
@@ -230,6 +232,7 @@ Tüm servisler aynı Docker imajını kullanır (farklı `command` ile başlatı
 │ device          │ Android cihaz worker süreci                 │
 │ ios-device      │ iOS cihaz worker süreci                     │
 │ tizen-device    │ Tizen TV cihaz desteği                      │
+│ tv-device       │ LG TV ve Roku worker süreci                 │
 │ vnc-device      │ VNC cihaz desteği                           │
 ├─────────────────┼───────────────────────────────────────────┤
 │                     ALTYAPI SERVİSLERİ                      │
@@ -332,12 +335,23 @@ message Envelope {
 
 #### Change Streams
 
-MongoDB'nin **Change Stream** özelliği, koleksiyon değişikliklerini gerçek zamanlı izlemek için kullanılır. `ChangeStreamPreAndPostImages` etkin olarak koleksiyonlar oluşturulur:
+MongoDB'nin **Change Stream** özelliği, cihaz değişikliklerini gerçek zamanlı izlemek için kullanılır. Koleksiyonlar `ChangeStreamPreAndPostImages` etkin olarak oluşturulur. Grup motoru `devices` koleksiyonunu izler: bir cihaz başka bir gruba geçince iki grubun da cihaz listesini düzeltir.
 
-- **GroupChangeHandler** → Grup değişikliklerini dinler, ZMQ üzerinden yayınlar
-- **UserChangeHandler** → Kullanıcı değişikliklerini dinler, ZMQ üzerinden yayınlar
+- **GroupChangeHandler** → Bir grup değişince modeller çağırır. Cihazları gruba verir ya da geri alır, ZMQ üzerinden yayınlar
+- **UserChangeHandler** → Bir kullanıcı değişince modeller çağırır, ZMQ üzerinden yayınlar
 
-Bu sayede veritabanı değişiklikleri otomatik olarak tüm bağlı istemcilere iletilir.
+Soketlerini `db.connect({push, pushdev, channelRouter})` ile vermeyen bir serviste ikisi de hiçbir şey yapmaz. API, websocket ve grup motoru verir.
+
+#### Gruplar
+
+Bir cihaz aynı anda iki gruptadır:
+
+| Cihazın alanı | Anlamı |
+|---|---|
+| `group.origin`, `group.originName` | Cihazın ait olduğu grup: `Common` ya da sınıfı *Bookable* veya *Standard* olan bir grup |
+| `group.id`, `group.name`, `group.owner`, … | Cihazın şu anda bulunduğu grup: sürüyorsa bir rezervasyon, yoksa yine ait olduğu grup. Cihazı bu grubun kullanıcıları görür ve kullanır |
+
+Diğer sınıflardaki (*Once*, *Hourly*, *Daily*, …) gruplar, bir ya da daha çok zaman aralığı olan rezervasyonlardır. API'deki zamanlayıcı (`lib/db/handlers/group/scheduler.js`) aralık başlayınca cihazları gruba verir, bitince geri alır. Her güncellemede çalışan `migrate`, cihazları ait oldukları yere geri koyar.
 
 #### Model Katmanı
 
@@ -730,6 +744,12 @@ Heartbeat Akışı:
                                             Kullanıcı bilgilendirme
 ```
 
+Sonrasında olanlar:
+
+- **Cihazdan yeniden haber gelirse:** `DevicePresentMessage` cihaz worker'ına da gider; worker cihazı kimin kullandığını ve kimin ayırdığını bildirir. Açık sayfa kendiliğinden devam eder.
+- **10 dakika sonra:** cihaz veritabanından silinir; ona bir ad, yer, not, port ya da kendi grubu verilmişse silinmez.
+- **Silinmiş bir cihazdan haber gelirse:** Processor worker'a `DeleteDevice` gönderir. Worker kapanır, provider cihazı yeniden kaydeder.
+
 ---
 
 ## 7. Altyapı ve Deployment
@@ -838,11 +858,13 @@ Protocol Buffers ile tanımlanan 50+ mesaj tipi:
 |-------|-----|----------|
 | `DeviceIntroductionMessage` | Device → Processor | Yeni cihaz kaydı |
 | `DeviceIosIntroductionMessage` | iOS Device → Processor | iOS cihaz kaydı |
-| `DevicePresentMessage` | Reaper → Broadcast | Cihaz mevcut |
+| `DevicePresentMessage` | Reaper → Broadcast, Device | Cihaz mevcut; cihaz, kullanıcısını ve rezervasyonunu bildirir |
 | `DeviceAbsentMessage` | Reaper → Broadcast | Cihaz kayıp |
 | `DeviceReadyMessage` | Device → Broadcast | Cihaz kullanıma hazır |
 | `DeviceStatusMessage` | Device → Broadcast | Durum güncelleme |
-| `DeviceHeartbeatMessage` | Device → Reaper | Heartbeat sinyali |
+| `DeviceHeartbeatMessage` | Device → Reaper | Heartbeat sinyali; worker'ı olmayan cihaz için provider gönderir |
+| `DeleteDevice` | Reaper → Processor | Uzun süredir olmayan cihazı sil |
+| `DeleteDevice` | Processor → Device | Veritabanı bu cihazı tanımıyor; yeniden kaydol |
 
 ### Kullanıcı & Grup Mesajları
 
@@ -944,6 +966,7 @@ mercury-farm/
 │   │   ├── ios-device/              # iOS cihaz
 │   │   │   └── plugins/             # WDA, screen, info pluginleri
 │   │   ├── tizen-device/            # Tizen TV cihaz
+│   │   ├── tv-device/               # LG TV ve Roku
 │   │   ├── vnc-device/              # VNC cihaz
 │   │   ├── provider/                # Android cihaz sağlayıcı
 │   │   │   └── ProcessManager       # Worker süreç yönetimi
@@ -1013,7 +1036,7 @@ mercury-farm/
 │   └── WebDriverAgent.xcodeproj/    # Xcode projesi
 │
 ├── vendor/                          # Üçüncü taraf araçlar
-│   ├── minirev/                     # Screen reverse tool
+│   ├── MercuryForward/              # Opens ports on Android devices
 │   └── STFService/                  # Android servis APK
 │
 ├── scripts/                         # Deployment betikleri

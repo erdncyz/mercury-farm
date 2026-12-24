@@ -100,6 +100,12 @@ if [[ "$MODE" == "manual" ]]; then
 fi
 
 LAN_IP="$(get_lan_ip || true)"
+# Only says which address it would write.
+if [[ "${1:-}" == "--print" ]]; then
+  echo "$LAN_IP"
+  exit 0
+fi
+
 if [[ -z "$LAN_IP" ]]; then
   echo "Could not determine LAN IP; keeping current MERCURY_DOMAIN." >&2
   exit 0

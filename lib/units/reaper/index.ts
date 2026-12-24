@@ -3,7 +3,7 @@ import {
     DeleteDevice,
     DeviceAbsentMessage,
     DeviceHeartbeatMessage,
-    DeviceIntroductionMessage, DevicePresentMessage, GetDeadDevices,
+    DeviceIntroductionMessage, DeviceIosIntroductionMessage, DevicePresentMessage, GetDeadDevices,
     GetPresentDevices
 } from '../../wire/wire.js'
 import wireutil from '../../wire/util.js'
@@ -110,11 +110,14 @@ export default (async(options: Options) => {
         ttlset.stop()
     })
 
+    const onIntroduction = (channel: string, {serial}: {serial: string}) => {
+        ttlset.drop(serial, TTLSet.SILENT)
+        ttlset.bump(serial, Date.now())
+    }
+
     const router = new WireRouter()
-        .on(DeviceIntroductionMessage, (channel, message) => {
-            ttlset.drop(message.serial, TTLSet.SILENT)
-            ttlset.bump(message.serial, Date.now())
-        })
+        .on(DeviceIntroductionMessage, onIntroduction)
+        .on(DeviceIosIntroductionMessage, onIntroduction)
         .on(DeviceHeartbeatMessage, (channel, message) => {
             ttlset.bump(message.serial, Date.now())
         })

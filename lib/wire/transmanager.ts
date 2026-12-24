@@ -8,12 +8,15 @@ import type {SocketWrapper} from '../util/zmqutil.js'
 import EventEmitter from 'events'
 import {MessageType} from '@protobuf-ts/runtime'
 
+// The message to install an app carries the token of its user, which belongs in no error report.
+const withoutToken = (message: any) => 'jwt' in message ? {...message, jwt: undefined} : message
+
 const sentryTransactionSpan = <T = Promise<any>>(channel: string, message: any, timeout: number, cb: () => T): T =>
     Sentry.startSpan({
         op: 'wireTransaction',
         name: message.$code,
         attributes: {
-            message,
+            message: withoutToken(message),
             channel,
             timeout
         },
@@ -22,7 +25,7 @@ const sentryTransactionSpan = <T = Promise<any>>(channel: string, message: any, 
 
 const sentryCaptureTimeout = (channel: string, message: any, timeout: number) => {
     Sentry.addBreadcrumb({
-        data: {channel, message, timeout},
+        data: {channel, message: withoutToken(message), timeout},
         message: 'Transaction context',
         level: 'warning',
         type: 'default'

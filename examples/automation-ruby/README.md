@@ -51,7 +51,7 @@ ruby settings_test_pass.rb   # ✅ Ayarlar → "Genel" → doğrula → PASS (ex
 ruby settings_test_fail.rb   # ❌ olmayan menü → element bulunamaz → FAIL (exit 1)
 ```
 
-- **Pass senaryosu**: Ayarlar uygulamasını açar; iOS'ta "General/Genel" hücresine tıklayıp ekranı doğrular, Android'de Ayarlar'ın önde olduğunu doğrulayıp ilk ayar satırına tıklar.
+- **Pass senaryosu**: Ayarlar uygulamasını açar; iOS'ta "General/Genel" hücresine tıklayıp ekranı doğrular, Android'de listenin ikinci satırına tıklayıp sayfasının açıldığını doğrular.
 - **Fail senaryosu**: Ayarlar'ı açtıktan sonra kasıtlı olarak var olmayan bir menü öğesi arar; `NoSuchElementError` ile düşer, script `exit 1` ile biter (CI kırmızı), ama cihaz `ensure` bloğu sayesinde **yine de bırakılır** ve Builds'de koşum kapanır.
 - İki test de rezervasyon/bırakma işini [appium_session.rb](./appium_session.rb) yardımcısına bırakır — kendi testlerini yazarken aynı kalıbı kopyalayabilirsin.
 - Tüm örnekler release sırasında sonucu otomatik raporlar (`result=passed|failed`); Builds sayfasında durum rozetinin yanında **PASSED**/**FAILED** rozeti görünür.

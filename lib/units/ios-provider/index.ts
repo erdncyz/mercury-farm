@@ -2,10 +2,12 @@ import _ from 'lodash'
 import logger from '../../util/logger.js'
 import lifecycle from '../../util/lifecycle.js'
 import * as usbmux from '@irdk/usbmux'
-import {openPort} from './redirect-ports.js'
+import {openNetworkPort, openPort} from './redirect-ports.js'
 import {createUsbDetachGuard} from './usb-detach-guard.js'
 import {watchUsbmux} from './usbmux-listener.js'
 import {Esp32Touch} from '../ios-device/plugins/touch/esp32touch.js'
+import {parseAppleTvs, watchAppleTvs} from '../ios-device/plugins/util/apple-tv.js'
+import {speakForWaitingDevices} from '../provider/waiting-devices.js'
 import IOSSimObserver from './IOSSimObserver.js'
 import {ChildProcess} from 'node:child_process'
 import {ProcessManager, ResourcePool} from '../../util/ProcessManager.js'
@@ -16,17 +18,33 @@ import {
     DeviceLogMessage,
     DeviceStatusMessage,
     DeviceIosIntroductionMessage,
+    DeviceTypeMessage,
     ProviderIosMessage,
+    UpdateIosDevice,
     DeviceStatus
 } from '../../wire/wire.js'
 import srv from '../../util/srv.js'
 import * as zmqutil from '../../util/zmqutil.js'
 import {WireRouter} from "../../wire/router.js";
 
+// What a worker tells before it has a connection of its own to the farm
+interface WorkerMessage {
+    identity?: {name: string, platform: string, version: string, architecture: string, type: string}
+
+    // Why it ends, if somebody can do something about it
+    problem?: string
+    text?: string
+    retryAfterMs?: number
+}
+
 // Device-specific context for process management
 interface DeviceContext {
     udid: string
     isSimulator: boolean
+    trouble?: WorkerMessage
+
+    // Current addresses of a device usbmuxd cannot reach (Apple TV)
+    getHosts?: () => string[]
     register: Promise<void>
     resolveRegister?: () => void
     wdaStopForwarding?: () => Promise<void>
@@ -63,7 +81,11 @@ interface Options {
     filter: null | ((serial: string) => boolean)
     screenWsUrlPattern: string
     allowSimulators: boolean
+
+    // Names or UDIDs of Apple TVs on the network, or "all"
+    appleTvs?: string
     killTimeout: number
+    heartbeatInterval: number
     endpoints: {
         push: string[]
         sub: string[]
@@ -192,12 +214,14 @@ export default async (options: Options): Promise<void> => {
     // Create ProcessManager for device workers
     const processManager = new ProcessManager<DeviceContext, ResourceType>({
         spawn: async(id, context, [resource]) => {
+            context.trouble = undefined
             push.send([
                 wireutil.global,
                 wireutil.pack(DeviceStatusMessage, {serial: id, status: DeviceStatus.PREPARING})
             ])
             log.info('Spawning device process "%s" with ports [%s]', id, Object.values(resource).join(', '))
-            const esp32ToUse = ESP32_DISABLED ? undefined : _.sample(_.differenceBy(curEsp32, usedEsp32, 'path'))
+            // An Apple TV has no pointer an ESP32 mouse could move.
+            const esp32ToUse = ESP32_DISABLED || context.getHosts ? undefined : _.sample(_.differenceBy(curEsp32, usedEsp32, 'path'))
             if (esp32ToUse) {
                 usedEsp32.push(esp32ToUse)
                 log.info(`Using ${esp32ToUse.path} ESP32`)
@@ -206,9 +230,12 @@ export default async (options: Options): Promise<void> => {
             if (!context.isSimulator) {
                 log.info(`Starting port forwarding for device ${id}`)
 
+                const open = (devicePort: number, listenPort: number) => context.getHosts ?
+                    openNetworkPort(devicePort, listenPort, id, context.getHosts) :
+                    openPort(devicePort, listenPort, id, options.usbmuxPath)
                 const forwards = await Promise.allSettled([
-                    openPort(8100, resource.wdaPort, id, options.usbmuxPath),
-                    openPort(9100, resource.screenPort, id, options.usbmuxPath)
+                    open(8100, resource.wdaPort),
+                    open(9100, resource.screenPort)
                 ])
                 const failed = forwards.find((f): f is PromiseRejectedResult => f.status === 'rejected')
                 if (failed) {
@@ -228,8 +255,9 @@ export default async (options: Options): Promise<void> => {
                 esp32Path: ESP32_DISABLED ? undefined : esp32ToUse?.path
             })
         },
-        onReady: (id) => {
+        onReady: (id, context) => {
             log.info('iOS Device process "%s" is ready', id)
+            context.trouble = undefined
 
             // The worker reports PREPARING (6) while WDA boots. Announce ONLINE on
             // every ready, including ProcessManager crash restarts, otherwise the
@@ -242,17 +270,37 @@ export default async (options: Options): Promise<void> => {
                 })
             ])
         },
+        onMessage: (id, context, message: WorkerMessage) => {
+            const {identity} = message
+            if (identity) {
+                // Its worker may need minutes, or somebody's help, until it speaks for itself.
+                push.send([wireutil.global, wireutil.pack(UpdateIosDevice, {
+                    id,
+                    name: identity.name,
+                    platform: identity.platform,
+                    architecture: identity.architecture,
+                    sdk: identity.version,
+                    service: {hasAPNS: true}
+                })])
+                push.send([wireutil.global, wireutil.pack(DeviceTypeMessage, {serial: id, type: identity.type})])
+            }
+            if (message.problem) {
+                context.trouble = message
+                push.send([wireutil.global, wireutil.pack(DeviceStatusMessage, {
+                    serial: id, status: DeviceStatus.PREPARING, reason: message.problem
+                })])
+            }
+        },
+        restartDelay: (id, context) => context.trouble?.retryAfterMs,
         onError: async(id, context, error) => {
             log.error('iOS Device process "%s" error: %s', id, error.message)
             push.send([wireutil.global, wireutil.pack(DeviceLogMessage, {
                 serial: id, timestamp: Date.now() / 1000, pid: process.pid,
                 priority: error.name === 'ExitError' ? 7 : 6,
-                tag: 'ios-provider', identifier: id, message: 'Device worker failed: ' + error.message
+                tag: 'ios-provider', identifier: id, message: 'Device worker failed: ' + (context.trouble?.text || error.message)
             })])
-            push.send([
-                wireutil.global,
-                wireutil.pack(DeviceStatusMessage, {serial: id, status: DeviceStatus.PREPARING})
-            ])
+            // The next worker starts without the session of this one, and Mercury may have forgotten the device.
+            register(id).catch(() => {})
 
             // Ensure stale forwarders are removed before ProcessManager restarts the worker.
             const stops = [context.wdaStopForwarding?.(), context.screenStopForwarding?.()]
@@ -375,6 +423,7 @@ export default async (options: Options): Promise<void> => {
         if (restart || reRegister) {
             log.warn('Trying to %s device again, delay 10 sec [%s]', restart ? 'start' : 'register', udid)
             await new Promise(r => setTimeout(r, BASE_DELAY))
+            if (processManager.get(udid) !== managedProcess) return
         }
 
         log.info('Starting work for device "%s"', udid)
@@ -423,56 +472,60 @@ export default async (options: Options): Promise<void> => {
         removeDevice(udid)
     })
 
-    const onAttach = filterDevice(
-        async(udid: string, isSimulator: boolean) => {
-            const reconnected = usbDetachGuard.attached(udid)
-            missingUsbChecks.delete(udid)
+    const attachDevice = async(udid: string, isSimulator: boolean, getHosts?: () => string[]) => {
+        const reconnected = usbDetachGuard.attached(udid)
+        missingUsbChecks.delete(udid)
 
-            // A real detach may already be stopping its old worker. Wait before
-            // reusing its ports and registering this new USB attachment.
-            await processManager.get(udid)?.removalPromise
+        // A real detach may already be stopping its old worker. Wait before
+        // reusing its ports and registering this new USB attachment.
+        await processManager.get(udid)?.removalPromise
 
-            if (processManager.has(udid)) {
-                if (reconnected) {
-                    log.info('Device "%s" reconnected after a brief USB interruption; keeping its worker', udid)
-                }
-                else {
-                    log.warn('Device has been connected twice. Skip.')
-                }
-                return
+        if (processManager.has(udid)) {
+            if (reconnected) {
+                log.info('Device "%s" reconnected after a brief USB interruption; keeping its worker', udid)
             }
-
-            log.info('Connected device "%s" [%s]', udid, isSimulator ? 'simulator' : 'physical')
-
-            // Create device context with registration promise
-            const deviceContext: DeviceContext = {
-                udid, isSimulator,
-
-                // Register device immediately, before 'running' state
-                register: register(udid)
+            else {
+                log.warn('Device has been connected twice. Skip.')
             }
-
-            // Create managed process
-            const created = await processManager.create(udid, deviceContext, {
-                initialState: 'waiting',
-                resourceCount: 1
-            })
-
-            if (!created) {
-                log.error('Failed to create process for device "%s"', udid)
-                return
-            }
-
-            stats()
-            startDeviceWork(udid)
+            return
         }
-    )
+
+        log.info('Connected device "%s" [%s]', udid, isSimulator ? 'simulator' : getHosts ? 'network' : 'physical')
+
+        // Create device context with registration promise
+        const deviceContext: DeviceContext = {
+            udid, isSimulator, getHosts,
+
+            // Register device immediately, before 'running' state
+            register: register(udid)
+        }
+
+        // Create managed process
+        const created = await processManager.create(udid, deviceContext, {
+            initialState: 'waiting',
+            resourceCount: 1
+        })
+
+        if (!created) {
+            log.error('Failed to create process for device "%s"', udid)
+            return
+        }
+
+        stats()
+        startDeviceWork(udid)
+    }
+
+    const onAttach = filterDevice((udid, isSimulator) => attachDevice(udid, isSimulator))
 
     const onDetach = filterDevice(
         (udid: string, isSimulator: boolean) => {
             if (isSimulator) {
                 processManager.clearTimer(udid)
                 removeDevice(udid)
+                return
+            }
+            if (processManager.get(udid)?.context.getHosts) {
+                // Mercury reaches it over the network, whatever happens to its cable.
                 return
             }
             log.info('Device "%s" detached from USB; waiting briefly for re-enumeration', udid)
@@ -500,7 +553,7 @@ export default async (options: Options): Promise<void> => {
             managedIds.forEach((udid) => {
                 const managedProcess = processManager.get(udid)
 
-                if (!managedProcess || managedProcess.context.isSimulator) {
+                if (!managedProcess || managedProcess.context.isSimulator || managedProcess.context.getHosts) {
                     return
                 }
 
@@ -548,6 +601,26 @@ export default async (options: Options): Promise<void> => {
     // TODO: add option.onlySimulators (default: false)
     const usbObserver = watchUsbmux({usbmux, onAttach, onDetach, log})
 
+    // The serial filter lists USB devices; Apple TVs are chosen by their own option.
+    const appleTvs = parseAppleTvs(options.appleTvs)
+    const appleTvObserver = appleTvs.enabled ? watchAppleTvs({
+        appleTvs,
+        log,
+        onAttach: ({udid, name, hosts}) => {
+            const managedProcess = processManager.get(udid)
+            if (managedProcess && !managedProcess.removalPromise) {
+                return
+            }
+            log.info('Found Apple TV "%s" on the network', name)
+            return attachDevice(udid, false, hosts)
+        },
+        onDetach: (udid: string) => {
+            log.info('Apple TV "%s" left the network', udid)
+            processManager.clearTimer(udid)
+            return removeDevice(udid)
+        }
+    }) : null
+
     log.info('Listening for devices')
     if (ESP32_DISABLED) {
         log.info('ESP32 touch integration disabled by IOS_DISABLE_ESP32=%s', process.env.IOS_DISABLE_ESP32)
@@ -557,8 +630,11 @@ export default async (options: Options): Promise<void> => {
     }
     usbDetachWatchdog()
 
+    const stopSpeaking = speakForWaitingDevices(processManager, push, options.heartbeatInterval)
+
     lifecycle.observe(async() => {
         // Clear timers
+        stopSpeaking()
         clearTimeout(espTimer)
         clearTimeout(statsTimer)
         clearTimeout(usbWatchdogTimer)
@@ -566,6 +642,7 @@ export default async (options: Options): Promise<void> => {
 
         stats(false)
         usbObserver.stop()
+        appleTvObserver?.stop()
 
         // Clean up processes first so onCleanup can still publish DeviceAbsent.
         await processManager.cleanup()

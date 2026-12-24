@@ -18,8 +18,8 @@
  *   1. Import sweep    – imports every CLI command module, pulling the full
  *                        unit dependency graph. Catches removed exports,
  *                        native binding load failures and import-time crashes.
- *   2. STFService wire – exercises the protobufjs v5 Builder API exactly the
- *                        way lib/units/device/resources/service.js does.
+ *   2. STFService wire – builds and reads the messages of the app on Android
+ *                        devices with lib/units/device/resources/service-wire.js.
  *   3. Mercury wire    – verifies shell commands and transaction progress
  *                        messages preserve their payloads through protobuf.
  *   4. Express 5 scan  – static scan for route patterns that Express 5
@@ -86,21 +86,15 @@ await step('import sweep (all CLI unit modules)', async() => {
 })
 
 // ---------------------------------------------------------------------------
-// 2. STFService wire protocol: must keep working with the pinned protobufjs
-//    v5 Builder API (loadProtoFile/build/encodeNB). protobufjs >= 6 removed
-//    this API entirely; a bump would make this step throw.
+// 2. STFService wire protocol: the messages between a device worker and the app
+//    on an Android device, built the way the worker does.
 // ---------------------------------------------------------------------------
-await step('STFService protobuf wire (protobufjs v5 API)', async() => {
-    const {default: ProtoBuf} = await import('protobufjs')
-    if (typeof ProtoBuf.loadProtoFile !== 'function') {
-        throw new Error('protobufjs no longer exposes loadProtoFile — the installed major is incompatible with the STFService wire code (pin protobufjs to 5.x)')
-    }
-    const builder = ProtoBuf.loadProtoFile(path.join(ROOT, 'vendor', 'STFService', 'wire.proto'))
-    const wire = builder.build().jp.co.cyberagent.stf.proto
-    const envelope = new wire.Envelope(null, wire.MessageType.DO_WAKE, new wire.DoWakeRequest().encodeNB())
-    const encoded = envelope.encodeNB()
+await step('STFService protobuf wire', async() => {
+    const {loadServiceWire} = await import('../lib/units/device/resources/service-wire.js')
+    const wire = loadServiceWire(path.join(ROOT, 'vendor', 'STFService', 'wire.proto'))
+    const encoded = new wire.Envelope(null, wire.MessageType.DO_WAKE, new wire.DoWakeRequest().encode()).encode()
     if (!encoded || encoded.length === 0) {
-        throw new Error('Envelope.encodeNB() produced no bytes')
+        throw new Error('Envelope.encode() produced no bytes')
     }
     const decoded = wire.Envelope.decode(encoded)
     if (decoded.type !== wire.MessageType.DO_WAKE) {

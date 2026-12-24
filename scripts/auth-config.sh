@@ -133,7 +133,7 @@ show() {
     local ca_state="not set"
     [[ -n "$(env_get LDAP_TLS_CA)" ]] && ca_state="set"
     echo "  Company CA:      $ca_state"
-  else
+  elif [[ "$mode" == "mock" ]]; then
     echo "  Anyone who can open Mercury signs in with any name and email."
     echo "  Switch to the company directory with: mercury auth ldap"
   fi

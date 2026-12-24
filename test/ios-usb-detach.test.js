@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
+import {mkdtemp, rm} from 'node:fs/promises'
 import net from 'node:net'
 import {once} from 'node:events'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import test from 'node:test'
+import * as usbmux from '@irdk/usbmux'
 import {createUsbDetachGuard} from '../lib/units/ios-provider/usb-detach-guard.js'
 import {createRelayStopper, openPort} from '../lib/units/ios-provider/redirect-ports.js'
 import {watchUsbmux} from '../lib/units/ios-provider/usbmux-listener.js'
@@ -112,6 +116,39 @@ function fakeUsbmux() {
         }
     }
 }
+
+test('understands what usbmuxd says', {timeout: 10_000}, async t => {
+    const send = (socket, content) => {
+        const body = Buffer.from('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" ' +
+            `"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>${content}</dict></plist>\n`)
+        const head = Buffer.alloc(16)
+        ;[head.length + body.length, 1, 8, 0].forEach((value, index) => head.writeUInt32LE(value, index * 4))
+        socket.write(Buffer.concat([head, body]))
+    }
+    const sockets = []
+    const usbmuxd = net.createServer(socket => sockets.push(socket) && socket.once('data', () => {
+        send(socket, '<key>MessageType</key><string>Result</string><key>Number</key><integer>0</integer>')
+        send(socket, '<key>DeviceID</key><integer>23</integer><key>MessageType</key><string>Attached</string><key>Properties</key><dict>' +
+            '<key>ConnectionType</key><string>USB</string><key>DeviceID</key><integer>23</integer>' +
+            '<key>SerialNumber</key><string>iphone</string></dict>')
+    }))
+    const {path} = usbmux.address
+    const folder = await mkdtemp(join(tmpdir(), 'mercury-usbmuxd-'))
+    usbmux.address.path = join(folder, 'socket')
+    let watcher
+    t.after(() => {
+        usbmux.address.path = path
+        watcher?.stop()
+        usbmuxd.close()
+        sockets.forEach(socket => socket.destroy())
+        return rm(folder, {recursive: true, force: true})
+    })
+    await once(usbmuxd.listen(usbmux.address.path), 'listening')
+
+    assert.equal(await new Promise(resolve => {
+        watcher = watchUsbmux({usbmux, onAttach: resolve, onDetach() {}, log: {warn() {}}})
+    }), 'iphone')
+})
 
 test('listens again after usbmuxd restarts and forgets devices it can no longer track', t => {
     t.mock.timers.enable({apis: ['setTimeout']})

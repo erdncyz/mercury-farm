@@ -6,13 +6,15 @@
 
 ## English
 
-Mercury has two sign-in methods. You choose one with the `mercury auth` command
-on the Mercury Mac.
+Mercury has three sign-in methods. You choose `mock` or `ldap` with the
+`mercury auth` command on the Mercury Mac. `saml2` is set by hand, see
+[SAML single sign-on](#saml-single-sign-on).
 
 | Method | Who can sign in | When to use it |
 |---|---|---|
 | `mock` (default) | Anyone who can open Mercury, with any name and email | A lab on a trusted network, trials |
 | `ldap` | People in your company directory (Active Directory, OpenLDAP), with their own username and password | Shared labs, when you need to know who used a device |
+| `saml2` | People with an account at your identity provider (Entra ID, Google Workspace, Okta, Keycloak, AD FS), on its own sign-in page | Companies that already use single sign-on |
 
 ### Step 1 — See the current method
 
@@ -110,17 +112,82 @@ To go back to mock sign-in (LDAP settings are kept for later):
 Settings are saved in `~/.mercury-farm/config/variables.env` (`AUTH_MODE` and
 `LDAP_*`) and survive `mercury update`.
 
+### SAML single sign-on
+
+People sign in at your identity provider and come back to Mercury with their
+email. The settings are in `~/.mercury-farm/config/variables.env`.
+
+1. **Choose the admins first.** SAML makes nobody an admin. Before the switch,
+   each future admin signs in once with the email that the identity provider will
+   send, and gets the role in **Settings → Users → Grant admin**. They keep it
+   after the switch.
+
+2. **Give Mercury a fixed address.** The identity provider only accepts the
+   address you register there, but Mercury follows the Mac's network address by
+   default. Set `MERCURY_DOMAIN_MODE=manual` and `MERCURY_DOMAIN` to a name or IP
+   address that stays the same, then run `~/.mercury-farm/mercury up`.
+
+3. **Add Mercury to the identity provider** as a SAML application:
+
+   | Setting there | Value |
+   |---|---|
+   | Reply URL (ACS URL) | `https://<MERCURY_DOMAIN>/auth/saml/callback` |
+   | Entity ID (identifier, audience) | A name you choose, for example `mercury` |
+   | Email | As the `email` or `mail` attribute, as the `emailaddress` claim of Entra ID and AD FS, or as the Name ID in email format |
+   | Signature | On the response, on the assertion, or on both |
+   | Encryption | Off |
+
+4. **Save its certificate.** Download the signing certificate from the identity
+   provider and add it to the settings:
+
+   ```bash
+   echo "SAML_ID_PROVIDER_CERT=$(base64 < ~/Downloads/idp.pem | tr -d '\n')" >> ~/.mercury-farm/config/variables.env
+   ```
+
+5. **Switch to SAML.** Change `AUTH_MODE` and add the other two lines: the sign-on
+   URL (login URL, SSO URL) of the identity provider and the entity ID from step 3:
+
+   ```bash
+   AUTH_MODE=saml2
+   SAML_ID_PROVIDER_ENTRY_POINT_URL='https://login.microsoftonline.com/<tenant>/saml2'
+   SAML_ID_PROVIDER_ISSUER='mercury'
+   ```
+
+   Then apply it:
+
+   ```bash
+   ~/.mercury-farm/mercury up
+   ```
+
+6. **Check.** `https://<MERCURY_DOMAIN>` now opens the sign-in page of the
+   identity provider. If sign-in fails, read
+   `~/.mercury-farm/mercury logs mercury-auth`:
+
+   | Log message | Fix |
+   |---|---|
+   | `Missing --saml-id-provider-cert` | Do step 4 |
+   | `Cannot read the identity provider certificate` | The file from step 4 is not a certificate. Download it again and replace the line |
+   | `Missing required arguments: saml-id-provider-entry-point-url` | Add the lines from step 5 |
+   | `Invalid signature` | The identity provider signs with another certificate, or not at all. Save its current certificate (step 4) and turn its signature on (step 3) |
+   | `SAML assertion audience mismatch` | The entity ID there and `SAML_ID_PROVIDER_ISSUER` differ. The message shows both |
+   | `clocks skewed too much` | The clock of the Mac is wrong. Turn on **Set time and date automatically** in System Settings |
+   | `Missing email in profile` | The identity provider does not send the email. Add it (step 3); the message lists what it does send |
+
+To go back, run `~/.mercury-farm/mercury auth mock`. The SAML settings are kept.
+
 ---
 
 ## Türkçe
 
-Mercury'de iki giriş yöntemi var. Hangisinin kullanılacağını Mercury Mac'inde
-`mercury auth` komutuyla seçersiniz.
+Mercury'de üç giriş yöntemi var. `mock` ve `ldap` arasında Mercury Mac'inde
+`mercury auth` komutuyla seçim yaparsınız. `saml2` elle ayarlanır, bkz.
+[SAML ile tek oturum açma](#saml-ile-tek-oturum-açma).
 
 | Yöntem | Kim girebilir | Ne zaman kullanılır |
 |---|---|---|
 | `mock` (varsayılan) | Mercury'yi açabilen herkes, herhangi bir ad ve e-postayla | Güvenilir ağdaki bir lab, deneme kurulumları |
 | `ldap` | Şirket dizinindeki (Active Directory, OpenLDAP) kişiler, kendi kullanıcı adı ve şifreleriyle | Ortak kullanılan lab'lar, cihazı kimin kullandığını bilmeniz gerektiğinde |
+| `saml2` | Kimlik sağlayıcınızda (Entra ID, Google Workspace, Okta, Keycloak, AD FS) hesabı olanlar, onun kendi giriş sayfasında | Zaten tek oturum açma kullanan şirketler |
 
 ### Adım 1 — Mevcut yöntemi görün
 
@@ -218,3 +285,68 @@ Mock girişe geri dönmek için (LDAP ayarları sonrası için saklanır):
 
 Ayarlar `~/.mercury-farm/config/variables.env` dosyasında (`AUTH_MODE` ve
 `LDAP_*`) saklanır ve `mercury update` sonrasında korunur.
+
+### SAML ile tek oturum açma
+
+Kişiler kimlik sağlayıcınızda giriş yapar ve e-postalarıyla Mercury'ye döner.
+Ayarlar `~/.mercury-farm/config/variables.env` dosyasındadır.
+
+1. **Önce adminleri seçin.** SAML kimseyi admin yapmaz. Geçişten önce, admin
+   olacak her kişi kimlik sağlayıcının göndereceği e-postayla bir kez giriş yapar
+   ve yetkiyi **Settings → Users → Grant admin** ile alır. Geçişten sonra yetkisi
+   kalır.
+
+2. **Mercury'ye sabit bir adres verin.** Kimlik sağlayıcı yalnızca orada
+   kaydettiğiniz adresi kabul eder; Mercury ise varsayılan olarak Mac'in ağ
+   adresini izler. `MERCURY_DOMAIN_MODE=manual` yazın, `MERCURY_DOMAIN` için
+   değişmeyen bir ad ya da IP adresi girin. Sonra `~/.mercury-farm/mercury up`
+   komutunu çalıştırın.
+
+3. **Mercury'yi kimlik sağlayıcıya ekleyin**, SAML uygulaması olarak:
+
+   | Oradaki ayar | Değer |
+   |---|---|
+   | Yanıt adresi (Reply URL, ACS URL) | `https://<MERCURY_DOMAIN>/auth/saml/callback` |
+   | Entity ID (identifier, audience) | Sizin seçtiğiniz bir ad, örneğin `mercury` |
+   | E-posta | `email` veya `mail` alanı, Entra ID ve AD FS'nin `emailaddress` claim'i ya da e-posta biçimindeki Name ID |
+   | İmza | Yanıtta, assertion'da ya da ikisinde |
+   | Şifreleme | Kapalı |
+
+4. **Sertifikasını kaydedin.** İmza sertifikasını kimlik sağlayıcıdan indirip
+   ayarlara ekleyin:
+
+   ```bash
+   echo "SAML_ID_PROVIDER_CERT=$(base64 < ~/Downloads/idp.pem | tr -d '\n')" >> ~/.mercury-farm/config/variables.env
+   ```
+
+5. **SAML'a geçin.** `AUTH_MODE` değerini değiştirin ve diğer iki satırı ekleyin:
+   kimlik sağlayıcının giriş adresi (login URL, SSO URL) ve 3. adımdaki entity ID:
+
+   ```bash
+   AUTH_MODE=saml2
+   SAML_ID_PROVIDER_ENTRY_POINT_URL='https://login.microsoftonline.com/<tenant>/saml2'
+   SAML_ID_PROVIDER_ISSUER='mercury'
+   ```
+
+   Ardından uygulayın:
+
+   ```bash
+   ~/.mercury-farm/mercury up
+   ```
+
+6. **Kontrol edin.** `https://<MERCURY_DOMAIN>` artık kimlik sağlayıcının giriş
+   sayfasını açar. Giriş başarısız olursa
+   `~/.mercury-farm/mercury logs mercury-auth` çıktısına bakın:
+
+   | Log mesajı | Çözüm |
+   |---|---|
+   | `Missing --saml-id-provider-cert` | 4. adımı yapın |
+   | `Cannot read the identity provider certificate` | 4. adımdaki dosya bir sertifika değil. Yeniden indirip satırı değiştirin |
+   | `Missing required arguments: saml-id-provider-entry-point-url` | 5. adımdaki satırları ekleyin |
+   | `Invalid signature` | Kimlik sağlayıcı başka bir sertifikayla imzalıyor ya da hiç imzalamıyor. Güncel sertifikasını kaydedin (4. adım) ve imzayı açın (3. adım) |
+   | `SAML assertion audience mismatch` | Oradaki entity ID ile `SAML_ID_PROVIDER_ISSUER` farklı. Mesajda ikisi de yazar |
+   | `clocks skewed too much` | Mac'in saati yanlış. Sistem Ayarları'nda **Saati ve tarihi otomatik ayarla** seçeneğini açın |
+   | `Missing email in profile` | Kimlik sağlayıcı e-postayı göndermiyor. Ekleyin (3. adım); mesaj neleri gönderdiğini listeler |
+
+Geri dönmek için `~/.mercury-farm/mercury auth mock` çalıştırın. SAML ayarları
+saklanır.

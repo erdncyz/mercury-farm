@@ -6,6 +6,7 @@ import test from 'node:test'
 import express from 'express'
 import startApp from '../lib/units/app/index.js'
 import noStore from '../lib/util/no-store.js'
+import {freePort} from './fakes/ports.js'
 
 async function useServer(t, server) {
     t.after(() => new Promise((resolve, reject) => {
@@ -71,7 +72,7 @@ test('the app unit serves metadata and admin pages without caching', async(t) =>
         return server
     })
 
-    await startApp({port: 0, authUrl: '/auth/mock'})
+    await startApp({port: await freePort(), authUrl: '/auth/mock'})
     assert.ok(server)
     const baseUrl = await useServer(t, server)
 
@@ -94,5 +95,13 @@ test('the app unit serves metadata and admin pages without caching', async(t) =>
             assert.match(response.headers.get('cache-control'), /no-store/)
             assert.equal(await response.text(), html)
         }
+        const browser = {accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'}
+        const open = (path, headers) => fetch(baseUrl + path, {headers, redirect: 'manual'})
+        for (const path of ['/devices', '/control/phone-1/logs?mode=watch']) {
+            const response = await open(path, browser)
+            assert.deepEqual([response.status, response.headers.get('location')], [302, `/#${path}`])
+        }
+        assert.equal((await open('//example.com/x', browser)).headers.get('location'), '/#//example.com/x')
+        assert.equal((await open('/missing.png', {accept: 'image/png,*/*'})).status, 404)
     })
 })

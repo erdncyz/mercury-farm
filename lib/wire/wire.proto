@@ -336,6 +336,7 @@ enum DeviceStatus {
 message DeviceStatusMessage {
   required string serial = 1;
   required DeviceStatus status = 2;
+  optional string reason = 3; // what somebody has to solve before the device gets ready, such as unregistered
 }
 
 message DeviceTypeMessage {
@@ -439,7 +440,9 @@ message GroupMessage {
   optional uint32 timeout = 2;
   repeated DeviceRequirement requirements = 3;
   optional string usage = 4;
+  // The fingerprints of the user's ADB keys, and the keys themselves as far as the farm has them.
   repeated string keys = 5;
+  repeated string publicKeys = 6;
 }
 
 message AutoGroupMessage {
@@ -458,6 +461,21 @@ message JoinGroupMessage {
   optional uint32 timeout = 4;
 }
 
+// Books a device for its user: the session then stays, however idle it is, until the
+// booking ends. On a device nobody uses it starts a session. 0 ends the booking.
+message BookDeviceMessage {
+  required OwnerMessage owner = 1;
+  required uint32 duration = 2;
+  repeated string keys = 3;
+  repeated string publicKeys = 4;
+}
+
+// Tells the open pages for how long a device is booked from now on, 0 for no longer.
+message DeviceBookedMessage {
+  required string serial = 1;
+  required uint32 duration = 2;
+}
+
 message JoinGroupByAdbFingerprintMessage {
   required string serial = 1;
   required string fingerprint = 2;
@@ -472,6 +490,12 @@ message JoinGroupByVncAuthResponseMessage {
 }
 
 message AdbKeysUpdatedMessage {
+}
+
+// A user's key of which the farm may have only the fingerprint has just connected to a device.
+message AdbKeySeenMessage {
+  required string fingerprint = 1;
+  required string publicKey = 2;
 }
 
 message VncAuthResponsesUpdatedMessage {
@@ -698,6 +722,7 @@ message StoreOpenMessage {
 }
 
 message ScreenCaptureMessage {
+  optional string jwt = 1;
 }
 
 message ConnectStartMessage {
@@ -776,6 +801,8 @@ message CapabilitiesMessage {
     optional bool isSimulator = 4;
     // Simulators with poses (iPhone Duo): see DevicePoseMessage
     optional bool foldable = 5;
+    // Android TV, Google TV, Fire TV, Apple TV, Samsung TV, LG TV and Roku: landscape, driven with a remote
+    optional bool tv = 6;
     // TODO:
     // required bool hasKeyboard = 1;
     // hasLogs

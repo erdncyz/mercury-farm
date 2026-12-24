@@ -8,12 +8,14 @@
 
 ### Which path does a device use?
 
-Mercury picks the path from the device's iOS version; you do not configure it.
+Mercury picks the path from the device's iOS or tvOS version; you do not configure it.
 
 | Device | Screen in the browser | Touch and keys | Needs on the Mac |
 |---|---|---|---|
 | iPhone/iPad with **iOS 27 or later** | Native CoreDevice stream, full resolution up to 60 fps | Fast Input (CoreDevice HID) | RemoteXPC tunnel, touch input helper |
 | iPhone/iPad **below iOS 27** | WebDriverAgent (WDA) screenshots, about 15–20 fps | WebDriverAgent | WDA signing team |
+| Apple TV with **tvOS 27 or later** ([experimental](./apple-tv.md)) | Native CoreDevice stream over the network | The remote's buttons and a keyboard (CoreDevice HID) | RemoteXPC tunnel paired with the TV, `IOS_APPLE_TVS` |
+| Apple TV **below tvOS 27** ([experimental](./apple-tv.md)) | WebDriverAgent screenshots over the network | The remote's buttons, through WebDriverAgent | WDA signing team, `IOS_APPLE_TVS` |
 | iOS simulators | Meta idb | Meta idb | `idb_companion`, `IOS_ALLOW_SIMULATORS=1` |
 
 Appium, the Appium Inspector tab and MCP always use WebDriverAgent, so **every
@@ -41,7 +43,8 @@ Each iOS version on your devices must be known to Xcode. If a log says
    The device restarts; confirm the prompt after the restart.
 5. Set **Settings → Display & Brightness → Auto-Lock → Never**. A locked device
    cannot be controlled (*Development services need to be enabled. Ensure that
-   the device is unlocked*).
+   the device is unlocked*). Mercury wakes a sleeping device when somebody takes
+   it, but it cannot enter a passcode.
 6. Check that the Mac sees it:
 
    ```bash
@@ -80,6 +83,17 @@ The setting is stored in `~/.mercury-farm/.ios-provider.env` and kept by every
 update. Do not set the team inside the Xcode project; that copy is replaced on
 updates.
 
+Every device must be **registered** with that team once. The card of one that is
+not says *Register the device with your Apple developer team*. Do one of these:
+
+- In Xcode, open any project that signs automatically, choose the device as its
+  run destination and click **Register Device** under **Signing & Capabilities**.
+- Add its UDID in the Apple developer portal under **Devices**.
+- Let Mercury register new devices: set `IOS_WDA_REGISTER_DEVICES=1`
+  ([Settings](#settings)). Apple limits the number of devices per team and year.
+
+Mercury tries again every minute, or at once when you plug the device in again.
+
 With a **free Apple ID**, iOS asks you to trust the developer app after the
 first build: **Settings → General → VPN & Device Management** → your Apple ID →
 **Trust**. Free provisioning profiles expire after 7 days; Mercury rebuilds WDA
@@ -96,8 +110,8 @@ automatically when a cached build no longer starts.
 | Component | Purpose |
 |---|---|
 | iOS provider LaunchAgent | Finds devices and runs one worker per device; starts again after a reboot |
-| RemoteXPC tunnel (root LaunchDaemon) | Native iOS 27+ screen. **Enter your macOS password when `sudo` asks** |
-| Touch input helper (`~/.mercury-farm/native/fastinput-helper`) | Touch and keys on iOS 27+; built once from source with Xcode |
+| RemoteXPC tunnel (root LaunchDaemon) | Native screen of iOS 27+ and tvOS 27+. **Enter your macOS password when `sudo` asks** |
+| Touch input helper (`~/.mercury-farm/native/fastinput-helper`) | Touch and keys on iOS 27+; built from source with Xcode |
 | Managed Appium server | Appium Inspector tab and Appium tests ([Appium](./appium-integration.md)) |
 
 It prints a warning when no signing team is saved.
@@ -125,13 +139,17 @@ meanwhile.
   `/Library/Logs/mercury-ios-tunnel.log`. Without the tunnel the screen does not
   start; there is no WDA fallback for these devices.
 - **Touch input helper:** built from pinned sources the first time `ios-auto`
-  runs (needs access to github.com). It uses private Apple frameworks, so
-  rebuild it after a major Xcode or macOS update:
+  runs, and again when a Mercury update changes it (needs access to github.com).
+  It uses private Apple frameworks, so rebuild it after a major Xcode or macOS
+  update:
 
   ```bash
   bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput
   ```
 
+- **Typing** uses the layout of the first keyboard under **Settings → General →
+  Keyboard → Keyboards** on the phone. Emoji, several lines and text of more than
+  200 characters are pasted instead; iOS may ask you to allow it.
 - **WDA** runs only while Appium, the Inspector tab or MCP use the device. Manual
   input pauses while automation owns the device.
 - If a tunnel goes stale, the worker asks the tunnel daemon to recreate it and
@@ -144,6 +162,9 @@ meanwhile.
 - The signing team is required; without it the device keeps returning to
   **Preparing**.
 - Keep the device unlocked (Auto-Lock **Never**).
+- **The clipboard:** iOS lets only the open app use it. When you copy from or to
+  the phone, WebDriverAgent comes to the front for a moment, and the app you test
+  returns by itself.
 - Optional, experimental: `IOS_SCREEN_CAPTURE_MODE=auto` in
   `~/.mercury-farm/config/variables.env` uses USB screen mirroring at about
   30 fps; see [Screen streaming](./streaming.md).
@@ -160,15 +181,32 @@ meanwhile.
    `~/.mercury-farm/mercury ios-auto`.
 3. Boot simulators yourself (Xcode, or `xcrun simctl boot <UDID>`). Every booted
    simulator appears as "<name> (Simulator)"; a shut-down simulator disappears.
+   It stays *Preparing* until its iOS has started, which takes longest the first
+   time. Apple TV simulators work too, with the remote keys of a real
+   [Apple TV](./apple-tv.md). They need neither signing nor step 1.
 
-The iPhone Duo simulator gets Fold buttons. While it is open, Mercury shows and
-controls its inner screen with [AXe](https://github.com/cameroncooke/AXe), which
-is GPL-3.0 licensed and therefore not shipped with Mercury. Install it once on
-every Mac that runs a Duo simulator:
+What differs from a phone:
+
+- Apps can be a `.zip` with the simulator's `.app` or an `.ipa` built for a
+  device. Mercury converts the `.ipa` on a Mac with Apple silicon.
+- Turkish letters and emoji are pasted, and iOS may ask you to allow it. It also
+  asks before a link opens an app.
+
+The iPhone Duo simulator gets Fold buttons. The page shows and controls whichever
+screen is on: the outer one while the phone is closed, otherwise the inner one.
+After a start Mercury may open and close it once by itself, because iOS sometimes
+leaves both screens on. Nothing more has to be installed. Only if the hinge does
+not move, install [AXe](https://github.com/cameroncooke/AXe), which Mercury then
+uses for it. AXe is GPL-3.0 licensed and therefore not shipped with Mercury:
 
 ```bash
 brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
 ```
+
+### Apple TV (experimental)
+
+Mercury controls Apple TVs over the network, without a cable. Pairing, settings and
+use are in the [Apple TV](./apple-tv.md) guide.
 
 ### Installing apps
 
@@ -176,7 +214,8 @@ brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
   whose provisioning profile includes the device UDID, or an Enterprise build.
   App Store and TestFlight builds do not install.
 - **Simulators:** a `.zip` with the simulator build (`.app`). In Xcode pick *Any
-  iOS Simulator Device*, run **Product → Build**, and zip the `.app` from
+  iOS Simulator Device* (*Any tvOS Simulator Device* for an Apple TV), run
+  **Product → Build**, and zip the `.app` from
   `Build/Products/Debug-iphonesimulator` in DerivedData.
 - Simulators also accept a Development, Ad Hoc or Enterprise device `.ipa`.
   Mercury marks its arm64 code as simulator code with `vtool`, signs it ad hoc
@@ -192,10 +231,13 @@ Add these to `~/.mercury-farm/config/variables.env`, then run
 |---|---|---|
 | `IOS_ALLOW_SIMULATORS` | `1` when idb is installed | `0` lists physical devices only |
 | `IOS_SERIALS` | all | Comma-separated UDIDs this provider may use |
+| `IOS_APPLE_TVS` | none | Apple TVs to use: names or UDIDs separated by commas, or `all`. With several providers on one Mac, shard 0 takes them |
+| `IOS_APPLE_TV_KEYBOARD` | keyboard language of the TV | Key layout for typing on tvOS 27 and later: `us` or `tr` (Turkish Q) |
 | `IOS_PROVIDER_SHARD` | `0` | Run several providers on one Mac ([Parallel runs](./parallel-execution.md)) |
 | `IOS_PORT_STRIDE` | `1000` | Port offset between shards |
 | `IOS_WDA_DERIVED_DATA_PATH` | `~/Library/Caches/mercury-farm/wda/<hash>` | WebDriverAgent build cache |
 | `IOS_WDA_FORCE_BUILD` | `0` | `1` rebuilds WDA on every start |
+| `IOS_WDA_REGISTER_DEVICES` | `0` | `1` registers new devices with the signing team. Each one takes one of the team's places for the year |
 
 Screen quality settings are in [Screen streaming](./streaming.md).
 
@@ -223,12 +265,14 @@ messages and fixes are in [Troubleshooting](./troubleshooting.md#ios).
 
 ### Cihaz hangi yolu kullanır?
 
-Mercury yolu cihazın iOS sürümüne göre seçer; ayar yapmanız gerekmez.
+Mercury yolu cihazın iOS veya tvOS sürümüne göre seçer; ayar yapmanız gerekmez.
 
 | Cihaz | Tarayıcıdaki ekran | Dokunma ve tuşlar | Mac'te gerekenler |
 |---|---|---|---|
 | **iOS 27 ve üstü** iPhone/iPad | Yerel CoreDevice akışı, tam çözünürlük, 60 fps'e kadar | Fast Input (CoreDevice HID) | RemoteXPC tüneli, dokunma yardımcısı |
 | **iOS 27 altı** iPhone/iPad | WebDriverAgent (WDA) ekran görüntüleri, yaklaşık 15–20 fps | WebDriverAgent | WDA imzalama ekibi |
+| **tvOS 27 ve üstü** Apple TV ([deneysel](./apple-tv.md#türkçe)) | Ağ üzerinden yerel CoreDevice akışı | Kumanda tuşları ve klavye (CoreDevice HID) | TV ile eşleştirilmiş RemoteXPC tüneli, `IOS_APPLE_TVS` |
+| **tvOS 27 altı** Apple TV ([deneysel](./apple-tv.md#türkçe)) | Ağ üzerinden WebDriverAgent ekran görüntüleri | WebDriverAgent aracılığıyla kumanda tuşları | WDA imzalama ekibi, `IOS_APPLE_TVS` |
 | iOS simülatörleri | Meta idb | Meta idb | `idb_companion`, `IOS_ALLOW_SIMULATORS=1` |
 
 Appium, Appium Inspector sekmesi ve MCP her zaman WebDriverAgent kullanır; bu
@@ -258,7 +302,8 @@ Xcode güncellemesinden sonra Xcode'u bir kez açın.
    Modu**. Cihaz yeniden başlar; açıldıktan sonra soruyu onaylayın.
 5. **Ayarlar → Ekran ve Parlaklık → Otomatik Kilit → Asla** yapın. Kilitli cihaz
    kontrol edilemez (*Development services need to be enabled. Ensure that the
-   device is unlocked*).
+   device is unlocked*). Mercury uyuyan cihazı biri alınca uyandırır, ama parola
+   giremez.
 6. Mac'in cihazı gördüğünü kontrol edin:
 
    ```bash
@@ -297,6 +342,19 @@ Ayar `~/.mercury-farm/.ios-provider.env` dosyasına yazılır ve her güncelleme
 korunur. Team'i Xcode projesinin içinde ayarlamayın; o kopya güncellemelerde
 değişir.
 
+Her cihazın bu ekibe bir kez **kaydedilmesi** gerekir. Kayıtlı olmayan cihazın
+kartında *Cihazı Apple geliştirici ekibinize kaydedin* yazar. Şunlardan birini
+yapın:
+
+- Xcode'da otomatik imzalanan herhangi bir projeyi açın, çalıştırma hedefi olarak
+  cihazı seçin ve **Signing & Capabilities** altındaki **Register Device**'a
+  tıklayın.
+- UDID'sini Apple geliştirici portalında **Devices** altına ekleyin.
+- Yeni cihazları Mercury kaydetsin: `IOS_WDA_REGISTER_DEVICES=1` yapın
+  ([Ayarlar](#ayarlar)). Apple, ekip başına yıllık cihaz sayısını sınırlar.
+
+Mercury her dakika yeniden dener; cihazı çıkarıp takarsanız hemen dener.
+
 **Ücretsiz Apple ID** ile iOS ilk derlemeden sonra geliştirici uygulamasına
 güvenmenizi ister: **Ayarlar → Genel → VPN ve Aygıt Yönetimi** → Apple ID'niz →
 **Güven**. Ücretsiz provisioning profile'ların süresi 7 günde dolar; önbellekteki
@@ -313,8 +371,8 @@ derleme artık başlamazsa Mercury WDA'yı otomatik olarak yeniden derler.
 | Bileşen | Görevi |
 |---|---|
 | iOS provider LaunchAgent | Cihazları bulur, her cihaz için bir worker çalıştırır; Mac yeniden başlayınca kendisi açılır |
-| RemoteXPC tüneli (root LaunchDaemon) | iOS 27+ yerel ekranı. **`sudo` sorduğunda macOS şifrenizi girin** |
-| Dokunma yardımcısı (`~/.mercury-farm/native/fastinput-helper`) | iOS 27+'da dokunma ve tuşlar; Xcode ile kaynaktan bir kez derlenir |
+| RemoteXPC tüneli (root LaunchDaemon) | iOS 27+ ve tvOS 27+ yerel ekranı. **`sudo` sorduğunda macOS şifrenizi girin** |
+| Dokunma yardımcısı (`~/.mercury-farm/native/fastinput-helper`) | iOS 27+'da dokunma ve tuşlar; Xcode ile kaynaktan derlenir |
 | Yönetilen Appium sunucusu | Appium Inspector sekmesi ve Appium testleri ([Appium](./appium-integration.md#türkçe)) |
 
 İmzalama ekibi kayıtlı değilse uyarı yazar.
@@ -341,15 +399,18 @@ cihazın ilk açılışında WDA derlenir; bu 1–3 dakika sürer ve cihaz bu s�
   `~/.mercury-farm/mercury ios-tunnel install|status|uninstall`. Log:
   `/Library/Logs/mercury-ios-tunnel.log`. Tünel yoksa ekran açılmaz; bu
   cihazlarda WDA yedeği yoktur.
-- **Dokunma yardımcısı:** `ios-auto` ilk çalıştığında sabitlenmiş kaynaktan
-  derlenir (github.com erişimi gerekir). Apple'ın özel framework'lerini
-  kullandığı için büyük Xcode veya macOS güncellemelerinden sonra yeniden
-  derleyin:
+- **Dokunma yardımcısı:** `ios-auto` ilk çalıştığında ve bir Mercury güncellemesi
+  onu değiştirdiğinde sabitlenmiş kaynaktan derlenir (github.com erişimi
+  gerekir). Apple'ın özel framework'lerini kullandığı için büyük Xcode veya macOS
+  güncellemelerinden sonra yeniden derleyin:
 
   ```bash
   bash ~/.mercury-farm/current/scripts/install-ios-native.sh fastinput
   ```
 
+- **Yazma**, telefonda **Ayarlar → Genel → Klavye → Klavyeler** altındaki ilk
+  klavyenin düzenini kullanır. Emoji, birden çok satır ve 200 karakterden uzun
+  metinler ise yapıştırılır; iOS bunun için izin isteyebilir.
 - **WDA** yalnızca Appium, Inspector sekmesi veya MCP cihazı kullanırken
   çalışır. Otomasyon cihazı kullanırken manuel giriş durur.
 - Tünel bozulursa worker tünel daemon'undan tüneli yeniden kurmasını ister ve bir
@@ -361,6 +422,9 @@ cihazın ilk açılışında WDA derlenir; bu 1–3 dakika sürer ve cihaz bu s�
   Appium, Inspector sekmesi ve MCP aynı WDA'yı paylaşır.
 - İmzalama ekibi zorunludur; yoksa cihaz sürekli **Preparing**'e döner.
 - Cihazın kilidini açık tutun (Otomatik Kilit **Asla**).
+- **Pano:** iOS panoyu yalnızca açık olan uygulamaya kullandırır. Telefondan ya da
+  telefona kopyaladığınızda WebDriverAgent kısa bir an öne gelir, denediğiniz
+  uygulama ardından kendiliğinden geri döner.
 - İsteğe bağlı, deneysel: `~/.mercury-farm/config/variables.env` içinde
   `IOS_SCREEN_CAPTURE_MODE=auto`, USB ekran yansıtmayla yaklaşık 30 fps verir;
   bkz. [Görüntü akışı](./streaming.md#türkçe).
@@ -378,15 +442,35 @@ cihazın ilk açılışında WDA derlenir; bu 1–3 dakika sürer ve cihaz bu s�
    ekleyip `~/.mercury-farm/mercury ios-auto` çalıştırın.
 3. Simülatörleri kendiniz açın (Xcode veya `xcrun simctl boot <UDID>`). Açık her
    simülatör "<ad> (Simulator)" olarak görünür; kapanan simülatör listeden kalkar.
+   iOS'u açılana kadar *Hazırlanıyor* yazar; en uzun süren, ilk açılıştır.
+   Apple TV simülatörleri de çalışır ve gerçek bir
+   [Apple TV](./apple-tv.md#türkçe) gibi kumanda tuşlarıyla kontrol edilir; imzalama
+   ve 1. adım gerekmez.
 
-iPhone Duo simülatörüne Katlama butonları gelir. Duo açıkken Mercury iç ekranı
-[AXe](https://github.com/cameroncooke/AXe) ile gösterir ve kontrol eder. AXe
-GPL-3.0 lisanslı olduğu için Mercury ile dağıtılmaz; Duo simülatörü çalıştıran
-her Mac'e bir kez kurun:
+Telefondan farkları:
+
+- Uygulama, simülatör için derlenmiş `.app`'i içeren bir `.zip` ya da cihaz için
+  derlenmiş bir `.ipa` olabilir. Mercury `.ipa`'yı Apple silicon'lu Mac'te
+  dönüştürür.
+- Türkçe harfler ve emoji yapıştırılır; iOS bunun için izin isteyebilir. Bir
+  bağlantı uygulama açmadan önce de sorar.
+
+iPhone Duo simülatörüne Katlama butonları gelir. Sayfa hangi ekran açıksa onu
+gösterir ve kontrol eder: telefon kapalıyken dış ekranı, diğer durumlarda iç
+ekranı. Simülatör başladıktan sonra Mercury onu bir kez kendiliğinden açıp
+kapatabilir, çünkü iOS bazen iki ekranı da açık bırakır. Başka bir şey kurmanız
+gerekmez. Yalnızca menteşe hareket etmezse [AXe](https://github.com/cameroncooke/AXe)
+kurun; Mercury o zaman menteşe için onu kullanır. AXe GPL-3.0 lisanslı olduğu için
+Mercury ile dağıtılmaz:
 
 ```bash
 brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
 ```
+
+### Apple TV (deneysel)
+
+Mercury Apple TV'leri kablosuz, ağ üzerinden kontrol eder. Eşleştirme, ayarlar ve
+kullanım [Apple TV](./apple-tv.md#türkçe) rehberindedir.
 
 ### Uygulama yükleme
 
@@ -394,7 +478,8 @@ brew tap cameroncooke/axe && brew install cameroncooke/axe/axe
   UDID'si olan Development ya da Ad Hoc build veya Enterprise build. App Store ve
   TestFlight build'leri yüklenmez.
 - **Simülatörler:** simülatör build'ini (`.app`) içeren bir `.zip`. Xcode'da *Any
-  iOS Simulator Device* seçip **Product → Build** yapın ve DerivedData içindeki
+  iOS Simulator Device* (Apple TV için *Any tvOS Simulator Device*) seçip
+  **Product → Build** yapın ve DerivedData içindeki
   `Build/Products/Debug-iphonesimulator` altındaki `.app`'i zipleyin.
 - Simülatörler cihaz için alınmış Development, Ad Hoc veya Enterprise `.ipa`'yı da
   kabul eder. Mercury arm64 kodunu `vtool` ile simülatör kodu olarak işaretler,
@@ -410,10 +495,13 @@ Bunları `~/.mercury-farm/config/variables.env` dosyasına ekleyip
 |---|---|---|
 | `IOS_ALLOW_SIMULATORS` | idb kuruluysa `1` | `0` yalnızca fiziksel cihazları listeler |
 | `IOS_SERIALS` | hepsi | Bu provider'ın kullanacağı UDID'ler (virgülle) |
+| `IOS_APPLE_TVS` | yok | Kullanılacak Apple TV'ler: virgülle ayrılmış adlar veya UDID'ler ya da `all`. Aynı Mac'te birden fazla provider varsa bunları shard 0 kullanır |
+| `IOS_APPLE_TV_KEYBOARD` | TV'nin klavye dili | tvOS 27 ve üstünde yazarken kullanılan tuş düzeni: `us` veya `tr` (Türkçe Q) |
 | `IOS_PROVIDER_SHARD` | `0` | Aynı Mac'te birden fazla provider ([Paralel koşum](./parallel-execution.md)) |
 | `IOS_PORT_STRIDE` | `1000` | Shard'lar arası port farkı |
 | `IOS_WDA_DERIVED_DATA_PATH` | `~/Library/Caches/mercury-farm/wda/<hash>` | WebDriverAgent derleme önbelleği |
 | `IOS_WDA_FORCE_BUILD` | `0` | `1` her başlangıçta WDA'yı yeniden derler |
+| `IOS_WDA_REGISTER_DEVICES` | `0` | `1` yeni cihazları imzalama ekibine kaydeder. Her cihaz ekibin o yılki yerlerinden birini kullanır |
 
 Görüntü kalitesi ayarları [Görüntü akışı](./streaming.md#türkçe) sayfasında.
 

@@ -237,6 +237,7 @@ test('answers an H.264 WebRTC offer over the authenticated screen signaling chan
     }, {H264Capture: FakeCapture})
     const browser = new RTCPeerConnection({
         codecs: {video: [useH264({payloadType: 102})]},
+        iceUseDefaultStunServer: false,
         icePortRange: [15021, 15040]
     })
     const browserCandidates = []
@@ -264,6 +265,9 @@ test('answers an H.264 WebRTC offer over the authenticated screen signaling chan
             await browser.addIceCandidate(message.candidate)
         }
         assert.equal(transport.peers.size, 1)
+        // A farm without STUN servers asks none outside, and no server holds up the answer.
+        const {iceUseDefaultStunServer, iceGatheringCompletion} = transport.peers.get('peer-1').pc.config
+        assert.deepEqual({iceUseDefaultStunServer, iceGatheringCompletion}, {iceUseDefaultStunServer: false, iceGatheringCompletion: 'standard'})
     } finally {
         await browser.close()
         await transport.close()
@@ -370,6 +374,32 @@ test('capture failure reaches H.264 WebSocket viewers without a WebRTC peer', ()
     transport.onCaptureError(new Error('encoder stalled'))
     assert.equal(messages.length, 1)
     assert.equal(messages[0].reason, 'capture_failed')
+})
+
+test('a start that failed is reported with its reason and is not kept for the next attempt', async() => {
+    const failures = [Object.assign(new Error('in the way'), {code: 'BUSY'}), Object.assign(new Error('in the way'), {code: 'BUSY'})]
+    class BusyCapture extends FakeCapture {
+        start() {
+            const failure = failures.shift()
+            return failure ? Promise.reject(failure) : super.start()
+        }
+    }
+    const transport = new AndroidWebRtcTransport({serial: 'ios-busy'}, {H264Capture: BusyCapture}, {
+        platform: 'iOS',
+        captureOptions: {nativeOnly: true},
+        failureReason: error => `was ${error.code}`
+    })
+    const logged = []
+    transport.log = {...transport.log, info() {}, error: (...args) => logged.push(args)}
+    const messages = []
+    const ws = {readyState: 1, bufferedAmount: 0, send: data => messages.push(JSON.parse(data))}
+    for (let attempt = 0; attempt < 3; attempt++) {
+        assert.equal(await transport.handleMessage('viewer', ws, 'h264_on'), true)
+    }
+    assert.deepEqual(messages.map(({type, reason}) => [type, reason]),
+        [['webrtc_error', 'was BUSY'], ['webrtc_error', 'was BUSY'], ['codec', undefined]])
+    assert.equal(logged.length, 1, 'the same failure is logged once')
+    transport.stopCapture()
 })
 
 test('a viewer asking for a keyframe gets a replacement encoder, at most once per interval', async() => {

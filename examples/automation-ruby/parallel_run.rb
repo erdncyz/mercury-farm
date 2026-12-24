@@ -70,7 +70,7 @@ begin
       else
         # Android: adb must run on the MACHINE where Appium is running.
         # Android: adb, Appium'un çalıştığı MAKİNEDE bağlanmalı.
-        system('adb', 'connect', remote) || raise("[#{serial}] adb connect failed / başarısız")
+        MercuryClient.adb_connect(remote)
         # Appium capability: 'appium:udid' => remote
         # Note: for parallel Appium sessions, either use different 'appium:systemPort'
         # values in a single Appium instance or run a separate Appium port per device.

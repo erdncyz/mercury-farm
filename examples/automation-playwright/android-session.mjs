@@ -9,9 +9,8 @@
 // HER DURUMDA kapatır + bırakır. Playwright Android desteği deneyseldir ve
 // cihazdaki Chrome'u sürer — cihazda Chrome kurulu ve adb çalışıyor olmalı.
 // ============================================================================
-import {execFileSync} from 'node:child_process'
 import {_android as android} from 'playwright'
-import {MercuryClient, envSerials} from './mercury-client.mjs'
+import {MercuryClient, adbConnect, envSerials} from './mercury-client.mjs'
 
 export async function withAndroidPage(runName, testBody) {
     const client = new MercuryClient()
@@ -29,14 +28,16 @@ export async function withAndroidPage(runName, testBody) {
     const reserved = devices[0]
     console.log(`Reserved / Ayrıldı: ${reserved.serial} (${reserved.model}) — group=${groupId}`)
 
+    let passed = false
     try {
         // 2) Automation mode + adb connect / Automation modu + adb connect
         const remote = await client.useDevice(reserved.serial)
         console.log(`remoteConnectUrl: ${remote}`)
-        execFileSync('adb', ['connect', remote], {stdio: 'inherit'})
+        await adbConnect(remote)
 
         // 3) Attach Playwright to the adb device / Playwright'ı adb cihazına bağla
-        const androidDevices = await android.devices()
+        // adb follows ANDROID_ADB_SERVER_PORT, Playwright does not / adb bu değişkene uyar, Playwright uymaz
+        const androidDevices = await android.devices({port: Number(process.env.ANDROID_ADB_SERVER_PORT || 5037)})
         const device = androidDevices.find(d => d.serial() === remote)
         if (!device) {
             throw new Error(`Playwright could not see ${remote} in adb devices / adb devices içinde göremedi`)
@@ -47,6 +48,7 @@ export async function withAndroidPage(runName, testBody) {
         const page = await context.newPage()
         try {
             await testBody({device, page})
+            passed = true
         }
         finally {
             await context.close()
@@ -55,7 +57,7 @@ export async function withAndroidPage(runName, testBody) {
     }
     finally {
         // 5) ALWAYS release / Test patlasa bile HER DURUMDA bırakılır
-        await client.release(groupId)
+        await client.release(groupId, passed)
         console.log(`Released group / Grup bırakıldı: ${groupId}`)
     }
 }

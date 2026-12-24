@@ -9,7 +9,8 @@ import adb from '../support/adb.js'
 import router from '../../base-device/support/router.js'
 import push from '../../base-device/support/push.js'
 import storage from '../../base-device/support/storage.js'
-import {InstallMessage, InstallResultMessage, UninstallMessage} from '../../../wire/wire.js'
+import formFactor from '../support/form-factor.js'
+import {InstallMessage, UninstallMessage} from '../../../wire/wire.js'
 
 interface InstallOptions {
     serial: string
@@ -20,9 +21,22 @@ interface Manifest {
     package: string
     application: {
         launcherActivities: any[]
+        leanbackLauncherActivities?: any[]
         [key: string]: any
     }
     [key: string]: any
+}
+
+/**
+ * The launcher entry to start after an installation. A TV opens the leanback entry, and an app
+ * made only for TVs has no other; everything else opens the regular one when there is one.
+ */
+export const launcherEntry = ({application}: Manifest, tv: boolean): {activities: any[], category: string} | undefined => {
+    const entries = [
+        {activities: application.launcherActivities, category: 'android.intent.category.LAUNCHER'},
+        {activities: application.leanbackLauncherActivities || [], category: 'android.intent.category.LEANBACK_LAUNCHER'}
+    ]
+    return (tv ? entries.reverse() : entries).find(({activities}) => activities.length > 0)
 }
 
 export default syrup.serial()
@@ -30,14 +44,28 @@ export default syrup.serial()
     .dependency(router)
     .dependency(push)
     .dependency(storage)
-    .define((options: InstallOptions, adb: any, router: any, push: any, storage: any) => {
+    .dependency(formFactor)
+    .define((options: InstallOptions, adb: any, router: any, push: any, storage: any, formFactor: {tv: boolean}) => {
         const log = logger.createLogger('device:plugins:install')
         const reply = wireutil.reply(options.serial)
         const isUnknownPackageError = (err: any): boolean => /Unknown package:/i.test(err?.message || String(err))
 
         router.on(InstallMessage, async (channel: string, message: any) => {
-            const manifest: Manifest = JSON.parse(message.manifest)
-            const pkg = manifest.package
+            let manifest: Manifest
+            let pkg: string
+            try {
+                manifest = JSON.parse(message.manifest)
+                pkg = manifest.package
+            }
+            catch (err: any) {
+                // The page reads the manifest from the uploaded file. Other clients may leave it out.
+                log.warn('Unable to install "%s" without its manifest: %s', message.href, err?.message)
+                push.send([
+                    channel,
+                    reply.fail('INSTALL_PARSE_FAILED_BAD_MANIFEST')
+                ])
+                return
+            }
             const installFlags: string[] = message.installFlags
             const isApi: boolean = message.isApi
             const jwt: string = message.jwt
@@ -53,9 +81,9 @@ export default syrup.serial()
                 }
             }
 
-            const pushApp = async (channel: string): Promise<string | undefined> => {
+            const pushApp = async (channel: string): Promise<string> => {
+                const {path, cleanup} = await storage.download(message.href, channel, jwt)
                 try {
-                    const {path, cleanup} = await storage.download(message.href, channel, jwt)
                     const stats = await fs.stat(path)
 
                     log.info(`Downloaded file. Size: ${stats.size}`)
@@ -78,28 +106,19 @@ export default syrup.serial()
                     // small delay to ensure file system sync
                     await new Promise(r => setTimeout(r, 500))
 
-                    try {
-                        const apkstats = await adb.getDevice(options.serial).stat(target)
-                        if (apkstats.size === 0) {
-                            throw new Error('File was pushed but has zero size')
-                        }
-
-                        log.info(`File verification successful. Stats: ${JSON.stringify(apkstats)}`)
-
-                        sendProgress('pushing_app', 50)
-
-                        await cleanup()
-                        log.info('Push verified and temp file cleaned up')
-
-                        return target
+                    const apkstats = await adb.getDevice(options.serial).stat(target)
+                    if (apkstats.size === 0) {
+                        throw new Error('File was pushed but has zero size')
                     }
-                    catch (error: any) {
-                        await cleanup()
-                        log.error(`Failed to verify pushed file: ${error?.message || error}`)
-                    }
+
+                    log.info(`File verification successful. Stats: ${JSON.stringify(apkstats)}`)
+
+                    sendProgress('pushing_app', 50)
+
+                    return target
                 }
-                catch (err: any) {
-                    log.error('Pushing file on device failed: %s', err)
+                finally {
+                    await cleanup()
                 }
             }
 
@@ -108,63 +127,33 @@ export default syrup.serial()
                 const buffer = await Utils.readAll(r)
                 const result = buffer.toString()
                 log.info('Installing result ' + result)
-                if (result.includes('Success')) {
-                    push.send([
-                        channel,
-                        reply.okay('Installed successfully')
-                    ])
-                    push.send([
-                        channel,
-                        wireutil.pack(InstallResultMessage, {
-                            serial: options.serial,
-                            result: 'Installed successfully'
-                        })
-                    ])
-                }
-                else {
-                    if (result.includes('INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES') || result.includes('INSTALL_FAILED_VERSION_DOWNGRADE')) {
-                        if (attempt) {
-                            throw new Error(result)
-                        }
-
+                if (!result.includes('Success')) {
+                    // The API does not know which app it installs, so nothing can be removed for it.
+                    if (!attempt && !isApi && /INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES|INSTALL_FAILED_VERSION_DOWNGRADE/.test(result)) {
                         log.info('Uninstalling "%s" first due to inconsistent certificates', pkg)
                         await adb.getDevice(options.serial).uninstall(pkg)
                         return install(installCmd, 1)
                     }
-                    else {
-                        log.error('Tried to install package "%s", got "%s"', pkg, result)
 
-                        push.send([
-                            channel,
-                            reply.fail(result)
-                        ])
-
-                        push.send([
-                            channel,
-                            wireutil.pack(InstallResultMessage, {
-                                serial: options.serial,
-                                result: `Tried to install package ${pkg}, got ${result}`
-                            })
-                        ])
-
-                        throw new Error(result)
-                    }
+                    throw new Error(result.trim())
                 }
 
+                let launchError = ''
                 if (message.launch) {
-                    if (manifest.application.launcherActivities.length) {
+                    const launcher = launcherEntry(manifest, formFactor.tv)
+                    if (launcher) {
                         // Launch the activity the manifest declares for the launcher. Apps
                         // name it freely (SplashActivity, an alias, ...), so guessing
                         // .MainActivity fails with "Activity class ... does not exist".
                         // The name is relative (".Foo") or fully qualified; am accepts both.
-                        const activityName = manifest.application.launcherActivities
+                        const activityName = launcher.activities
                             .map((activity: {name?: string}) => activity?.name)
                             .find((name: unknown): name is string => typeof name === 'string' && name.length > 0) ||
                             '.MainActivity'
                         const launchActivity = {
                             action: 'android.intent.action.MAIN',
                             component: util.format('%s/%s', pkg, activityName),
-                            category: ['android.intent.category.LAUNCHER'],
+                            category: [launcher.category],
                             flags: 0x10200000
                         }
 
@@ -179,17 +168,23 @@ export default syrup.serial()
                             await adb.getDevice(options.serial).startActivity(launchActivity)
                         }
                         catch (err: any) {
-                            log.warn('Installed "%s" but could not launch "%s": %s', pkg, launchActivity.component, err?.message || String(err))
+                            launchError = err?.message || String(err)
+                            log.warn('Installed "%s" but could not launch "%s": %s', pkg, launchActivity.component, launchError)
                         }
                         sendProgress('launching_app', 100)
                     }
                 }
+                push.send([
+                    channel,
+                    reply.okay('Installed successfully', launchError && {launchError})
+                ])
             }
 
-            // Progress 0%
-            sendProgress('pushing_app', 0)
-            const apkPath = await pushApp(channel)
             try {
+                // Progress 0%
+                sendProgress('pushing_app', 0)
+                const apkPath = await pushApp(channel)
+
                 let installCmd = 'pm install '
                 if (installFlags.length > 0) {
                     installCmd += installFlags.join(' ') + ' '
@@ -206,20 +201,13 @@ export default syrup.serial()
                 )
             }
             catch (err: any) {
-                // Check for timeout-like errors
-                if (err?.name === 'TimeoutError' || err?.message?.includes('timeout')) {
-                    log.error('Installation of package "%s" failed: %s', pkg, err.stack)
-                    push.send([
-                        channel,
-                        reply.fail('INSTALL_ERROR_TIMEOUT')
-                    ])
-                    return
-                }
+                const reason = err?.message || String(err)
+                const isTimeout = err?.name === 'TimeoutError' || reason.includes('timeout')
 
-                log.error('Installation of package "%s" failed: %s', pkg, err)
+                log.error('Installation of package "%s" failed: %s', pkg, isTimeout ? err.stack : reason)
                 push.send([
                     channel,
-                    reply.fail('INSTALL_ERROR_UNKNOWN')
+                    reply.fail(isTimeout ? 'INSTALL_ERROR_TIMEOUT' : reason)
                 ])
             }
         })

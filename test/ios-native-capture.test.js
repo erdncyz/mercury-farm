@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {failureReason} from '../lib/units/ios-device/plugins/screen/stream.js'
 import IosNativeH264Capture, {
     displayCrop,
     NATIVE_STREAM_NO_TUNNEL,
     NATIVE_STREAM_UNSUPPORTED,
+    TranscoderIntake,
     withPictureSize
 } from '../lib/units/ios-device/plugins/screen/native-h264-capture.js'
 
@@ -76,7 +78,8 @@ test('native frames become config and frame packets for the WebRTC transport', a
 
     assert.equal(info.name, 'udid-27')
     assert.equal(calls.display, 'udid-27')
-    assert.deepEqual(calls.transcodeOptions, {codec: 'h264', fps: 60, bitrate: 6000000, crop: {width: 1206, height: 2624}})
+    assert.deepEqual(calls.transcodeOptions,
+        {codec: 'h264', fps: 60, bitrate: 6000000, videoClockRate: 24000, crop: {width: 1206, height: 2624}})
     assert.deepEqual(packets.map(p => [Boolean(p.config), p.keyframe]), [[true, false], [false, true], [false, false]])
     assert.deepEqual(packets[0].data, annexB(SPS, PPS))
     assert.deepEqual(packets[1].data, annexB(IDR))
@@ -218,7 +221,7 @@ test('streams the whole frame when the device reports no screen size', async() =
 
     await capture.start()
 
-    assert.deepEqual(calls.transcodeOptions, {codec: 'h264', fps: 30, bitrate: 4000000})
+    assert.deepEqual(calls.transcodeOptions, {codec: 'h264', fps: 30, bitrate: 4000000, videoClockRate: 24000})
     capture.stop()
 })
 
@@ -324,4 +327,631 @@ test('the transcoder receives the picture size of every native unit', async() =>
 
     assert.deepEqual(received.map(unit => unit.size?.codedWidth), [1216, 720])
     capture.stop()
+})
+
+// The device's clock: 400 ticks a picture at 60 pictures a second, which the transcoder gives back as microseconds.
+const TICKS = 400
+const microsOf = index => Math.round(index * TICKS * 1000000 / 24000)
+
+function intakeAt60(overrides = {}) {
+    const state = {now: 0, asked: 0, lost: 0}
+    const intake = new TranscoderIntake({
+        requestKeyFrame: () => {
+            state.asked += 1
+        },
+        lostPictures: () => state.lost,
+        now: () => state.now,
+        ...overrides
+    })
+    let index = 0
+    // The device's next picture. One comes every 1/60 s; those of `atOnce` reach the Mac together.
+    const offer = ({key = false, atOnce = false} = {}) => {
+        const mine = index++
+        if (!atOnce) {
+            state.now = mine * 1000 / 60
+        }
+        intake.offer({timestamp: (1000 + mine * TICKS) >>> 0, isKeyFrame: key, index: mine})
+        return mine
+    }
+    // The numbers of the pictures the transcoder gets now.
+    const taken = () => {
+        const numbers = []
+        for (let unit = intake.take(); unit; unit = intake.take()) {
+            numbers.push(unit.index)
+        }
+        return numbers
+    }
+    // The first picture went through: from here on the pictures in the transcoder are counted.
+    const started = () => {
+        offer({key: true})
+        taken()
+        intake.done(microsOf(0))
+    }
+    return {intake, state, offer, taken, started}
+}
+
+test('every picture goes in at once while the transcoder keeps up', () => {
+    const {intake, state, offer, taken, started} = intakeAt60()
+    started()
+    // The device sends a keyframe every two seconds.
+    for (let i = 1; i <= 600; i++) {
+        offer({key: i % 120 === 0})
+        assert.deepEqual(taken(), [i])
+        intake.done(microsOf(i))
+    }
+    assert.equal(state.asked, 0)
+    assert.equal(intake.report(), null)
+})
+
+test('pictures that arrive together wait for the transcoder and none is lost', () => {
+    const {intake, state, offer, taken, started} = intakeAt60()
+    started()
+    // The keyframe among them, the eleventh, takes no picture's place: none of them has waited.
+    for (let i = 0; i < 20; i++) {
+        offer({atOnce: true, key: i === 10})
+    }
+    // Its queue would take eight and lose them all with the ninth; six go in.
+    assert.deepEqual(taken(), [1, 2, 3, 4, 5, 6])
+    intake.done(microsOf(1))
+    assert.deepEqual(taken(), [7])
+    // The keyframe does not wait for room: its queue does not lose a keyframe.
+    intake.done(microsOf(4))
+    assert.deepEqual(taken(), [8, 9, 10, 11])
+    for (let i = 5; i <= 20; i++) {
+        intake.done(microsOf(i))
+        taken()
+    }
+    assert.equal(intake.waiting.length, 0)
+    assert.equal(intake.inside.length, 0)
+    assert.equal(state.asked, 0)
+    assert.equal(intake.report(), null)
+})
+
+// A transcoder that returns `returned` pictures where `of` arrive.
+function slowTranscoder({intake, offer, taken}, returned, of) {
+    const numbers = []
+    const next = options => {
+        const sent = offer(options)
+        if (sent % of < returned && intake.inside.length) {
+            intake.done(intake.inside[0].micros)
+        }
+        numbers.push(...taken())
+        return sent
+    }
+    return {numbers, next}
+}
+
+test('behind a transcoder that is too slow the device is asked for a keyframe and the pictures go on until it comes', () => {
+    const stream = intakeAt60()
+    const {intake, state, offer, taken, started} = stream
+    started()
+    // It returns two pictures where three arrive.
+    const {numbers, next} = slowTranscoder(stream, 2, 3)
+    let lateSince = null
+    while (!state.asked) {
+        next()
+        if (intake.late(state.now)) {
+            lateSince ??= state.now
+        }
+    }
+    // Not at once: the pictures that wait have been late for a tenth of a second, and no fewer wait.
+    const late = state.now - lateSince
+    assert.equal(late >= 100 && late < 220, true, `asked after ${late} ms`)
+    // Behind, it holds the pictures it works on, and not six.
+    assert.equal(intake.inside.length, 3)
+
+    // Three quarters of a second without the keyframe: asked again every quarter, and no picture is
+    // dropped. Each goes in when its turn comes.
+    for (let i = 0; i < 45; i++) {
+        next()
+    }
+    assert.equal(state.asked, 4)
+    assert.deepEqual(numbers, Array.from({length: numbers.length}, (_, i) => i + 1))
+    assert.equal(intake.report(), null)
+
+    // The keyframe builds on none of the pictures that wait: it takes their place, and goes in at once.
+    const waiting = intake.waiting.length
+    assert.equal(waiting, 31)
+    const keyframe = offer({key: true})
+    assert.deepEqual(taken(), [keyframe])
+    assert.equal(intake.waiting.length, 0)
+    assert.deepEqual(intake.report(), {skipped: waiting, asked: 4})
+    assert.equal(state.asked, 4)
+})
+
+test('a transcoder that catches up after it stood still is not given a keyframe', () => {
+    const {intake, state, offer, taken, started} = intakeAt60()
+    started()
+    // It returns nothing for 400 ms.
+    const numbers = []
+    for (let i = 1; i <= 24; i++) {
+        offer()
+        numbers.push(...taken())
+    }
+    assert.deepEqual(numbers, [1, 2, 3, 4, 5, 6])
+    // Then two pictures where one arrives: those that wait get fewer.
+    while (intake.waiting.length) {
+        offer()
+        for (let returned = 0; returned < 2; returned++) {
+            intake.done(intake.inside[0].micros)
+            numbers.push(...taken())
+        }
+    }
+    assert.equal(numbers.length > 30, true)
+    assert.deepEqual(numbers, Array.from({length: numbers.length}, (_, i) => i + 1))
+    assert.equal(state.asked, 0)
+    assert.equal(intake.report(), null)
+})
+
+test('a transcoder that holds pictures back is not held to three of them', () => {
+    const {intake, state, offer, taken} = intakeAt60()
+    // It returns a picture only when three later ones are in, and one where two arrive.
+    const held = []
+    const numbers = []
+    let returned = 0
+    for (let i = 0; i < 80; i++) {
+        offer({key: i === 0})
+        const got = taken()
+        held.push(...got)
+        numbers.push(...got)
+        if (i % 2 === 0 && held.length > 3) {
+            intake.done(microsOf(held.shift()))
+            returned += 1
+        }
+        assert.equal(intake.silentFor, 0, `silent at picture ${i}`)
+    }
+    assert.equal(intake.counting, true)
+    assert.equal(intake.behind(state.now), true)
+    // It holds six, and got one more for each that it returned.
+    assert.equal(intake.inside.length, 6)
+    assert.equal(returned > 30, true)
+    assert.equal(numbers.length, returned + 6)
+    assert.deepEqual(numbers, Array.from({length: numbers.length}, (_, i) => i))
+})
+
+test('pictures that waited a second and a half for a keyframe are dropped and the next ones stay out until it comes', () => {
+    const stream = intakeAt60()
+    const {intake, state, offer, taken, started} = stream
+    started()
+    // The transcoder returns one picture where two arrive, and the device sends no keyframe.
+    const {numbers, next} = slowTranscoder(stream, 1, 2)
+    let sent = 0
+    while (intake.keyframeWantedSince === null) {
+        sent = next()
+    }
+    assert.deepEqual(numbers, Array.from({length: numbers.length}, (_, i) => i + 1))
+    assert.equal(intake.waiting.length, 0)
+    // The pictures of a second and a half, and the one that came last.
+    const dropped = sent - numbers.length
+    assert.equal(dropped >= 90 && dropped <= 93, true, `${dropped} dropped`)
+    // Until the keyframe the pictures build on dropped ones.
+    offer()
+    const keyframe = offer({key: true})
+    offer()
+    intake.done(intake.inside.at(-1).micros)
+    assert.deepEqual(taken(), [keyframe, keyframe + 1])
+    assert.deepEqual(intake.report(), {skipped: dropped + 1, asked: state.asked})
+    assert.equal(intake.report(), null)
+})
+
+test('pictures that arrive late and together are caught up on and not dropped', () => {
+    const {intake, state, offer, taken, started} = intakeAt60()
+    started()
+    // The stream stood for 400 ms and hands over its pictures in one moment: old by the clock of
+    // the device, but all there is to show.
+    let sent = 0
+    for (; sent < 24; sent++) {
+        offer({atOnce: true})
+    }
+    const numbers = taken()
+    // The transcoder takes 5 ms for a picture; the device goes on with one every 15 ms.
+    for (let ms = 5; intake.waiting.length || intake.inside.length; ms += 5) {
+        state.now = ms
+        if (ms % 15 === 0 && sent < 80) {
+            offer({atOnce: true})
+            sent += 1
+        }
+        intake.done(intake.inside[0].micros)
+        numbers.push(...taken())
+    }
+    assert.deepEqual(numbers, Array.from({length: sent}, (_, i) => i + 1))
+    assert.equal(state.asked, 0)
+    assert.equal(intake.report(), null)
+})
+
+test('the device is asked for a keyframe again only after a quarter of a second', () => {
+    const {state, offer, started} = intakeAt60()
+    started()
+    state.lost = 1
+    // 250 ms: 15 pictures at 60 a second.
+    for (let i = 0; i < 15; i++) {
+        offer()
+    }
+    assert.equal(state.asked, 1)
+    offer()
+    assert.equal(state.asked, 2)
+})
+
+test('pictures are not counted while the encoder opens', () => {
+    const {intake, state, offer, taken} = intakeAt60()
+    // The first picture comes out only after 40 more went in: none of them waits.
+    for (let i = 0; i <= 40; i++) {
+        offer({key: i === 0})
+        assert.deepEqual(taken(), [i])
+    }
+    intake.done(microsOf(0))
+    // Still far behind, so still not counted.
+    offer()
+    assert.deepEqual(taken(), [41])
+    for (let i = 1; i <= 41; i++) {
+        intake.done(microsOf(i))
+    }
+    offer()
+    assert.deepEqual(taken(), [42])
+    assert.equal(state.asked, 0)
+})
+
+test('a transcoder limited to fewer pictures a second is not taken for a full one', () => {
+    for (const frameRate of [30, 25, 15, 10, 1]) {
+        const {intake, state, offer, taken, started} = intakeAt60({frameRate})
+        started()
+        // It returns one picture for every 1/frameRate s and leaves out the others.
+        let next = 1 / frameRate
+        for (let i = 1; i <= 600; i++) {
+            offer()
+            assert.deepEqual(taken(), [i], `at ${frameRate} pictures a second`)
+            if (i / 60 >= next) {
+                next += 1 / frameRate
+                intake.done(microsOf(i))
+            }
+        }
+        assert.equal(state.asked, 0)
+    }
+})
+
+test('a transcoder that stands still gets no more pictures, and the device is asked for a keyframe with every second', () => {
+    const {intake, state, offer, taken, started} = intakeAt60()
+    started()
+    const numbers = []
+    // 1.1 s in which it returns nothing.
+    for (let i = 1; i <= 66; i++) {
+        offer()
+        numbers.push(...taken())
+    }
+    // Six, and no more: its queue would lose all of them with the ninth.
+    assert.deepEqual(numbers, [1, 2, 3, 4, 5, 6])
+    assert.equal(state.asked, 0)
+    offer()
+    assert.deepEqual(taken(), [])
+    assert.equal(state.asked, 1)
+    // The pictures that wait stay: it may go on with them at any moment.
+    assert.equal(intake.waiting.length, 61)
+    assert.equal(intake.report(), null)
+
+    // The keyframe takes their place and goes in although the transcoder is full: one that waits
+    // for a keyframe returns nothing without it.
+    offer()
+    const keyframe = offer({key: true})
+    assert.deepEqual(taken(), [keyframe])
+    assert.deepEqual(intake.report(), {skipped: 62, asked: 1})
+    // The pictures after it wait again, and after one more second the device is asked again.
+    for (let i = 0; i < 58; i++) {
+        offer()
+        assert.deepEqual(taken(), [])
+    }
+    assert.equal(state.asked, 1)
+    offer()
+    assert.deepEqual(taken(), [])
+    assert.equal(state.asked, 2)
+
+    // It goes on: the pictures after the keyframe go in when their turn comes.
+    intake.done(microsOf(keyframe))
+    assert.deepEqual(taken(), [keyframe + 1, keyframe + 2, keyframe + 3])
+    assert.equal(intake.report(), null)
+})
+
+test('a transcoder that needs more pictures than it gets is not counted any more after five seconds', () => {
+    const {intake, state, offer, taken, started} = intakeAt60()
+    started()
+    // It returns a picture only when ten later ones are in. The device sends its keyframe every two seconds.
+    const held = []
+    const numbers = []
+    let offered = 1
+    const next = () => {
+        const sent = offer({key: offered++ % 120 === 0})
+        const got = taken()
+        numbers.push(...got)
+        held.push(...got)
+        while (held.length > 10) {
+            intake.done(microsOf(held.shift()))
+        }
+        return {sent, got}
+    }
+    let last
+    while (intake.counting) {
+        last = next()
+    }
+    // Five seconds after it filled up, a tenth of a second into the stream.
+    assert.equal(Math.round(state.now), 5183)
+    assert.equal(state.asked > 3, true)
+    // Until then it got the six it was full with and the keyframes, and now all that came after the last one.
+    assert.deepEqual(numbers.slice(0, 8), [1, 2, 3, 4, 5, 6, 120, 240])
+    assert.deepEqual(last.got, Array.from({length: last.sent - 240}, (_, i) => 241 + i))
+    // From here on every picture goes in as it comes.
+    const asked = state.asked
+    for (let i = 0; i < 300; i++) {
+        const {sent, got} = next()
+        assert.deepEqual(got, [sent])
+    }
+    assert.equal(state.asked, asked)
+    assert.equal(intake.counting, false)
+})
+
+test('after a picture lost on the way the next ones stay out until a keyframe', () => {
+    const {intake, state, offer, taken, started} = intakeAt60()
+    started()
+    for (let i = 1; i <= 8; i++) {
+        offer()
+    }
+    assert.deepEqual(taken(), [1, 2, 3, 4, 5, 6])
+    state.lost = 1
+    offer()
+    offer()
+    assert.equal(state.asked, 1)
+    const keyframe = offer({key: true})
+    offer()
+    // What waited came before the lost picture and is whole.
+    intake.done(microsOf(6))
+    assert.deepEqual(taken(), [7, 8, keyframe, keyframe + 1])
+    // A keyframe that follows a lost picture needs nothing.
+    state.lost = 2
+    const next = offer({key: true})
+    assert.deepEqual(taken(), [next])
+    assert.equal(state.asked, 1)
+})
+
+test('a device that sends no keyframe is not waited for longer than three seconds', () => {
+    const {intake, state, offer, taken, started} = intakeAt60()
+    started()
+    state.lost = 1
+    const admitted = Array.from({length: 200}, () => {
+        const mine = offer()
+        const numbers = taken()
+        numbers.forEach(number => intake.done(microsOf(number)))
+        return numbers.includes(mine)
+    })
+    assert.equal(admitted.slice(0, 179).some(Boolean), false)
+    assert.equal(admitted.slice(181).every(Boolean), true)
+})
+
+test('pictures lost before the stream is read do not count', () => {
+    const state = {lost: 7}
+    const intake = new TranscoderIntake({lostPictures: () => state.lost, now: () => 0})
+    const unit = {timestamp: 5, isKeyFrame: false}
+    intake.offer(unit)
+    assert.equal(intake.take(), unit)
+})
+
+test('a transcoder with timestamps of its own is left alone', () => {
+    const {intake, state, offer, taken} = intakeAt60()
+    offer({key: true})
+    taken()
+    for (let i = 0; i < 5; i++) {
+        intake.done(undefined)
+    }
+    for (let i = 1; i <= 200; i++) {
+        offer()
+        assert.deepEqual(taken(), [i])
+    }
+    assert.equal(state.asked, 0)
+    assert.equal(intake.inside.length, 0)
+})
+
+test('the stream clock may wrap around', () => {
+    const intake = new TranscoderIntake({now: () => 0})
+    intake.offer({timestamp: 0xffffff00, isKeyFrame: true})
+    intake.take()
+    intake.done(0)
+    intake.offer({timestamp: (0xffffff00 + TICKS) >>> 0, isKeyFrame: false})
+    intake.take()
+    assert.equal(intake.inside.at(-1).micros, microsOf(1))
+})
+
+// A stream whose transcoder returns the first picture and from then on only what the test releases.
+// `pictures` come at once; further ones when the test sends them.
+async function busyMacStream(pictures) {
+    const {loadModules} = fakeModules()
+    const modules = await loadModules()
+    const stream = {received: [], keyframesAsked: 0, release: null, now: 0}
+    const sent = []
+    let sentMore = () => {}
+    const unit = (index, isKeyFrame = false) =>
+        ({nals: [Buffer.from(isKeyFrame ? IDR : SLICE)], isKeyFrame, timestamp: index * TICKS, size: IPHONE_SIZE})
+    stream.send = (index, isKeyFrame = false) => {
+        sent.push(unit(index, isKeyFrame))
+        sentMore()
+    }
+    const afterOutput = Promise.withResolvers()
+    modules.ScreenStreamCapture.start = async() => ({
+        accessUnits: async function* () {
+            yield unit(0, true)
+            await afterOutput.promise
+            for (const [index, isKeyFrame] of pictures) {
+                yield unit(index, isKeyFrame)
+            }
+            for (;;) {
+                while (sent.length) {
+                    yield sent.shift()
+                }
+                await new Promise(resolve => {
+                    sentMore = resolve
+                })
+            }
+        },
+        requestKeyFrame: async() => {
+            stream.keyframesAsked += 1
+            return true
+        },
+        stop: async() => {}
+    })
+    modules.transcode = (source, options, signal) => (async function* () {
+        const iterator = source[Symbol.asyncIterator]()
+        stream.received.push((await iterator.next()).value.timestamp / TICKS)
+        yield {track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true, timestampMicros: 0}
+        ;(async() => {
+            for (;;) {
+                const next = await iterator.next()
+                if (next.done) {
+                    return
+                }
+                stream.received.push(next.value.timestamp / TICKS)
+            }
+        })()
+        for (;;) {
+            const released = Promise.withResolvers()
+            stream.release = released.resolve
+            const index = await Promise.race([
+                released.promise,
+                new Promise(resolve => signal.addEventListener('abort', () => resolve(null), {once: true}))
+            ])
+            if (index === null) {
+                return
+            }
+            yield {track: 'video', data: annexB(P_FRAME), isKeyFrame: false, timestampMicros: microsOf(index)}
+        }
+    })()
+    stream.capture = new IosNativeH264Capture({serial: 'udid-27', nativeFrameRate: 60}, {
+        loadModules: async() => modules,
+        now: () => stream.now
+    })
+    await stream.capture.start()
+    afterOutput.resolve()
+    stream.settle = () => new Promise(resolve => setTimeout(resolve, 20))
+    await stream.settle()
+    return stream
+}
+
+test('pictures that a busy Mac hands over at once reach the transcoder six at a time', async() => {
+    const stream = await busyMacStream(Array.from({length: 12}, (_, i) => [i + 1, false]))
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6])
+
+    stream.release(3)
+    await stream.settle()
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    stream.release(9)
+    await stream.settle()
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    assert.equal(stream.keyframesAsked, 0)
+    stream.capture.stop()
+})
+
+test('a transcoder that is too slow gets the keyframe asked of the device in place of the pictures that wait', async() => {
+    const stream = await busyMacStream(Array.from({length: 20}, (_, i) => [i + 1, false]))
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6])
+
+    // It returns a picture every 190 ms, and holds three of them while others wait that long.
+    for (const index of [1, 2, 3, 4]) {
+        stream.now += 190
+        stream.release(index)
+        await stream.settle()
+    }
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6, 7])
+    assert.equal(stream.keyframesAsked, 0)
+
+    // The others still wait when the next pictures come, and no fewer of them: the device is asked
+    // for a keyframe.
+    stream.send(21)
+    await stream.settle()
+    assert.equal(stream.keyframesAsked, 0)
+    stream.now += 100
+    stream.send(22)
+    await stream.settle()
+    assert.equal(stream.keyframesAsked, 1)
+
+    // Until it comes the pictures go on in their turn.
+    stream.now += 90
+    stream.release(5)
+    await stream.settle()
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6, 7, 8])
+
+    // The keyframe takes the place of those that still wait.
+    stream.now += 30
+    stream.send(23, true)
+    stream.send(24)
+    await stream.settle()
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6, 7, 8, 23, 24])
+    assert.equal(stream.keyframesAsked, 1)
+    stream.capture.stop()
+})
+
+test('a transcoder that stands still gets a keyframe asked of the device after a second', async() => {
+    const stream = await busyMacStream(Array.from({length: 20}, (_, i) => [i + 1, false]))
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6])
+
+    // The device goes on with a picture every 50 ms.
+    for (let index = 21; index <= 41; index++) {
+        stream.now = (index - 20) * 50
+        stream.send(index)
+        await stream.settle()
+        assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6], `after ${stream.now} ms`)
+        assert.equal(stream.keyframesAsked, stream.now > 1000 ? 1 : 0, `after ${stream.now} ms`)
+    }
+
+    // The keyframe goes in although the transcoder is full, and the pictures after it once it is returned.
+    stream.now += 50
+    stream.send(42, true)
+    stream.send(43)
+    await stream.settle()
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6, 42])
+    stream.release(42)
+    await stream.settle()
+    assert.deepEqual(stream.received, [0, 1, 2, 3, 4, 5, 6, 42, 43])
+    assert.equal(stream.keyframesAsked, 1)
+    stream.capture.stop()
+})
+
+test('the stream ends with its source and reports what the source failed with', async() => {
+    const {loadModules} = fakeModules()
+    const modules = await loadModules()
+    modules.ScreenStreamCapture.start = async() => ({
+        accessUnits: async function* () {
+            yield {nals: [Buffer.from(IDR)], isKeyFrame: true, timestamp: 0, size: IPHONE_SIZE}
+            yield {nals: [Buffer.from(SLICE)], isKeyFrame: false, timestamp: TICKS, size: IPHONE_SIZE}
+            throw new Error('tunnel closed')
+        },
+        stop: async() => {}
+    })
+    const received = []
+    modules.transcode = (source) => (async function* () {
+        for await (const unit of source) {
+            received.push(unit.timestamp)
+            yield {track: 'video', data: annexB(SPS, PPS, IDR), isKeyFrame: true, timestampMicros: microsOf(received.length - 1)}
+        }
+    })()
+    const capture = new IosNativeH264Capture({serial: 'udid-27'}, {loadModules: async() => modules})
+    const failed = new Promise(resolve => capture.once('error', resolve))
+    await capture.start()
+
+    assert.match((await failed).message, /tunnel closed/)
+    assert.deepEqual(received, [0, TICKS])
+})
+
+test('skipped pictures are reported in one line', async() => {
+    const capture = new IosNativeH264Capture({serial: 'udid-27'})
+    const warnings = []
+    capture.on('warning', warning => warnings.push(warning.message))
+    capture.intake = {done() {}, report: () => ({skipped: 14, asked: 2})}
+    capture.onUnit({track: 'video', data: annexB(P_FRAME), isKeyFrame: false, timestampMicros: 1})
+    capture.onUnit({track: 'video', data: annexB(P_FRAME), isKeyFrame: false, timestampMicros: 2})
+
+    assert.deepEqual(warnings, ['The screen stream fell behind: 14 picture(s) skipped, 2 keyframe(s) asked of the device'])
+})
+
+test('a failed start tells the page what its user can do about it', () => {
+    const call = new Error("CoreDevice 'com.apple.coredevice.feature.startmediastream' failed: " +
+        'A phone or VoIP call is currently in progress on the device. [com.apple.dt.CoreDeviceError 9022]')
+    assert.equal(failureReason(call), 'call_in_progress')
+    assert.equal(failureReason(Object.assign(new Error('No RemoteXPC tunnel'), {code: NATIVE_STREAM_NO_TUNNEL})), 'no_tunnel')
+    assert.equal(failureReason(new Error('No native screen frame within 10000 ms')), 'capture_failed')
+    assert.equal(failureReason(new Error('failed [com.apple.dt.CoreDeviceError 90220]')), 'capture_failed')
 })

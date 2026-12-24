@@ -45,9 +45,12 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y \
     adb \
     curl \
+    openssh-client \
     && rm -rf /var/lib/apt/lists/*
 
-RUN useradd --system --create-home --shell /usr/sbin/nologin mercury-user
+# A new volume takes over the owner of the folder it is mounted on.
+RUN useradd --system --create-home --shell /usr/sbin/nologin mercury-user && \
+    install -d -o mercury-user -m 700 /home/mercury-user/.mercury-tv
 
 COPY --from=builder /app .
 COPY --from=builder /tmp/mercury-ui-dist ./ui/dist

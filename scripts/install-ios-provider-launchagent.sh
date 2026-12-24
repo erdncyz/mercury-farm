@@ -37,6 +37,12 @@ cat > "$PLIST_PATH" <<PLIST
   <key>ThrottleInterval</key>
   <integer>5</integer>
 
+  <!-- Without a type launchd runs the job below every app (priority 20 instead of 31). The provider
+       decodes and encodes the screens people watch live: on a busy Mac it then falls behind and
+       the picture freezes. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
+
   <key>StandardOutPath</key>
   <string>${RUNTIME_DIR}/ios-provider.launchd.out.log</string>
 

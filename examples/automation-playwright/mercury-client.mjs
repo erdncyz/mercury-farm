@@ -10,6 +10,12 @@
 //   MERCURY_TOKEN     UI > Settings > Keys > Access Tokens
 // ============================================================================
 
+import {execFile} from 'node:child_process'
+import {setTimeout as sleep} from 'node:timers/promises'
+import {promisify} from 'node:util'
+
+const run = promisify(execFile)
+
 function requireEnv(name) {
     const value = process.env[name]
     if (!value) {
@@ -23,6 +29,23 @@ export function envSerials() {
         .split(',')
         .map(s => s.trim())
         .filter(Boolean)
+}
+
+// Connects adb on this machine, where Playwright runs, and waits until the device is there:
+// adb tells of a failure only in its text, and a device can need a moment after "connect".
+//
+// adb'yi Playwright'ın çalıştığı bu makinede bağlar ve cihaz hazır olana kadar bekler:
+// adb hatayı yalnızca metin olarak yazar, cihazın açılması da "connect"ten sonra biraz sürebilir.
+export async function adbConnect(remote, timeoutMs = 10000) {
+    console.log((await run('adb', ['connect', remote])).stdout.trim())
+    for (const end = Date.now() + timeoutMs; Date.now() < end; await sleep(200)) {
+        const {stdout} = await run('adb', ['-s', remote, 'get-state']).catch(() => ({stdout: ''}))
+        if (stdout.trim() === 'device') {
+            return
+        }
+    }
+    throw new Error(`adb cannot use / adb kullanamıyor: ${remote}. ` +
+        'Is ~/.android/adbkey.pub in Settings > Keys > ADB Keys? / Anahtar orada kayıtlı mı?')
 }
 
 export class MercuryClient {
@@ -73,13 +96,15 @@ export class MercuryClient {
         return body.remoteConnectUrl
     }
 
-    // Release the group; run flips to "Finished" on Builds. Always call in finally!
-    // Grubu bırakır; Builds'de koşum "Finished" olur. Her zaman finally içinde çağır!
-    async release(groupId) {
+    // Release the group; run flips to "Finished" on Builds, with the outcome as its
+    // PASSED/FAILED badge. Always call in finally!
+    // Grubu bırakır; Builds'de koşum "Finished" olur, sonuç da PASSED/FAILED rozeti
+    // olarak görünür. Her zaman finally içinde çağır!
+    async release(groupId, passed) {
         if (!groupId) {
             return
         }
-        await this.#request('DELETE', '/api/v1/autotests', {params: {group: groupId}})
+        await this.#request('DELETE', '/api/v1/autotests', {params: {group: groupId, result: passed ? 'passed' : 'failed'}})
     }
 
     async #request(method, path, {params = {}, body} = {}) {

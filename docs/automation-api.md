@@ -78,7 +78,8 @@ on the runner.
 Install Appium and its driver on your laptop or CI agent and use
 `APPIUM_URL=http://127.0.0.1:4723`. On Android, `adb connect $REMOTE_CONNECT_URL`
 must then run on that runner, and its `~/.android/adbkey.pub` must be registered
-under **Settings → Keys → ADB Keys**.
+under **Settings → Keys → ADB Keys**. Start the session once
+`adb -s $REMOTE_CONNECT_URL get-state` says `device`; the examples below wait for it.
 
 Reservation (`run`, `runUrl`) and release calls work the same in both
 topologies, and runs appear on the **Builds** page either way.
@@ -96,10 +97,10 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
 ### Core automation endpoints
 
 - `GET /api/v1/autotests` → capture devices for a run
-- `DELETE /api/v1/autotests?group=<groupId>` → release captured devices
-- `GET /api/v1/autotests/{id}/addDevices` → add devices to existing group
+- `DELETE /api/v1/autotests?group=<groupId>` → release captured devices; several ids separated by commas release several runs at once (`404` only if all of them are over)
+- `GET /api/v1/autotests/{id}/addDevices` → add devices to a run that is going on; takes `amount` with the filters below, or `serials`
 - `POST /api/v1/autotests/useDevice` → mark one device as automation and get `remoteConnectUrl`
-- `POST /api/v1/autotests/install/{serial}` → install app from URL on device
+- `POST /api/v1/autotests/install/{serial}` → install an app on a device you use or have reserved ([below](#install-an-app))
 - `GET /api/v1/builds` → list your automation runs (run history shown on the **Builds** page)
 - `DELETE /api/v1/builds/{id}` → delete one finished run (owner or admin)
 - `DELETE /api/v1/builds` → delete all finished runs (admins delete everything, users delete their own)
@@ -130,7 +131,7 @@ Common query params:
 - `run` required (run id/name) — **this is the name shown on the Builds page**, so pick something readable like `nightly-regression-2026-07-19` or your CI build number
 - `project` optional — groups runs under a project header on the Builds page; pass the name of the project you are running (e.g. `project=MY_PROJECT`). Every execution (today's run, tomorrow's run) stays a separate row under it
 - `runUrl` optional — link to your CI pipeline/job; the run name on the Builds page becomes a clickable link to it
-- `type` optional (`android` or `ios`) — **always set this for platform-specific runs**; without it any free device (including the other platform) can be picked
+- `type` optional (`android`, `ios` or `tvos`) — **always set this for platform-specific runs**; without it any free device (including the other platforms) can be picked. `tvos` picks Apple TVs, which `ios` leaves out; Android TVs are `android`. LG TVs (`webos`) and Rokus (`roku`) have no Appium, so a run gets one only by this type or by serial, and `useDevice` refuses them
 - `serials` optional — comma-separated serial list to reserve **specific devices**; takes precedence over `amount` and the other filters. All listed devices must be free, otherwise the call fails with 409. The response still returns the `group.id` to use for release.
 - `need_amount` optional strict count
 - `abi`, `model`, `sdk`, `version` optional filters
@@ -143,7 +144,32 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \
 # → response contains group.id → release with DELETE /api/v1/autotests?group=<group.id>
 ```
 
-Important: non-admin users are limited to **2 devices** per run.
+Only free devices are given out, each to one run, also when many pipelines ask
+at the same moment. A device that somebody has booked for a time before
+`timeout` is over is not picked by `amount`; asked for by serial, the answer is
+a 403 with the reason.
+
+Important: non-admin users are limited to **2 devices** per run, also with `addDevices`.
+
+### Install an app
+
+`url` is any `http(s)` address that the machine of the device can open, or the
+address of an upload to Mercury. The token is sent to Mercury's own storage
+only, never to another server.
+
+```bash
+# Optional: upload the app first. The answer has its address in resources.file.href
+curl -H "Authorization: Bearer YOUR_TOKEN" -F "file=@app.apk" \
+  "https://YOUR_DOMAIN/s/upload/apk"
+
+curl -X POST -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"url": "https://ci.example.com/app.apk", "installFlags": ["-r", "-g"]}' \
+  "https://YOUR_DOMAIN/api/v1/autotests/install/SERIAL"
+```
+
+The answer comes when the device is done: `200` installed, `400` with the
+device's reason, `403` the device is not yours or not available, `404` unknown
+device, `504` no answer. `installFlags` are for Android (`adb install`).
 
 ### Track runs in the UI (Builds page)
 
@@ -463,7 +489,9 @@ başka bir şey kurulmaz.
 Appium'u ve sürücüsünü kendi bilgisayarına veya CI agent'ına kur ve
 `APPIUM_URL=http://127.0.0.1:4723` kullan. Android'de `adb connect
 $REMOTE_CONNECT_URL` o runner'da çalışmalı ve runner'ın `~/.android/adbkey.pub`
-anahtarı **Settings → Keys → ADB Keys** altında kayıtlı olmalıdır.
+anahtarı **Settings → Keys → ADB Keys** altında kayıtlı olmalıdır. Oturumu
+`adb -s $REMOTE_CONNECT_URL get-state` `device` dediğinde aç; aşağıdaki örnekler
+bunu bekler.
 
 Rezervasyon (`run`, `runUrl`) ve bırakma çağrıları her iki topolojide de
 aynıdır; koşumlar her durumda **Builds** sayfasında görünür.
@@ -481,10 +509,10 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://YOUR_DOMAIN/api/v1/user
 ### Ana otomasyon endpointleri
 
 - `GET /api/v1/autotests` → test koşusu için cihaz ayırır
-- `DELETE /api/v1/autotests?group=<groupId>` → ayrılan cihazları bırakır
-- `GET /api/v1/autotests/{id}/addDevices` → mevcut gruba cihaz ekler
+- `DELETE /api/v1/autotests?group=<groupId>` → ayrılan cihazları bırakır; virgülle ayrılmış birkaç id, birkaç koşumu birden bırakır (yalnız hepsi bitmişse `404`)
+- `GET /api/v1/autotests/{id}/addDevices` → devam eden koşuma cihaz ekler; aşağıdaki filtrelerle `amount` ya da `serials` alır
 - `POST /api/v1/autotests/useDevice` → cihazı automation kullanımına alır ve `remoteConnectUrl` döner
-- `POST /api/v1/autotests/install/{serial}` → cihaza URL üzerinden uygulama kurar
+- `POST /api/v1/autotests/install/{serial}` → kullandığın ya da ayırdığın cihaza uygulama kurar ([aşağıda](#uygulama-kurma))
 - `GET /api/v1/builds` → otomasyon koşumlarını listeler (**Builds** sayfasındaki koşum geçmişi)
 - `DELETE /api/v1/builds/{id}` → biten bir koşumu siler (sahibi veya admin)
 - `DELETE /api/v1/builds` → biten koşumları toplu siler (admin hepsini, kullanıcı kendisininkini)
@@ -515,7 +543,7 @@ Sık kullanılan parametreler:
 - `run` zorunlu (koşu adı/id) — **Builds sayfasında görünecek isim budur**; `nightly-regression-2026-07-19` veya CI build numarası gibi okunaklı bir değer seç
 - `project` opsiyonel — koşumları Builds sayfasında proje başlığı altında gruplar; koştuğun projenin adını gönder (örn. `project=PROJE_ADIN`). Her koşum (bugünkü, yarınki) o başlık altında ayrı satır kalır
 - `runUrl` opsiyonel — CI pipeline/job linki; Builds sayfasındaki koşum adı bu linke tıklanabilir olur
-- `type` opsiyonel (`android` veya `ios`) — **platforma özel koşularda mutlaka ver**; verilmezse boştaki herhangi bir cihaz (diğer platform dahil) seçilebilir
+- `type` opsiyonel (`android`, `ios` veya `tvos`) — **platforma özel koşularda mutlaka ver**; verilmezse boştaki herhangi bir cihaz (diğer platformlar dahil) seçilebilir. `tvos` Apple TV'leri seçer, `ios` onları kapsamaz; Android TV'ler `android` sayılır. LG TV (`webos`) ve Roku'da (`roku`) Appium yoktur; bu yüzden koşuma yalnızca bu tip ya da serial verilirse girerler, `useDevice` de onları reddeder
 - `serials` opsiyonel — **belirli cihazları** ayırmak için virgülle ayrılmış serial listesi; `amount` ve diğer filtrelerden önceliklidir. Listedeki tüm cihazlar boşta olmalıdır, aksi halde çağrı 409 döner. Yanıtta release için kullanılacak `group.id` yine döner.
 - `need_amount` opsiyonel (tam sayı zorlaması)
 - `abi`, `model`, `sdk`, `version` opsiyonel filtre
@@ -528,7 +556,32 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \
 # → yanıttaki group.id ile bırak: DELETE /api/v1/autotests?group=<group.id>
 ```
 
-Not: admin olmayan kullanıcılar koşu başına en fazla **2 cihaz** alabilir.
+Yalnızca boştaki cihazlar verilir ve her cihaz tek bir koşuma gider; birçok
+pipeline aynı anda istese de böyledir. Birinin `timeout` dolmadan önceki bir
+saate ayırdığı cihaz `amount` ile seçilmez; serial ile istenirse nedenini
+söyleyen bir 403 döner.
+
+Not: admin olmayan kullanıcılar koşum başına en fazla **2 cihaz** alabilir, `addDevices` ile de.
+
+### Uygulama kurma
+
+`url`, cihazın bağlı olduğu makinenin açabildiği herhangi bir `http(s)` adresi
+ya da Mercury'ye yüklenen bir dosyanın adresidir. Token yalnızca Mercury'nin
+kendi deposuna gönderilir, başka bir sunucuya gitmez.
+
+```bash
+# İsteğe bağlı: önce uygulamayı yükle. Adresi yanıtta resources.file.href içindedir
+curl -H "Authorization: Bearer YOUR_TOKEN" -F "file=@app.apk" \
+  "https://YOUR_DOMAIN/s/upload/apk"
+
+curl -X POST -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"url": "https://ci.example.com/app.apk", "installFlags": ["-r", "-g"]}' \
+  "https://YOUR_DOMAIN/api/v1/autotests/install/SERIAL"
+```
+
+Yanıt, cihaz işi bitirince gelir: `200` kuruldu, `400` cihazın söylediği neden,
+`403` cihaz sende değil ya da kullanılamıyor, `404` bilinmeyen cihaz, `504`
+yanıt yok. `installFlags` Android içindir (`adb install`).
 
 ### Koşumları UI'dan izleme (Builds sayfası)
 

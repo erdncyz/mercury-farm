@@ -164,6 +164,7 @@ jobs:
             scripts/ios-tunnel.sh \
             scripts/install-appium.sh \
             scripts/start-appium.sh \
+            scripts/start-samsung-tv.sh \
             scripts/android-toolchain.sh \
             scripts/auth-config.sh
           sh -n scripts/generate-ssl.sh
@@ -392,13 +393,19 @@ jobs:
               "$release_dir/mercury-farm-macos.tar.gz.sha256" \
               --clobber
           else
+            # Without a changelog section GitHub lists the merged pull requests instead.
+            notes=(--generate-notes)
+            if node scripts/release-notes.mjs "${{ steps.version.outputs.version }}" \
+              "$GITHUB_REPOSITORY" > "$release_dir/notes.md"; then
+              notes=(--notes-file "$release_dir/notes.md")
+            fi
             gh release create "$tag" \
               "$release_dir/install.sh" \
               "$release_dir/mercury-farm-macos.tar.gz" \
               "$release_dir/mercury-farm-macos.tar.gz.sha256" \
               --verify-tag \
               --draft \
-              --generate-notes \
+              "${notes[@]}" \
               --title "Mercury $tag"
           fi
 

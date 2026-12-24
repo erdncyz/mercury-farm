@@ -10,6 +10,7 @@ services:
         container_name: mercury-nginx
         volumes:
             - ./scripts/nginx.conf:/etc/nginx/nginx.conf:ro
+            - ./scripts/starting.html:/usr/share/nginx/html/starting.html:ro
             - certs:/etc/nginx/ssl:ro
         extra_hosts:
             - "mercury-ios-provider:host-gateway"
@@ -278,11 +279,16 @@ services:
         ports:
             - "12010-12100:12010-12100"
             - "13000-13100:13000-13100/udp"
+        volumes:
+            # The keys that LG TVs gave to Mercury. Without them, every update would ask on the TVs again.
+            - mercury-tv-volume:/home/mercury-user/.mercury-tv
         depends_on:
             mercury-migrate:
                 condition: service_completed_successfully
         restart: unless-stopped
-        command: mercury provider --name mercury-provider --adb-host host.docker.internal --no-cleanup --connect-sub tcp://mercury-triproxy-dev:7250 --connect-push tcp://mercury-triproxy-dev:7270 --storage-url http://mercury-storage-plugin-apk:3000/ --public-ip ${MERCURY_DOMAIN} --min-port=12010 --max-port=12100 --heartbeat-interval 10000 --screen-ws-url-pattern "wss://${MERCURY_DOMAIN}:${MERCURY_PORT}/d/mercury-provider/<%= publicPort %>/" --screen-frame-rate ${SCREEN_FRAME_RATE:-15} --screen-jpeg-quality ${SCREEN_JPEG_QUALITY:-25} --secret=${MERCURY_SECRET}
+        # Storage goes through nginx: device workers upload to /s/upload and read
+        # /s/blob and /s/apk, and no single storage unit serves all three.
+        command: mercury provider --name mercury-provider --adb-host host.docker.internal --no-cleanup --connect-sub tcp://mercury-triproxy-dev:7250 --connect-push tcp://mercury-triproxy-dev:7270 --storage-url http://nginx/ --public-ip ${MERCURY_DOMAIN} --min-port=12010 --max-port=12100 --heartbeat-interval 10000 --screen-ws-url-pattern "wss://${MERCURY_DOMAIN}:${MERCURY_PORT}/d/mercury-provider/<%= publicPort %>/" --screen-frame-rate ${SCREEN_FRAME_RATE:-15} --screen-jpeg-quality ${SCREEN_JPEG_QUALITY:-25} --secret=${MERCURY_SECRET}
         deploy:
             resources:
                 limits:
@@ -303,4 +309,5 @@ services:
         entrypoint: ["/bin/sh", "/scripts/generate-ssl.sh"]
 volumes:
     mercury-db-volume:
+    mercury-tv-volume:
     certs:

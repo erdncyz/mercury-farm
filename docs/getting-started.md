@@ -31,6 +31,10 @@ brew install --cask android-platform-tools
 open -a Docker        # wait until Docker Desktop reports that it is running
 ```
 
+In Docker Desktop 4.97 or later, turn on **Settings → Advanced → Allow privileged port forwarding to external machines** and click **Apply**. Mercury's
+address uses the ports 80 and 443, and Docker opens those to the network only
+with this setting. If it is off, `mercury up` says so.
+
 **iOS hosts only:**
 
 1. Install the full **Xcode** from the App Store. The Command Line Tools alone
@@ -87,6 +91,9 @@ open.
 - **iOS:** follow [iOS devices](./ios-setup.md). In short: trust the Mac, turn
   on Developer Mode, save the WebDriverAgent signing team and run
   `~/.mercury-farm/mercury ios-auto`.
+- **TVs:** [Android TV](./android-setup.md#step-2--prepare-an-android-tv-optional),
+  [Apple TV](./apple-tv.md), [Samsung TV](./smart-tv-tizen.md),
+  [LG TV and Roku](./lg-roku.md).
 
 ### Step 5 — Verify
 
@@ -140,7 +147,8 @@ email `mercury@test.com`. To sign in with your company directory instead, see
 | `update` | Install the latest release ([Update](./update.md)) |
 | `ios-auto` | Install or refresh the iOS provider, tunnel, touch helper and Appium |
 | `ios` | Run the iOS provider in the foreground (debugging) |
-| `ios-tunnel install\|status\|uninstall` | Manage the RemoteXPC tunnel for iOS 27+ |
+| `ios-tunnel install\|status\|uninstall` | Manage the RemoteXPC tunnel for iOS 27+ and tvOS 27+ |
+| `ios-tunnel pair-tv [NAME]` | Pair the tunnel with an [Apple TV](./apple-tv.md) |
 | `wda-signing [TEAM_ID [BUNDLE_ID]]` | List the Mac's signing teams, or save one |
 | `appium [--uninstall]` | Install or repair the managed Appium server |
 | `cert [FILE]` | Show how to make browsers trust Mercury's certificate |
@@ -175,6 +183,10 @@ brew install --cask docker
 brew install --cask android-platform-tools
 open -a Docker        # Docker Desktop çalışıyor diyene kadar bekleyin
 ```
+
+Docker Desktop 4.97 ve üstünde **Settings → Advanced → Allow privileged port forwarding to external machines** ayarını açıp **Apply**'a basın.
+Mercury'nin adresi 80 ve 443 portlarını kullanır; Docker bunları ağa yalnızca bu
+ayarla açar. Kapalıysa `mercury up` bunu yazar.
 
 **Yalnızca iOS host'ları:**
 
@@ -232,6 +244,9 @@ adres budur.
 - **iOS:** [iOS cihazlar](./ios-setup.md#türkçe) rehberini izleyin. Kısaca:
   Mac'e güvenin, Geliştirici Modu'nu açın, WebDriverAgent imzalama ekibini
   kaydedin ve `~/.mercury-farm/mercury ios-auto` çalıştırın.
+- **TV'ler:** [Android TV](./android-setup.md#adım-2--android-tv-hazırla-isteğe-bağlı),
+  [Apple TV](./apple-tv.md#türkçe), [Samsung TV](./smart-tv-tizen.md#türkçe),
+  [LG TV ve Roku](./lg-roku.md#türkçe).
 
 ### Adım 5 — Doğrula
 
@@ -285,7 +300,8 @@ için [Giriş yöntemleri](./authentication.md#türkçe)'ne bakın.
 | `update` | En son sürümü kurar ([Güncelleme](./update.md#türkçe)) |
 | `ios-auto` | iOS provider, tünel, dokunma yardımcısı ve Appium'u kurar veya yeniler |
 | `ios` | iOS provider'ı ön planda çalıştırır (hata ayıklama) |
-| `ios-tunnel install\|status\|uninstall` | iOS 27+ için RemoteXPC tünelini yönetir |
+| `ios-tunnel install\|status\|uninstall` | iOS 27+ ve tvOS 27+ için RemoteXPC tünelini yönetir |
+| `ios-tunnel pair-tv [AD]` | Tüneli bir [Apple TV](./apple-tv.md#türkçe) ile eşleştirir |
 | `wda-signing [TEAM_ID [BUNDLE_ID]]` | Mac'teki imzalama ekiplerini listeler veya birini kaydeder |
 | `appium [--uninstall]` | Yönetilen Appium sunucusunu kurar veya onarır |
 | `cert [DOSYA]` | Tarayıcıların Mercury sertifikasına nasıl güveneceğini gösterir |

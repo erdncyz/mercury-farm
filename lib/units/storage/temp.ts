@@ -12,7 +12,7 @@ import * as requtil from '../../util/requtil.js'
 import download from '../../util/download.js'
 import bundletool from '../../util/bundletool.js'
 import rateLimitConfig from '../ratelimit/index.js'
-import { accessTokenAuth } from '../api/helpers/securityHandlers.js'
+import { accessTokenAuth, refuse } from '../api/helpers/securityHandlers.js'
 import cookieSession from 'cookie-session'
 import db from '../../db/index.js'
 
@@ -92,10 +92,10 @@ export default async function (options: TempOptions) {
             if (options.authUrl) {
                 res.status(303)
                 res.setHeader('Location', options.authUrl)
-            } else {
-                res.status(err.status || 500)
+                res.json({ message: err.message })
+                return
             }
-            res.json({ message: err.message })
+            refuse(res, err)
         }
     })
 

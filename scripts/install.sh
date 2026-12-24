@@ -319,8 +319,9 @@ fi
 
 DIRECT_MARKER="${INSTALL_ROOT}/.update-in-progress"
 DIRECT_CONFIG_BACKUP="${CONFIG_DIR}/variables.env.update-backup"
+# Only a release that is still there can be returned to: a link to nothing is what this run repairs.
 if [[ "${MERCURY_UPDATE_ACTIVE:-0}" != "1" && \
-  -L "${INSTALL_ROOT}/current" && ! -f "$DIRECT_MARKER" ]]; then
+  -L "${INSTALL_ROOT}/current" && -d "${INSTALL_ROOT}/current" && ! -f "$DIRECT_MARKER" ]]; then
   DIRECT_PREVIOUS_PROJECT="$(cd "${INSTALL_ROOT}/current" && pwd -P)"
   backup_temp="$(mktemp "${CONFIG_DIR}/.variables.env.install-backup.XXXXXX")"
   cp "$CONFIG_FILE" "$backup_temp"

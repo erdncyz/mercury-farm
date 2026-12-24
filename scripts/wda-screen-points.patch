@@ -98,3 +98,10 @@
 +  } interval:[record.name isEqualToString:@"W3C Touch Action"] ? 0.005 : 0.1];
    if (nil != innerError) {
      if (error) {
+--- Scripts/embed-runner-icon.sh
++++ Scripts/embed-runner-icon.sh
+@@ -79,0 +80,4 @@
++
++# Without a launch screen iPadOS 26 opens the runner in a window. It would stay at the edge of
++# the Home Screen after Mercury has used the clipboard, for which the runner comes to the front.
++/usr/libexec/PlistBuddy -c "Add :UILaunchScreen~ipad dict" "$PLIST" 2>/dev/null || true

@@ -47,6 +47,7 @@ public class ParallelRun {
         System.out.printf("Group %s — %d devices%n", groupId, devices.size());
 
         ExecutorService pool = Executors.newFixedThreadPool(devices.size());
+        boolean passed = false;
         try {
             List<Future<?>> futures = new ArrayList<>();
             for (JsonObject device : devices) {
@@ -87,10 +88,11 @@ public class ParallelRun {
             if (errors > 0) {
                 throw new RuntimeException(errors + " devices had errors / cihazda hata oluştu");
             }
+            passed = true;
         }
         finally {
             pool.shutdownNow();
-            client.release(groupId); // one call frees the whole group / tek çağrı tüm grubu bırakır
+            client.release(groupId, passed); // one call frees the whole group / tek çağrı tüm grubu bırakır
             System.out.println("Released group / Grup bırakıldı: " + groupId);
         }
     }

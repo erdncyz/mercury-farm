@@ -26,15 +26,19 @@ public class SettingsTestPass {
             "settings-pass-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
 
         AppiumSession.withSession(runName, (driver, type) -> {
+            // Step 1: open Settings on its first page. The test before this one may have left another page open.
+            // Adım 1: Ayarlar'ı ilk sayfasında aç. Önceki bir test başka bir sayfayı açık bırakmış olabilir.
             if ("ios".equals(type)) {
-                // Step 1: open Settings / Adım 1: Ayarlar'ı aç
-                ((IOSDriver) driver).activateApp("com.apple.Preferences");
-                System.out.println("Settings opened / Ayarlar açıldı");
+                IOSDriver ios = (IOSDriver) driver;
+                ios.terminateApp("com.apple.Preferences");
+                ios.activateApp("com.apple.Preferences");
 
                 // Step 2: tap "General" ("Genel" on Turkish devices)
-                driver.findElement(AppiumBy.xpath(
+                WebElement general = driver.findElement(AppiumBy.xpath(
                     "//XCUIElementTypeCell[.//XCUIElementTypeStaticText[@name='General' or @name='Genel']]"
-                )).click();
+                ));
+                System.out.println("Settings opened / Ayarlar açıldı");
+                general.click();
                 System.out.println("Tapped 'General' / 'Genel'e tıklandı");
 
                 // Step 3: verify the General screen / Adım 3: Genel ekranını doğrula
@@ -44,22 +48,29 @@ public class SettingsTestPass {
                 System.out.println("General screen verified / Genel ekranı doğrulandı");
             }
             else {
-                // Step 1: open Settings / Adım 1: Ayarlar'ı aç
                 AndroidDriver android = (AndroidDriver) driver;
+                android.terminateApp("com.android.settings");
                 android.activateApp("com.android.settings");
+
+                // Step 2: tap the second row of the list (works in any language; the first row is often the account)
+                // Adım 2: listenin ikinci satırına dokun (her dilde çalışır; ilk satır çoğunlukla hesaptır)
+                WebElement row = driver.findElement(AppiumBy.xpath(
+                    "(//android.widget.TextView[@resource-id='android:id/title'])[2]"
+                ));
                 System.out.println("Settings opened / Ayarlar açıldı");
+                String title = row.getText();
+                String firstPage = android.currentActivity();
+                row.click();
+                System.out.printf("Tapped '%s' / '%s' tıklandı%n", title, title);
 
-                // Step 2: verify Settings is in the foreground / Ayarlar önde mi?
-                String pkg = android.getCurrentPackage();
-                if (pkg == null || !pkg.contains("settings")) {
-                    throw new AssertionError("Settings not in foreground (got " + pkg + ")");
+                // Step 3: verify that its page opened / Adım 3: sayfasının açıldığını doğrula
+                for (int i = 0; firstPage.equals(android.currentActivity()); i++) {
+                    if (i == 20) {
+                        throw new AssertionError("No other page opened / Başka bir sayfa açılmadı");
+                    }
+                    Thread.sleep(500);
                 }
-
-                // Step 3: tap the first visible entry (language independent)
-                // Adım 3: görünen ilk ayar satırına tıkla (dil bağımsız)
-                WebElement first = driver.findElement(AppiumBy.xpath("(//android.widget.TextView)[1]"));
-                System.out.printf("Tapped '%s' / '%s' tıklandı%n", first.getText(), first.getText());
-                first.click();
+                System.out.println("Page verified / Sayfa doğrulandı");
             }
 
             System.out.println();
