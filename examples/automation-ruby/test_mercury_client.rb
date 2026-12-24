@@ -182,7 +182,7 @@ class MercuryClientTest < Minitest::Test
       { json: { group: { id: 'single-group', devices: [
         { serial: 'ios-1', model: 'iPhone', version: '18', ios: true }
       ] } } },
-      { json: { remoteConnectUrl: 'http://farm.test:8100' } },
+      { json: { remoteConnectUrl: 'farm.test:8100' } },
       { json: { success: true } }
     ])
 
@@ -199,7 +199,7 @@ class MercuryClientTest < Minitest::Test
     )
 
     assert status.success?, stderr
-    assert_includes stdout, '[iOS] Appium capability'
+    assert_includes stdout, "[iOS] Appium capability: 'appium:webDriverAgentUrl' => 'http://farm.test:8100'"
     assert_includes stdout, 'Released group: single-group'
     requests = 3.times.map { server.next_request }
     assert_equal %w[GET POST DELETE], requests.map { |request| request[:method] }
@@ -246,7 +246,7 @@ class MercuryClientTest < Minitest::Test
         { serial: 'ios-1', model: 'iPhone 1', version: '18', ios: true },
         { serial: 'ios-2', model: 'iPhone 2', version: '18', ios: true }
       ] } } },
-      { json: { remoteConnectUrl: 'http://farm.test:8101' } },
+      { json: { remoteConnectUrl: 'farm.test:8101' } },
       { json: { remoteConnectUrl: 'http://farm.test:8102' } },
       { json: { success: true } }
     ])
@@ -266,6 +266,8 @@ class MercuryClientTest < Minitest::Test
     assert status.success?, stderr
     assert_includes stdout, '[ios-1] done / tamamlandı'
     assert_includes stdout, '[ios-2] done / tamamlandı'
+    assert_includes stdout, "=> 'http://farm.test:8101'"
+    assert_includes stdout, "=> 'http://farm.test:8102'"
     assert_includes stdout, 'Released group: parallel-group'
     requests = 4.times.map { server.next_request }
     assert_equal 1, requests.count { |request| request[:method] == 'GET' }

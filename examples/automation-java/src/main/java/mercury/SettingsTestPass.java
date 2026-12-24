@@ -12,12 +12,12 @@ import static mercury.MercuryClient.env;
 
 /**
  * PASSING EXAMPLE TEST — opens Settings, taps into a sub-screen (iOS: "General"),
- * verifies it, exits 0. Run flips to "Finished" on the Builds page.
+ * verifies it, exits 0. The run ends as "Passed" on the Builds page.
  * Usage: appium running on :4723, then
  *   mvn -q compile exec:java -Dexec.mainClass=mercury.SettingsTestPass
  * <p>
  * BAŞARILI ÖRNEK TEST — Ayarlar'ı açar, alt ekrana girer (iOS: "Genel"),
- * doğrular, exit 0 ile biter. Builds sayfasında "Finished" olur.
+ * doğrular, exit 0 ile biter. Koşum Builds sayfasında "Passed" olur.
  */
 public class SettingsTestPass {
 

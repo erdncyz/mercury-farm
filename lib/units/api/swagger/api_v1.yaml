@@ -1,11 +1,11 @@
 openapi: 3.0.1
 info:
   title: Mercury
-  description: Control and manages real Smartphone devices from browser and remercuryul
-    apis
+  description: Controls and manages real phones, tablets and TVs from the browser and
+    through a REST API
   contact:
     name: Mercury Team
-    url: https://github.com/erdncyz/mercury
+    url: https://github.com/erdncyz/mercury-farm
   license:
     name: Apache-2.0
     url: http://www.apache.org/licenses/LICENSE-2.0
@@ -3361,7 +3361,7 @@ paths:
             type: string
         - name: project
           in: query
-          description: Optional project name used to group runs on the Builds page; pass the name of the project being run
+          description: Optional project name, shown next to the owner of the run on the Builds page; pass the name of the project being run
           schema:
             type: string
         - name: runUrl

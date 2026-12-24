@@ -51,11 +51,19 @@ The Apple TV must be in the list.
 
 Skip this step otherwise.
 
-1. Save your signing team:
+1. List your signing teams:
 
    ```bash
-   ~/.mercury-farm/mercury wda-signing              # lists your signing teams
-   ~/.mercury-farm/mercury wda-signing ABCDE12345   # save the team ID shown above
+   ~/.mercury-farm/mercury wda-signing
+   ```
+
+   If it finds no certificate, create one
+   ([iOS devices, step 3](./ios-setup.md#step-3--save-the-webdriveragent-signing-team))
+   and run the command again. Then save your team; write its 10-character ID in
+   place of `TEAM_ID`:
+
+   ```bash
+   ~/.mercury-farm/mercury wda-signing TEAM_ID
    ```
 
 2. Register the TV with that team: in Xcode, open any project that signs
@@ -136,9 +144,9 @@ are not available.
 | You see | Do this |
 |---|---|
 | The TV is not on **Devices** | Wake it, compare its name with `IOS_APPLE_TVS`, repeat step 3. After a tvOS update, pair it in Xcode again. |
-| No picture on tvOS 27 or later, **Service is currently unavailable** | Run `ios-tunnel status`. If the TV is missing there, wake it, then repeat step 7. Log: `/Library/Logs/mercury-ios-tunnel.log` |
+| No picture on tvOS 27 or later, **This device has no tunnel to its provider** | Run `ios-tunnel status`. If the TV is missing there, wake it; if it does not come back, repeat step 7. Log: `/Library/Logs/mercury-ios-tunnel.log` |
 | `No Apple TV in pairing mode` | Leave the screen from step 7 open; the TV and the Mac must be on the same network. |
-| Keeps returning to **Preparing** below tvOS 27 | Repeat step 4. |
+| Below tvOS 27 the TV does not get past **Preparing**, or its card asks for a signing team or to register the device | Repeat step 4. |
 | Wrong letters on tvOS 27 or later | Set `IOS_APPLE_TV_KEYBOARD` to `us` or `tr` in the file from step 5, then repeat step 6. |
 
 > **Security:** WebDriverAgent (below tvOS 27, and while Appium uses the TV) answers
@@ -194,11 +202,19 @@ Apple TV listede olmalıdır.
 
 Diğer durumlarda bu adımı atlayın.
 
-1. İmzalama ekibinizi kaydedin:
+1. İmzalama ekiplerinizi listeleyin:
 
    ```bash
-   ~/.mercury-farm/mercury wda-signing              # imzalama ekiplerinizi listeler
-   ~/.mercury-farm/mercury wda-signing ABCDE12345   # yukarıda görünen ekip ID'sini kaydeder
+   ~/.mercury-farm/mercury wda-signing
+   ```
+
+   Sertifika bulamazsa bir tane oluşturun
+   ([iOS cihazlar, 3. adım](./ios-setup.md#adım-3--webdriveragent-imzalama-ekibini-kaydet))
+   ve komutu yeniden çalıştırın. Sonra kendi ekibinizi kaydedin; `TEAM_ID` yerine
+   10 karakterlik ID'sini yazın:
+
+   ```bash
+   ~/.mercury-farm/mercury wda-signing TEAM_ID
    ```
 
 2. TV'yi bu ekibe kaydedin: Xcode'da otomatik imzalanan herhangi bir projeyi açın,
@@ -230,7 +246,8 @@ tüm Apple TV'ler için `all` yazın.
 ```
 
 Tüneli kurması veya güncellemesi gerekirse macOS şifrenizi sorar. tvOS 27'nin
-altında ilk seferde WebDriverAgent'ı da derler; TV bu sırada **Preparing** görünür.
+altında ilk seferde WebDriverAgent'ı da derler; TV bu sırada **Preparing**
+(*Hazırlanıyor*) görünür.
 
 ### Adım 7 — Tüneli eşleştir (tvOS 27 ve üstü)
 
@@ -279,9 +296,9 @@ kullanılamaz.
 | Gördüğünüz | Yapılacak |
 |---|---|
 | TV **Devices** sayfasında yok | TV'yi uyandırın, adını `IOS_APPLE_TVS` ile karşılaştırın, 3. adımı tekrarlayın. tvOS güncellemesinden sonra Xcode'da yeniden eşleştirin. |
-| tvOS 27 ve üstünde görüntü yok, **Servis şu anda kullanılamıyor** | `ios-tunnel status` çalıştırın. TV orada yoksa uyandırın, sonra 7. adımı tekrarlayın. Log: `/Library/Logs/mercury-ios-tunnel.log` |
+| tvOS 27 ve üstünde görüntü yok, **This device has no tunnel to its provider** (*Bu cihazın sağlayıcısıyla arasında tünel yok*) | `ios-tunnel status` çalıştırın. TV orada yoksa uyandırın; geri gelmezse 7. adımı tekrarlayın. Log: `/Library/Logs/mercury-ios-tunnel.log` |
 | `No Apple TV in pairing mode` | 7. adımdaki ekranı açık bırakın; TV ve Mac aynı ağda olmalıdır. |
-| tvOS 27'nin altında sürekli **Preparing**'e dönüyor | 4. adımı tekrarlayın. |
+| tvOS 27'nin altında TV **Preparing** (*Hazırlanıyor*) durumundan çıkmıyor ya da kartı imzalama ekibini veya cihazın kaydedilmesini istiyor | 4. adımı tekrarlayın. |
 | tvOS 27 ve üstünde yanlış harfler | 5. adımdaki dosyada `IOS_APPLE_TV_KEYBOARD` ayarını `us` veya `tr` yapın, sonra 6. adımı tekrarlayın. |
 
 > **Güvenlik:** WebDriverAgent (tvOS 27'nin altında ve Appium TV'yi kullanırken)

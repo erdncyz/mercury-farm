@@ -24,7 +24,7 @@ final class Adb {
             pause(200);
         }
         throw new RuntimeException("adb cannot use / adb kullanamıyor: " + remote
-            + ". Is ~/.android/adbkey.pub in Settings > Keys > ADB Keys? / Anahtar orada kayıtlı mı?");
+            + ". Is ~/.android/adbkey.pub in Settings > Keys > ADB keys? / Anahtar orada kayıtlı mı?");
     }
 
     private static String adb(String... args) {

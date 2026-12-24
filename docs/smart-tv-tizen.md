@@ -195,7 +195,7 @@ Bu uygulamalar incelenebilir de; Samsung mağazasından gelenler genellikle ince
 | `lets in only the computer …` | Mac'in adresi değişmiş. 1. adımı yeni adresle tekrarlayın. |
 | `The TV does not answer` | TV'yi açın, adresini karşılaştırın, Mac ile aynı ağa bağlayın. |
 | `The TV does not let sdb in` | TV'deki soruyu kabul edin, her bilgisayarda Tizen Studio'yu kapatın, TV'yi yeniden başlatın. |
-| **TV, uygulamanın imzasını kabul etmedi** | Uygulamayı bu TV'nin DUID'sini içeren bir sertifikayla imzalayın. |
+| **The TV refused the app's signature** (*TV, uygulamanın imzasını kabul etmedi*) | Uygulamayı bu TV'nin DUID'sini içeren bir sertifikayla imzalayın. |
 
 > **Güvenlik:** Komut çalışırken Mac'in 28701 portu (ikinci TV için 28704) ağdaki
 > herkese `sdb` ile TV'ye erişim verir. Yalnızca güvenilir bir ağda kullanın.

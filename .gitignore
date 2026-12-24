@@ -1,4 +1,3 @@
-*.mo
 .DS_Store
 .eslintcache
 .idea/
@@ -7,20 +6,18 @@
 /*.tgz
 /.env
 /.ios-provider.env
-/node_modules/
+node_modules/
 /rethinkdb_data/
-/temp/
 /tmp/
 .mypy_cache
 
 idb-applications
 
-# Playwright
-node_modules/
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
+# Build output of the Java example
+/examples/automation-java/target/
+
+# A certificate that `mercury cert` or the guides' curl command saved here
+/mercury.crt
 
 # Local Codex skill notes (keep private/out of git)
 /skills/mercury-project-overview/

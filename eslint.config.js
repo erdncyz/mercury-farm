@@ -1,5 +1,4 @@
 // eslint.config.js
-import {defineConfig} from 'eslint/config'
 import tseslint from 'typescript-eslint';
 
 
@@ -52,13 +51,9 @@ export default tseslint.config(
     },
     {
         files: ['lib/**/*.js'],
-        // ignores: ['dist'],
         languageOptions: {
             ecmaVersion: 2025,
             sourceType: 'module',
-            globals: {
-                $window: 'readonly',
-            },
             parserOptions: {
                 ecmaVersion: 2025,
                 sourceType: 'module',
@@ -161,7 +156,6 @@ export default tseslint.config(
             'id-length': 0,
             'id-match': 0,
             indent: [2, 4, {SwitchCase: 0, VariableDeclarator: 2}],
-            'jsx-quotes': [2, 'prefer-single'],
             'key-spacing': [2, {beforeColon: false, afterColon: true, mode: 'strict'}],
             'lines-around-comment': 2,
             'linebreak-style': 0,

@@ -22,7 +22,7 @@ import java.util.Map;
  * Tam doküman: docs/automation-api.md
  * <p>
  * Required env vars / Zorunlu ortam değişkenleri:
- * MERCURY_BASE_URL (e.g./örn. https://YOUR_DOMAIN), MERCURY_TOKEN
+ * MERCURY_BASE_URL (e.g./örn. http://YOUR_DOMAIN), MERCURY_TOKEN
  */
 public class MercuryClient {
 
@@ -98,11 +98,11 @@ public class MercuryClient {
     }
 
     /**
-     * Release the group and all devices; run flips to "Finished" on Builds.
-     * The outcome is its PASSED/FAILED badge there. Always call from a finally block!
+     * Release the group and all devices; the run ends as "Passed" or "Failed" on Builds.
+     * Always call from a finally block!
      * <p>
-     * Grubu ve tüm cihazları bırakır; Builds'de koşum "Finished" olur, sonuç da
-     * PASSED/FAILED rozeti olarak görünür. Her zaman finally bloğunda çağır!
+     * Grubu ve tüm cihazları bırakır; koşum Builds'de "Passed" ya da "Failed" olur.
+     * Her zaman finally bloğunda çağır!
      */
     public void release(String groupId, boolean passed) {
         if (groupId == null) {

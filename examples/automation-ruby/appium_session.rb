@@ -51,7 +51,7 @@ def with_mercury_appium_session(run_name:)
   reservation = client.reserve(
     run: run_name,
     run_url: ENV['CI_JOB_URL'],
-    project: ENV['MERCURY_PROJECT'],   # groups runs on Builds / Builds'de koşumları gruplar
+    project: ENV['MERCURY_PROJECT'],   # shown next to the owner on Builds / Builds'de sahibinin yanında görünür
     timeout: Integer(ENV.fetch('MERCURY_TIMEOUT', '600')),
     amount: 1,
     type: requested_type || 'android',
@@ -108,10 +108,10 @@ def with_mercury_appium_session(run_name:)
       driver.quit
     end
   ensure
-    # 4) ALWAYS release, even when the test fails. $! reports the outcome as
-    #    a PASSED/FAILED badge, and the scenario shows under the run on Builds.
-    # 4) Test patlasa bile cihaz HER DURUMDA bırakılır. $! sonucu PASSED/FAILED
-    #    rozeti olur; senaryo Builds'de koşumun altında listelenir.
+    # 4) ALWAYS release, even when the test fails. $! makes the run "Passed" or
+    #    "Failed" on Builds; the run's own page there lists the scenario.
+    # 4) Test patlasa bile cihaz HER DURUMDA bırakılır. $! ile koşum Builds'de
+    #    "Passed" ya da "Failed" olur; senaryo koşumun oradaki sayfasında listelenir.
     begin
       client.report_scenarios(group_id, [{ name: run_name, status: $! ? 'failed' : 'passed' }])
     rescue StandardError => e

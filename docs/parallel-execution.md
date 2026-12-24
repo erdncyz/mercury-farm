@@ -11,7 +11,7 @@ This guide explains how to run tests in parallel on Mercury for Android and iOS.
 ## 1) What parallel means in Mercury
 
 - Parallel execution = reserving multiple devices at once and running separate test workers.
-- Device reservation is done with Automation API (`/api/v1/autotests`).
+- Device reservation is done with the Automation API (`/api/v1/autotests`).
 - Real capacity depends on provider port ranges and host USB/CPU limits.
 - Ready-to-run Ruby scripts: [examples/automation-ruby/parallel_run.rb](../examples/automation-ruby/parallel_run.rb) (multi-device) and [examples/automation-ruby/single_run.rb](../examples/automation-ruby/single_run.rb) (single device).
 
@@ -19,7 +19,7 @@ This guide explains how to run tests in parallel on Mercury for Android and iOS.
 
 ## 2) Android parallel model
 
-Android provider uses a port range (`min-port` / `max-port`).
+The Android provider uses a port range (`min-port` / `max-port`).
 In this project, compose uses:
 
 - `12010-12100`
@@ -37,7 +37,7 @@ Practical meaning:
 
 ## 3) iOS parallel model (single host)
 
-iOS provider on host uses three pools:
+The iOS provider on the host uses three pools:
 
 - `IOS_PORT_RANGE_MIN/MAX`
 - `IOS_WDA_RANGE_MIN/MAX`
@@ -53,25 +53,23 @@ The effective max parallelism is limited by the smallest pool.
 
 ## 4) iOS sharding (multiple providers on one host)
 
-Use shard variables:
+One provider serves all iPhones, iPads, simulators and Apple TVs of a Mac, so
+parallel runs do not need a second one.
 
-- `IOS_PROVIDER_SHARD` (0,1,2,...)
-- `IOS_PORT_STRIDE` (default `1000`)
+[scripts/start-ios-provider.sh](./../scripts/start-ios-provider.sh) knows two
+variables for an additional provider:
 
-Example:
+- `IOS_PROVIDER_SHARD` (0, 1, 2, …) gives the provider its own name
+  (`mercury-ios-provider-1`) and its own block of ports.
+- `IOS_PORT_STRIDE` (default `1000`) is the distance between these blocks.
 
-```bash
-# shard 0
-IOS_PROVIDER_SHARD=0 ~/.mercury-farm/mercury ios
+They neither start a second provider nor divide the devices:
 
-# shard 1
-IOS_PROVIDER_SHARD=1 ~/.mercury-farm/mercury ios
-```
-
-Important:
-
-- Do not reuse same shard id on same machine.
-- Keep provider naming pattern compatible (`mercury-ios-provider*`), already handled by script defaults.
+- The provider that `mercury ios-auto` installs is shard 0. In `variables.env`
+  the variables only change its name and ports; with a shard number above 0, it
+  also leaves out the Apple TVs.
+- `mercury ios` runs only once at a time; while one runs, a second one is refused.
+- Every provider takes all devices it finds, unless it has its own `IOS_SERIALS`.
 
 ---
 
@@ -81,7 +79,7 @@ Reserve N devices:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?amount=4&timeout=900&run=ci-parallel-001&type=android&need_amount=true"
+  "http://YOUR_DOMAIN/api/v1/autotests?amount=4&timeout=900&run=ci-parallel-001&type=android&need_amount=true"
 ```
 
 `amount=4` requires an admin token; regular users are limited to 2 devices per
@@ -92,10 +90,10 @@ and the other filters, and all listed devices must be free:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?timeout=900&run=ci-parallel-001&serials=SERIAL_A,SERIAL_B"
+  "http://YOUR_DOMAIN/api/v1/autotests?timeout=900&run=ci-parallel-001&serials=SERIAL_A,SERIAL_B"
 ```
 
-Response returns:
+The response contains:
 
 - `group.id`
 - `group.devices[]` list
@@ -106,14 +104,15 @@ You can then:
 - call `POST /api/v1/autotests/useDevice` per worker/device to get `remoteConnectUrl`.
 
 All devices reserved in one call belong to a single run named by the `run`
-parameter. That run appears on the **Builds** page with every device listed as
-a chip; while it is `Running` you can click any chip to watch that device live.
+parameter. That run appears on the **Builds** page; while it is `Running`, its
+card at the top has one chip per device, and a chip with a camera icon opens that
+device's live screen.
 Use a unique name per pipeline execution (for example `ci-parallel-${BUILD_NUMBER}`)
 and add `runUrl` to link back to the CI job.
 
 Connection rules per worker:
 
-- **Android:** run `adb connect <remoteConnectUrl>` on the same machine as the Appium server. Register that host's ADB public key in **Settings → Keys → ADB Keys**. With central Appium, use SSH (the Ruby helper supports `MERCURY_ADB_SSH=user@APPIUM_HOST`) or prepare the connection on that host before the session.
+- **Android:** with Mercury's Appium (`http://YOUR_DOMAIN/appium`, [Topology A](./automation-api.md#where-to-run-appium-two-topologies)) pass `remoteConnectUrl` as `appium:udid`; it runs `adb connect` itself and needs no ADB key. With your own Appium, run `adb connect <remoteConnectUrl>` on the same machine as the Appium server and register that host's ADB public key in **Settings → Keys → ADB keys**. If your Appium runs on another machine, use SSH (the Ruby helper supports `MERCURY_ADB_SSH=user@APPIUM_HOST`) or prepare the connection on that host before the session.
 - **iOS:** if `remoteConnectUrl` is bare `HOST:PORT`, convert it to `http://HOST:PORT` before assigning `appium:webDriverAgentUrl`. The Ruby helper does this automatically.
 
 Reference:
@@ -128,13 +127,13 @@ Reference:
 2. Split returned device serials across CI workers.
 3. Each worker:
    - `useDevice` for its serial
-  - prepares Android ADB on the Appium host, or the normalized iOS WDA URL
-   - runs Appium test session
-4. Always release group in `finally`:
+   - prepares Android ADB on the Appium host (only with your own Appium), or the normalized iOS WDA URL
+   - runs its Appium test session
+4. Always release the group in `finally`:
 
 ```bash
 curl -X DELETE -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?group=GROUP_ID"
+  "http://YOUR_DOMAIN/api/v1/autotests?group=GROUP_ID"
 ```
 
 The Builds record becoming `Finished` means the reservation closed (explicit
@@ -146,13 +145,13 @@ codes and assertions as the pass/fail source of truth.
 ## 7) Stability checklist for high parallelism
 
 - Use powered USB hubs (especially 8+ devices).
-- Keep iOS provider on host healthy (`start-ios-provider.sh` / LaunchAgent).
+- Keep the iOS provider on the host healthy (`start-ios-provider.sh` / LaunchAgent).
 - Monitor:
   - `mercury-provider`
   - `mercury-websocket`
-  - iOS provider logs (`/tmp/mercury-ios-provider.log` or runtime logs)
+  - iOS provider logs (`~/.mercury-farm-runtime/ios-provider.launchd.out.log` and `.err.log`)
 - Increase timeout values gradually, not all at once.
-- Start with low parallel count (2-4), then ramp up.
+- Start with a low parallel count (2-4), then ramp up.
 
 ---
 
@@ -203,6 +202,7 @@ jobs:
           RESP="$(curl -sS -H "Authorization: Bearer $MERCURY_TOKEN" \
             "$MERCURY_BASE_URL/api/v1/autotests?amount=1&timeout=1200&run=gha-${{ github.run_id }}-w${{ matrix.worker }}&need_amount=true&type=android")"
           echo "$RESP" > reserve.json
+          jq -e '.group.id' reserve.json > /dev/null || { cat reserve.json; exit 1; }
           GROUP_ID="$(jq -r '.group.id' reserve.json)"
           SERIAL="$(jq -r '.group.devices[0].serial' reserve.json)"
           echo "GROUP_ID=$GROUP_ID" >> "$GITHUB_ENV"
@@ -221,6 +221,7 @@ jobs:
             -d "{\"serial\":\"$SERIAL\"}" \
             "$MERCURY_BASE_URL/api/v1/autotests/useDevice")"
           echo "$RESP" > use.json
+          jq -e '.remoteConnectUrl' use.json > /dev/null || { cat use.json; exit 1; }
           REMOTE_URL="$(jq -r '.remoteConnectUrl' use.json)"
           echo "REMOTE_URL=$REMOTE_URL" >> "$GITHUB_ENV"
 
@@ -230,11 +231,13 @@ jobs:
         run: |
           echo "Worker ${{ matrix.worker }} using serial=$SERIAL remote=$REMOTE_URL"
           # Put your Appium test command here
-          # Android + local Appium (Topology A):
+          # Android + Mercury's Appium (Topology A, http://YOUR_DOMAIN/appium):
+          # nothing to run here; pass "$REMOTE_URL" as appium:udid
+          # Android + Appium on this runner (Topology B):
           # adb connect "$REMOTE_URL"
-          # Android + central Appium (Topology B):
+          # Android + your own Appium on another machine:
           # ssh "$MERCURY_ADB_SSH" "adb connect '$REMOTE_URL'"
-          # Register the selected Appium host's adbkey.pub in Mercury first.
+          # With your own Appium, register that host's adbkey.pub in Mercury first.
           # npm run test:e2e -- --worker="${{ matrix.worker }}" --serial="$SERIAL"
 
       - name: Release group (always)
@@ -253,8 +256,9 @@ jobs:
 Notes:
 
 - This example uses `jq` for JSON parsing.
-- Use repo secrets for `MERCURY_BASE_URL` and `MERCURY_TOKEN`.
-- For central Android Appium, store the SSH target as `MERCURY_ADB_SSH`; the shown SSH automation is not built into the Java or Playwright examples.
+- Use repo secrets for `MERCURY_BASE_URL` (`http://YOUR_DOMAIN`) and `MERCURY_TOKEN`.
+- `macos-latest` runs on GitHub's own machines on the internet, which normally cannot reach Mercury inside your network. Use self-hosted runners in that network instead (`runs-on: self-hosted`), one per worker, because a runner takes one job at a time. Do not open Mercury to the internet for this.
+- For your own Android Appium on another machine, store the SSH target as `MERCURY_ADB_SSH`; the shown SSH automation is not built into the Java or Playwright examples.
 - You can split by platform (`android` / `ios`) with separate jobs.
 
 ---
@@ -266,6 +270,7 @@ Notes:
 - Paralel koşum = aynı anda birden fazla cihaz ayırıp her cihazı ayrı worker’da çalıştırmak.
 - Cihaz ayırma Automation API ile yapılır (`/api/v1/autotests`).
 - Gerçek kapasite port aralıkları + host USB/CPU limitlerine bağlıdır.
+- Hazır Ruby script'leri: [examples/automation-ruby/parallel_run.rb](../examples/automation-ruby/parallel_run.rb) (çoklu cihaz) ve [examples/automation-ruby/single_run.rb](../examples/automation-ruby/single_run.rb) (tek cihaz).
 
 ---
 
@@ -305,25 +310,24 @@ Gerçek maksimum paralellik en küçük havuz tarafından sınırlanır.
 
 ## 4) iOS sharding (aynı hostta çoklu provider)
 
-Shard değişkenleri:
+Bir Mac'teki bütün iPhone, iPad, simülatör ve Apple TV'leri tek provider sunar;
+paralel koşum için ikincisine gerek yoktur.
 
-- `IOS_PROVIDER_SHARD` (0,1,2,...)
-- `IOS_PORT_STRIDE` (varsayılan `1000`)
+[scripts/start-ios-provider.sh](./../scripts/start-ios-provider.sh), ek bir
+provider için iki değişken tanır:
 
-Örnek:
+- `IOS_PROVIDER_SHARD` (0, 1, 2, …), provider'a kendi adını
+  (`mercury-ios-provider-1`) ve kendi port bloğunu verir.
+- `IOS_PORT_STRIDE` (varsayılan `1000`), bu bloklar arasındaki farktır.
 
-```bash
-# shard 0
-IOS_PROVIDER_SHARD=0 ~/.mercury-farm/mercury ios
+Bu değişkenler ikinci bir provider başlatmaz, cihazları da bölmez:
 
-# shard 1
-IOS_PROVIDER_SHARD=1 ~/.mercury-farm/mercury ios
-```
-
-Önemli:
-
-- Aynı makinede aynı shard id iki kez kullanılmamalı.
-- Script varsayılanı nginx uyumlu provider adını korur (`mercury-ios-provider*`).
+- `mercury ios-auto`'nun kurduğu provider shard 0'dır. `variables.env` içindeki
+  değişkenler yalnızca onun adını ve portlarını değiştirir; ancak shard numarası
+  0'dan büyükse provider Apple TV'leri almaz.
+- `mercury ios` aynı anda yalnızca bir kez çalışır; biri çalışırken ikincisi
+  reddedilir.
+- Her provider, kendi `IOS_SERIALS` listesi yoksa bulduğu bütün cihazları alır.
 
 ---
 
@@ -333,18 +337,18 @@ N cihaz ayırma:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?amount=4&timeout=900&run=ci-parallel-001&type=android&need_amount=true"
+  "http://YOUR_DOMAIN/api/v1/autotests?amount=4&timeout=900&run=ci-parallel-001&type=android&need_amount=true"
 ```
 
 `amount=4` için admin token gerekir; normal kullanıcılar koşum başına en fazla 2
 cihaz alabilir. `timeout`, `60..10800` saniye aralığında olmalıdır.
 
-Tam belirli cihazları ayırmak için `serials` kullan. Bu parametre `amount`,
+Belirli cihazları ayırmak için `serials` kullan. Bu parametre `amount`,
 `type` ve diğer filtrelerden önceliklidir; listedeki tüm cihazlar boşta olmalıdır:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?timeout=900&run=ci-parallel-001&serials=SERIAL_A,SERIAL_B"
+  "http://YOUR_DOMAIN/api/v1/autotests?timeout=900&run=ci-parallel-001&serials=SERIAL_A,SERIAL_B"
 ```
 
 Yanıt:
@@ -358,20 +362,20 @@ Sonra:
 - `remoteConnectUrl` ile Appium bağlanır.
 
 Tek çağrıda ayrılan tüm cihazlar, `run` parametresiyle adlandırılan tek bir
-koşuma aittir. Bu koşum **Builds** sayfasında tüm cihazları chip olarak
-listelenmiş şekilde görünür; `Çalışıyor` durumundayken herhangi bir chip'e
-tıklayarak o cihazı canlı izleyebilirsin. Her pipeline koşusu için benzersiz
+koşuma aittir. Bu koşum **Builds** sayfasında görünür; `Running` (*Çalışıyor*)
+durumundayken sayfanın üstündeki kartında her cihaz için bir chip bulunur, kamera
+ikonlu chip o cihazın canlı ekranını açar. Her pipeline koşusu için benzersiz
 bir isim kullan (örn. `ci-parallel-${BUILD_NUMBER}`) ve CI job'ına dönmek için
 `runUrl` ekle.
 
 Worker başına bağlantı kuralları:
 
-- **Android:** `adb connect <remoteConnectUrl>` komutunu Appium sunucusuyla aynı makinede çalıştır. O hostun ADB public key'ini **Settings → Keys → ADB Keys** altında kaydet. Merkezi Appium'da SSH kullan (Ruby yardımcı `MERCURY_ADB_SSH=user@APPIUM_HOST` destekler) veya session öncesi bağlantıyı o hostta hazırla.
-- **iOS:** `remoteConnectUrl` çıplak `HOST:PORT` ise `appium:webDriverAgentUrl` vermeden önce `http://HOST:PORT` biçimine getir. Ruby yardımcı bunu otomatik yapar.
+- **Android:** Mercury'nin Appium'unda (`http://YOUR_DOMAIN/appium`, [Topoloji A](./automation-api.md#appium-nerede-çalıştırılır-iki-topoloji)) `remoteConnectUrl`'i `appium:udid` olarak ver; `adb connect`'i kendisi yapar, ADB anahtarı da gerekmez. Kendi Appium'unda `adb connect <remoteConnectUrl>` komutunu Appium sunucusuyla aynı makinede çalıştır ve o hostun ADB public key'ini **Settings → Keys → ADB keys** altında kaydet. Appium'un başka bir makinedeyse SSH kullan (Ruby yardımcısı bunun için `MERCURY_ADB_SSH=user@APPIUM_HOST` değişkenini tanır) veya session öncesi bağlantıyı o hostta hazırla.
+- **iOS:** `remoteConnectUrl` çıplak `HOST:PORT` ise `appium:webDriverAgentUrl` vermeden önce `http://HOST:PORT` biçimine getir. Ruby yardımcısı bunu otomatik yapar.
 
 Referans:
 
-- [automation-api.md](./automation-api.md)
+- [automation-api.md](./automation-api.md#türkçe)
 
 ---
 
@@ -381,16 +385,16 @@ Referans:
 2. Dönen serial listesini worker’lara dağıt.
 3. Her worker:
    - `useDevice` çağırır
-  - Android ADB bağlantısını Appium hostunda veya normalize edilmiş iOS WDA URL'sini hazırlar
+   - Android ADB bağlantısını Appium hostunda (yalnızca kendi Appium'unda) veya normalize edilmiş iOS WDA URL'sini hazırlar
    - Appium testini çalıştırır
 4. Her zaman `finally` içinde group release yap:
 
 ```bash
 curl -X DELETE -H "Authorization: Bearer YOUR_TOKEN" \
-  "https://YOUR_DOMAIN/api/v1/autotests?group=GROUP_ID"
+  "http://YOUR_DOMAIN/api/v1/autotests?group=GROUP_ID"
 ```
 
-Builds kaydının `Tamamlandı` olması rezervasyonun kapandığını (açık release veya
+Builds kaydının `Finished` (*Tamamlandı*) olması rezervasyonun kapandığını (açık release veya
 timeout) gösterir; tüm worker testlerinin geçtiği anlamına gelmez. Pass/fail
 için worker/test exit code'larını ve assertion sonuçlarını esas al.
 
@@ -403,7 +407,7 @@ için worker/test exit code'larını ve assertion sonuçlarını esas al.
 - Şu logları izle:
   - `mercury-provider`
   - `mercury-websocket`
-  - iOS provider logları
+  - iOS provider logları (`~/.mercury-farm-runtime/ios-provider.launchd.out.log` ve `.err.log`)
 - Timeout değerlerini kademeli artır.
 - Önce düşük paralel (2-4) ile başlayıp aşamalı yükselt.
 
@@ -417,8 +421,10 @@ GitHub Actions'ta 2-4 worker arası paralel koşum için örnek:
 - `workers` input değeri kadar worker aktif edilir.
 - Her aktif worker kendi cihazını `amount=1` ile ayırır.
 - `useDevice` ile `remoteConnectUrl` alır.
-- Android'de `adb connect` Appium hostunda çalışır; merkezi Appium'da gerekirse SSH kullanılır. iOS'ta WDA adresine şema yoksa `http://` eklenir.
+- Android'de kendi Appium'unu kullanıyorsan `adb connect` Appium hostunda çalışır (başka bir makinedeyse SSH ile); Mercury'nin Appium'unda gerekmez. iOS'ta WDA adresine şema yoksa `http://` eklenir.
 - Testi çalıştırır.
 - `always()` cleanup adımında `group` mutlaka bırakılır.
 
-Yukarıdaki YAML örneği doğrudan kullanılabilir; sadece test komutunu kendi projene göre değiştirmen yeterli.
+Yukarıdaki YAML örneğini kullanmak için depoda `MERCURY_BASE_URL` (`http://YOUR_DOMAIN`) ve `MERCURY_TOKEN` secret'larını tanımla, test komutunu da kendi projene göre değiştir.
+
+`macos-latest`, GitHub'ın internetteki kendi makinelerinde çalışır; bunlar normalde senin ağındaki Mercury'ye ulaşamaz. Bunun yerine o ağda self-hosted runner kullan (`runs-on: self-hosted`); bir runner aynı anda tek iş çalıştırdığı için her worker'a bir runner gerekir. Bunun için Mercury'yi internete açma.

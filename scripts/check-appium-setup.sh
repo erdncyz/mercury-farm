@@ -39,12 +39,32 @@ check_cmd() {
   return 1
 }
 
-check_cmd node "brew install node" || true
-check_cmd npm "brew install node" || true
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# Mercury's host services run on its own Node.js (scripts/node-runtime.sh), which is
+# not on the PATH of a normal shell. Check with that one when it is installed.
+MERCURY_NODE_BIN="${MERCURY_HOME:-$HOME/.mercury-farm}/node/current/bin"
+if [[ -x "$MERCURY_NODE_BIN/node" ]]; then
+  export PATH="$MERCURY_NODE_BIN:$PATH"
+fi
+
+check_cmd node "bash \"$SCRIPT_DIR/node-runtime.sh\" install" || true
+check_cmd npm "bash \"$SCRIPT_DIR/node-runtime.sh\" install" || true
 check_cmd adb "brew install --cask android-platform-tools" || true
-check_cmd java "brew install --cask temurin" || true
-check_cmd xcodebuild "xcode-select --install" || true
-check_cmd idevice_id "brew install libimobiledevice usbmuxd" || true
+# macOS has the commands java and xcodebuild even without Java and Xcode. Look for the
+# Java that Mercury's Appium starts with, and for an Xcode that answers. launchd starts
+# Appium, so a JAVA_HOME that only this shell has does not count.
+if [[ "$(env -u JAVA_HOME /bin/bash "$SCRIPT_DIR/android-toolchain.sh" env 2>/dev/null || true)" == *JAVA_HOME=* ]]; then
+  ok "java is installed"
+else
+  fail "Java 17 or later is missing for Mercury's Appium. Install: ${JAVA_HOME:+env -u JAVA_HOME }~/.mercury-farm/mercury appium"
+fi
+if xcodebuild -version >/dev/null 2>&1; then
+  ok "xcodebuild is installed"
+else
+  fail "Xcode is missing or not set up. Install it, open it once, then: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer"
+fi
+check_cmd idevice_id "brew install libimobiledevice" || true
 
 # Mercury runs its own Appium from APPIUM_HOME (installed by `mercury appium`);
 # a global `appium` is only used when that managed copy is absent.

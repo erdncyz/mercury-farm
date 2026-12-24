@@ -512,7 +512,8 @@ macOS (Chrome, Safari, Edge), in Terminal:
 Windows (Chrome, Edge), in PowerShell as administrator:
   curl.exe -fsSo mercury.crt http://${domain}/mercury.crt; certutil -addstore -f Root mercury.crt
 
-Firefox: Settings > Privacy & Security > View Certificates > Authorities > Import.
+Firefox: nothing to install. On its warning page choose Advanced > Proceed once;
+Firefox remembers it.
 
 Restart the browser afterwards. Trust it again if MERCURY_DOMAIN changes,
 because Mercury then creates a new certificate.

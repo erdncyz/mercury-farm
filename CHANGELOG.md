@@ -7,7 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.28.1] — 2026-12-24
+
+### Changed / Değişti
+
+- Leftovers that nothing used any more are gone: an old VNC server for Android, command options without any effect, scripts and samples from the first iOS versions, and six packages. Nothing changes in use.
+- Artık hiçbir yerde kullanılmayan kalıntılar silindi: Android için eski bir VNC sunucusu, hiçbir etkisi olmayan komut seçenekleri, ilk iOS sürümlerinden kalan betikler ve örnekler ile altı paket. Kullanımda bir şey değişmiyor.
+
+### Fixed / Düzeltildi
+
+- Teams: only an administrator can take a group out of a team. The page and the documented API followed this rule already, but an old, undocumented address of the API let everybody who was signed in do it.
+- Takımlar: bir grubu takımdan yalnızca yönetici çıkarabiliyor. Sayfa ve belgelenen API bu kurala zaten uyuyordu; API'nin belgelenmemiş eski bir adresi ise giriş yapmış herkese izin veriyordu.
+- Opening `/static/wiki/Home`, even without signing in, stopped the web app until Docker started it again. That address and the old help pages behind it are gone, and so is the test address `/debug-sentry`.
+- `/static/wiki/Home` adresini açmak, giriş yapmadan bile, web uygulamasını Docker onu yeniden başlatana kadar durduruyordu. Bu adres ve arkasındaki eski yardım sayfaları ile `/debug-sentry` test adresi kaldırıldı.
+- `mercury ios-tunnel` and `mercury update` say what happens without the tunnel: devices with iOS 27 or tvOS 27 and later show no screen. Before, they promised a slower picture.
+- `mercury ios-tunnel` ve `mercury update`, tünel olmadığında ne olacağını doğru yazıyor: iOS 27 ve tvOS 27 ile üstündeki cihazlarda ekran görünmüyor. Önceden daha yavaş bir görüntüden söz ediyorlardı.
+- `scripts/check-appium-setup.sh` uses Mercury's own Node.js. On a Mac without another Node.js it called a correct installation incomplete. It also says when Java or Xcode is missing; before, it called both installed on every Mac.
+- `scripts/check-appium-setup.sh` Mercury'nin kendi Node.js'ini kullanıyor. Başka bir Node.js'i olmayan Mac'te doğru bir kurulumu eksik gösteriyordu. Java ya da Xcode eksikse artık bunu da yazıyor; önceden ikisini her Mac'te kurulu gösteriyordu.
+- After a restart of the Mac, Mercury comes back by itself as soon as Docker Desktop runs. Before, its database stayed off until somebody ran `mercury up`: the pages opened, but no device appeared.
+- Mac yeniden başladıktan sonra Mercury, Docker Desktop çalışır çalışmaz kendiliğinden geri geliyor. Önceden veritabanı, biri `mercury up` çalıştırana kadar kapalı kalıyordu: sayfalar açılıyor ama hiçbir cihaz görünmüyordu.
+- `mercury cert` no longer sends you to import the certificate into Firefox, which refuses it. Accept its warning once instead; Firefox remembers it.
+- `mercury cert` artık sertifikayı Firefox'a aktarmanızı istemiyor, çünkü Firefox onu kabul etmiyor. Bunun yerine uyarısını bir kez onaylayın; Firefox bunu hatırlıyor.
+- `mercury wda-signing` on a Mac without a signing certificate says how to create one in Xcode. Adding the Apple ID alone, as it said before, is not enough.
+- `mercury wda-signing`, imzalama sertifikası olmayan bir Mac'te bu sertifikanın Xcode'da nasıl oluşturulacağını yazıyor. Önceden önerdiği gibi yalnızca Apple ID eklemek yetmiyordu.
+
+### Documentation / Dokümantasyon
+
+- New README in English and Turkish: a table at the top leads from what you want to do to the right place. The supported devices, the installation in 5 steps, everyday commands and all guides follow. The recordings and pictures show the current interface.
+- İngilizce ve Türkçe yeni README: baştaki tablo, yapmak istediğiniz işe göre sizi doğru yere götürüyor. Ardından desteklenen cihazlar, 5 adımda kurulum, günlük komutlar ve bütün rehberler geliyor. Kayıtlar ve resimler güncel arayüzü gösteriyor.
+- The guides, the architecture document and the examples describe the current interface, commands and settings. The guides for maintainers and for the Docker services and logs are now complete in both languages, and the Ruby example has an English part.
+- Rehberler, mimari belgesi ve örnekler güncel arayüzü, komutları ve ayarları anlatıyor. Bakımcı rehberi ile Docker servisleri ve loglar rehberi artık iki dilde de tam; Ruby örneğinin İngilizce bölümü var.
+- Corrected in the guides: in a new installation, `mercury@test.com` is the only administrator, not the first person who signs in. A Mac with only Android devices gets Appium from `mercury appium`. One iOS provider serves all iOS devices of a Mac; the example with two providers could not work.
+- Rehberlerde düzeltildi: yeni bir kurulumda tek yönetici, ilk giriş yapan kişi değil `mercury@test.com`. Yalnızca Android cihaz kullanan bir Mac'e Appium'u `mercury appium` kuruyor. Bir Mac'in bütün iOS cihazlarını tek provider sunuyor; iki provider'lı örnek çalışamazdı.
+- Commands in the README and the guides can be pasted into Terminal as they are. Before, it took the comments between them for commands. The examples call the API at `http://`, because test programs refuse the certificate that Mercury makes for itself.
+- README ve rehberlerdeki komutlar Terminal'e olduğu gibi yapıştırılabiliyor. Önceden Terminal, aralarındaki açıklamaları komut sanıyordu. Örnekler API'yi `http://` ile çağırıyor, çünkü test programları Mercury'nin kendi ürettiği sertifikayı kabul etmiyor.
 
 ## [0.28.0] — 2026-12-24
 
@@ -1149,9 +1182,3 @@ GET /api/v1/autotests?timeout=600&run=my-run&serials=SERIAL_A,SERIAL_B
 - Java & Playwright örnek bölümleri eklendi (tıklanabilir linkler, EN+TR)
 - Tüm .rb/.mjs dosyaları syntax-check'li; Java Maven'le derlenebilir
 - API'de kırılma yok; `type` filtresi artık doğru çalışıyor
-
----
-
-## [0.4.3] — YYYY-MM-DD
-
-(Earlier releases go here / Önceki sürümler buraya gelir)

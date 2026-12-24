@@ -2,8 +2,8 @@
 // SINGLE RUN — reserve one device, connect, run your tests, release.
 //
 // Usage:
-//   export MERCURY_BASE_URL=https://YOUR_DOMAIN
-//   export MERCURY_TOKEN=...            # UI > Settings > Keys > Access Tokens
+//   export MERCURY_BASE_URL=http://YOUR_DOMAIN
+//   export MERCURY_TOKEN=...            # UI > Settings > Keys > Access tokens
 //   # Specific device / belirli cihaz: export MERCURY_SERIALS=R58N42ABCDE
 //   node single-run.mjs
 //
@@ -24,7 +24,7 @@ const runName = process.env.MERCURY_RUN ||
 
 const {groupId, devices} = await client.reserve({
     run: runName,                                       // Builds page name / Builds sayfasındaki isim
-    runUrl: process.env.CI_JOB_URL,                     // optional clickable link / opsiyonel link
+    runUrl: process.env.CI_JOB_URL,                     // optional: "Open CI run" button / opsiyonel: "Open CI run" düğmesi
     timeout: Number(process.env.MERCURY_TIMEOUT || 600), // seconds / saniye
     amount: 1,
     type: 'android',                                     // Playwright → Android only / sadece Android

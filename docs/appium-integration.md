@@ -16,9 +16,12 @@ Replace `<MERCURY_DOMAIN>` with your Mercury address, e.g. `192.168.1.100`:
 
 | What | Address |
 |---|---|
-| Appium Inspector in the browser | `https://<MERCURY_DOMAIN>/inspector` (opened by the **Appium Inspector** tab) |
+| Appium Inspector in the browser | `https://<MERCURY_DOMAIN>/inspector` (opened by **Start Inspector** on the device's **Inspector** tab) |
 | Appium server for tests and the desktop Inspector | **`http://<MERCURY_DOMAIN>/appium`** |
 | Health check | `http://<MERCURY_DOMAIN>/appium/status` returns `"ready": true` |
+
+The **Appium endpoint** page in the sidebar shows the server address, its health,
+the running sessions and ready capabilities.
 
 - **Use `http://` on port 80.** Mercury's certificate is self-signed: browsers
   let you accept it, but Appium clients reject `https://` with
@@ -36,7 +39,9 @@ iOS hosts. On Android-only hosts, or to repair it, run (no `sudo`):
 
 It installs into `~/.mercury-farm/appium` and runs as the `com.mercury.appium`
 LaunchAgent (log: `~/.mercury-farm/appium/appium.log`). `--uninstall` removes
-the LaunchAgent.
+the LaunchAgent. If it asks for Node.js, which a Mac installed with
+`--android-only` can lack, run
+`bash ~/.mercury-farm/current/scripts/node-runtime.sh install` first.
 
 **Requirements on the Mercury Mac:** a saved WDA signing team for iOS
 ([iOS devices](./ios-setup.md#step-3--save-the-webdriveragent-signing-team));
@@ -49,14 +54,17 @@ for Android, Java 17 and the Android SDK, which `mercury update` and
 ![Appium Inspector in Mercury](media/appium-inspector.gif)
 
 1. Open **Devices** and click **Use** on the device.
-2. Open the **Appium Inspector** tab next to **Info** and click **Start
+2. Open the **Inspector** tab next to **Dashboard** and click **Start
    Inspector**. Allow pop-ups for Mercury if the browser blocks them.
-3. Appium Inspector opens in a new tab with the session already running. Tap and
-   swipe there, select elements and copy their locators.
-4. Click **Stop Inspector** when done; leaving the device does the same.
+3. Appium Inspector opens in a new browser tab with the session already running;
+   **Open Inspector** opens it again. Tap and swipe there, select elements and
+   copy their locators.
+4. When done, go back to Mercury and click **Stop** on the **Inspector** tab or
+   **Stop Inspector** on the device screen; leaving the device does the same.
 
-On iOS, manual input on Mercury's screen pauses while Inspector runs. While it
-runs, the tab shows the device endpoint and the capabilities; **Copy
+While Inspector runs, Mercury covers the device screen with **Appium Inspector
+is in control**; **Stop Inspector** there gives the screen back. The
+**Inspector** tab shows the device endpoint and the capabilities; **Copy
 capabilities** copies them for your own tests.
 
 ### 2. Desktop Appium Inspector
@@ -70,21 +78,24 @@ In **Appium Inspector → Appium Server**:
 | Remote Path | `/appium` |
 | SSL | Off |
 
-Get the capabilities with **Use** → **Appium Inspector** tab → **Start
-Inspector** → **Copy capabilities**, then close the browser Inspector tab (a
-device runs one Appium session at a time) and paste them into the desktop
-Inspector. Or reserve the device with the API as in section 3.
+Get the capabilities with **Use** → **Inspector** tab → **Start Inspector** →
+**Copy capabilities**, then close the browser tab with Appium Inspector (a device
+runs one Appium session at a time) and paste them into the desktop Inspector. Or
+reserve the device with the API as in section 3.
 
 ### 3. Tests from another machine (CI)
 
-**Step 1 — Create a token.** In Mercury open **Settings → Keys → Access Tokens**
-and create a token.
+**Step 1 — Create a token.** In Mercury open **Settings → Keys → Access tokens**
+and create a token. Then set these values on the test machine. `PLATFORM` is
+`android` or `ios`; `RUN_ID` is the name of the run on the **Builds** page. The
+address starts with `http://` because test clients reject the self-signed
+certificate.
 
 ```bash
-export MERCURY_BASE_URL="http://<MERCURY_DOMAIN>"   # http: clients reject the self-signed certificate
+export MERCURY_BASE_URL="http://<MERCURY_DOMAIN>"
 export MERCURY_TOKEN="<token>"
-export PLATFORM="android"                 # or ios
-export RUN_ID="checkout-$(date +%s)"      # run name on the Builds page
+export PLATFORM="android"
+export RUN_ID="checkout-$(date +%s)"
 ```
 
 **Step 2 — Reserve a device.** `timeout` is the reservation in seconds.
@@ -136,7 +147,9 @@ Android capabilities (Mercury's Appium runs `adb connect` for you):
 ```
 
 Add `appium:bundleId` (iOS) or `appium:appPackage` and `appium:appActivity`
-(Android) to start an installed app. Client examples:
+(Android) to start an installed app. The **Appium endpoint** page in Mercury has
+longer client examples to copy. In the short ones below, `caps` (in Java
+`options`) stands for these capabilities:
 
 ```python
 # Python (Appium-Python-Client)
@@ -162,7 +175,7 @@ export const config = { protocol: 'http', hostname: '192.168.1.100', port: 80, p
 driver = Appium::Core.for(caps: caps, appium_lib: { server_url: 'http://192.168.1.100/appium' }).start_driver
 ```
 
-**Step 5 — Release the device** in your `finally`/cleanup step, also when tests
+**Step 5 — Release the device** in your `finally`/cleanup step, even when tests
 fail:
 
 ```bash
@@ -177,16 +190,24 @@ Java and Playwright, parallel runs and CI pipelines are in the
 
 ### 4. Your own Appium server (optional)
 
-You can also run Appium elsewhere, e.g. on a CI agent
-(`npm install -g appium && appium driver install uiautomator2 xcuitest`).
-Then:
+You can also run Appium elsewhere, e.g. on a CI agent: `npm install -g appium`,
+then `appium driver install uiautomator2` for Android and
+`appium driver install xcuitest` for iOS. Then:
 
 - **Android:** run `adb connect <ENDPOINT>` **on the Appium machine** and add
-  that machine's `~/.android/adbkey.pub` under **Settings → Keys → ADB Keys**.
+  that machine's `~/.android/adbkey.pub` under **Settings → Keys → ADB keys**.
 - **iOS:** pass `appium:webDriverAgentUrl` and `appium:useNewWDA: false` as
   above; the Appium machine must reach the endpoint.
 
 ### Troubleshooting
+
+This checks Node.js, adb, Java, Xcode, Appium with its drivers and the connected
+devices, and says what is missing. On a Mac with only Android devices, `xcodebuild`
+and `idevice_id` may be missing; with only iOS devices, `adb` and `java`:
+
+```bash
+bash ~/.mercury-farm/current/scripts/check-appium-setup.sh
+```
 
 | Symptom | Fix |
 |---|---|
@@ -207,17 +228,21 @@ Then:
 
 ### Mercury'nin Appium sunucusu
 
-Her Mercury Mac'i **XCUITest** (iOS) ve **UiAutomator2** (Android) sürücüleriyle
-yönetilen bir **Appium 4** sunucusu çalıştırır. Sunucuya Mercury'nin kendi
-adresinden ulaşılır; kullanıcıların ve CI makinelerinin Appium kurması gerekmez.
+Her Mercury Mac'inde, **XCUITest** (iOS) ve **UiAutomator2** (Android) sürücüleri
+kurulu olan ve Mercury'nin yönettiği bir **Appium 4** sunucusu çalışır. Sunucuya
+Mercury'nin kendi adresinden ulaşılır; kullanıcıların ve CI makinelerinin Appium
+kurması gerekmez.
 
 `<MERCURY_DOMAIN>` yerine Mercury adresinizi yazın, örn. `192.168.1.100`:
 
 | Ne | Adres |
 |---|---|
-| Tarayıcıda Appium Inspector | `https://<MERCURY_DOMAIN>/inspector` (**Appium Inspector** sekmesi açar) |
+| Tarayıcıda Appium Inspector | `https://<MERCURY_DOMAIN>/inspector` (cihazın **Inspector** sekmesindeki **Start Inspector** açar) |
 | Testler ve masaüstü Inspector için Appium sunucusu | **`http://<MERCURY_DOMAIN>/appium`** |
 | Sağlık kontrolü | `http://<MERCURY_DOMAIN>/appium/status` `"ready": true` döner |
+
+Kenar menüdeki **Appium endpoint** sayfası sunucu adresini, sunucunun durumunu,
+açık oturumları ve hazır capability'leri gösterir.
 
 - **80 portunda `http://` kullanın.** Mercury'nin sertifikası self-signed'dır:
   tarayıcı kabul etmenize izin verir ama Appium istemcileri `https://`'yi
@@ -236,7 +261,9 @@ onu kurar. Yalnızca Android kullanan host'larda veya onarmak için çalıştır
 
 `~/.mercury-farm/appium` altına kurulur ve `com.mercury.appium` LaunchAgent'ı
 olarak çalışır (log: `~/.mercury-farm/appium/appium.log`). `--uninstall`
-LaunchAgent'ı kaldırır.
+LaunchAgent'ı kaldırır. Node.js isterse (`--android-only` ile kurulan bir Mac'te
+olmayabilir) önce `bash ~/.mercury-farm/current/scripts/node-runtime.sh install`
+çalıştırın.
 
 **Mercury Mac'inde gerekenler:** iOS için kayıtlı WDA imzalama ekibi
 ([iOS cihazlar](./ios-setup.md#adım-3--webdriveragent-imzalama-ekibini-kaydet));
@@ -249,17 +276,21 @@ Android için Java 17 ve Android SDK; bunları `mercury update` ve
 ![Mercury'de Appium Inspector](media/appium-inspector.gif)
 
 1. **Devices** sayfasında cihazda **Use**'a tıklayın.
-2. **Info**'nun yanındaki **Appium Inspector** sekmesini açıp **Start
+2. **Dashboard**'un yanındaki **Inspector** sekmesini açıp **Start
    Inspector**'a tıklayın. Tarayıcı açılır pencereyi engellerse Mercury'ye izin
    verin.
-3. Appium Inspector yeni sekmede, oturum açılmış olarak gelir. Orada dokunup
-   kaydırın, element seçin ve locator kopyalayın.
-4. İşiniz bitince **Stop Inspector**'a tıklayın; cihazı bırakmak da aynısını
+3. Appium Inspector yeni bir tarayıcı sekmesinde, oturum açılmış olarak gelir;
+   **Open Inspector** onu yeniden açar. Orada dokunup kaydırın, element seçin ve
+   locator kopyalayın.
+4. İşiniz bitince Mercury'ye dönüp **Inspector** sekmesindeki **Stop**'a ya da
+   cihaz ekranındaki **Stop Inspector**'a tıklayın; cihazı bırakmak da aynısını
    yapar.
 
-iOS'ta Inspector çalışırken Mercury ekranındaki manuel giriş durur. Inspector
-çalışırken sekme cihaz adresini ve capability'leri gösterir; **Copy
-capabilities** bunları kendi testleriniz için kopyalar.
+Inspector çalışırken Mercury cihaz ekranını **Appium Inspector is in control**
+(*Cihaz şu an Appium Inspector'da*) kutusuyla kapatır; oradaki **Stop
+Inspector** ekranı geri verir. **Inspector** sekmesi cihaz adresini ve
+capability'leri gösterir; **Copy capabilities** bunları kendi testleriniz için
+kopyalar.
 
 ### 2. Masaüstü Appium Inspector
 
@@ -272,21 +303,24 @@ capabilities** bunları kendi testleriniz için kopyalar.
 | Remote Path | `/appium` |
 | SSL | Kapalı |
 
-Capability'leri **Use** → **Appium Inspector** sekmesi → **Start Inspector** →
-**Copy capabilities** ile alın, ardından tarayıcıdaki Inspector sekmesini kapatın
-(bir cihazda aynı anda tek Appium oturumu çalışır) ve masaüstü Inspector'a
-yapıştırın. Ya da cihazı 3. bölümdeki gibi API ile ayırın.
+Capability'leri **Use** → **Inspector** sekmesi → **Start Inspector** →
+**Copy capabilities** ile alın, ardından Appium Inspector'ın açıldığı tarayıcı
+sekmesini kapatın (bir cihazda aynı anda tek Appium oturumu çalışır) ve masaüstü
+Inspector'a yapıştırın. Ya da cihazı 3. bölümdeki gibi API ile ayırın.
 
 ### 3. Başka makineden testler (CI)
 
-**Adım 1 — Token oluşturun.** Mercury'de **Settings → Keys → Access Tokens**
-bölümünden bir token oluşturun.
+**Adım 1 — Token oluşturun.** Mercury'de **Settings → Keys → Access tokens**
+bölümünden bir token oluşturun. Sonra test makinesinde şu değerleri ayarlayın.
+`PLATFORM`, `android` veya `ios` olur; `RUN_ID`, koşumun **Builds** sayfasındaki
+adıdır. Test istemcileri self-signed sertifikayı reddettiği için adres `http://`
+ile başlar.
 
 ```bash
-export MERCURY_BASE_URL="http://<MERCURY_DOMAIN>"   # http: clients reject the self-signed certificate
+export MERCURY_BASE_URL="http://<MERCURY_DOMAIN>"
 export MERCURY_TOKEN="<token>"
-export PLATFORM="android"                 # veya ios
-export RUN_ID="checkout-$(date +%s)"      # Builds sayfasındaki koşum adı
+export PLATFORM="android"
+export RUN_ID="checkout-$(date +%s)"
 ```
 
 **Adım 2 — Cihaz ayırın.** `timeout` saniye cinsinden ayırma süresidir.
@@ -340,7 +374,9 @@ Android capability'leri (Mercury'nin Appium'u `adb connect`'i sizin için yapar)
 Kurulu bir uygulamayı açmak için `appium:bundleId` (iOS) ya da
 `appium:appPackage` ve `appium:appActivity` (Android) ekleyin. İstemci
 örnekleri İngilizce bölümdeki gibidir; sunucu adresi her istemcide
-`http://<MERCURY_DOMAIN>/appium`'dur.
+`http://<MERCURY_DOMAIN>/appium`'dur. Oradaki `caps` (Java'da `options`) bu
+capability'lerdir; Mercury'nin **Appium endpoint** sayfasında daha uzun,
+kopyalanabilir örnekler vardır.
 
 **Adım 5 — Cihazı bırakın.** Bunu testler başarısız olsa da çalışan
 `finally`/cleanup adımına koyun:
@@ -350,35 +386,45 @@ curl -sS -X DELETE -H "Authorization: Bearer $MERCURY_TOKEN" \
   "$MERCURY_BASE_URL/api/v1/autotests?group=$GROUP_ID"
 ```
 
-Koşum **Builds** sayfasında `Running` olarak görünür, cihazı canlı
-izleyebilirsiniz; bırakınca `Finished` olur. Ruby, Java ve Playwright için hazır
-istemciler, paralel koşum ve CI örnekleri [Automation
-API](./automation-api.md#türkçe) ve [Paralel koşum](./parallel-execution.md)
-sayfalarında.
+Koşum **Builds** sayfasında `Running` (*Çalışıyor*) olarak görünür, cihazı canlı
+izleyebilirsiniz; bırakınca `Finished` (*Tamamlandı*) olur. Ruby, Java ve
+Playwright için hazır istemciler, paralel koşum ve CI örnekleri [Automation
+API](./automation-api.md#türkçe) ve [Paralel
+koşum](./parallel-execution.md#türkçe) sayfalarında.
 
 ### 4. Kendi Appium sunucunuz (isteğe bağlı)
 
-Appium'u başka bir yerde, örneğin bir CI agent'ında da çalıştırabilirsiniz
-(`npm install -g appium && appium driver install uiautomator2 xcuitest`). Bu
-durumda:
+Appium'u başka bir yerde, örneğin bir CI agent'ında da çalıştırabilirsiniz:
+`npm install -g appium`, ardından Android için
+`appium driver install uiautomator2`, iOS için `appium driver install xcuitest`.
+Bu durumda:
 
 - **Android:** `adb connect <ENDPOINT>`'i **Appium makinesinde** çalıştırın ve o
-  makinenin `~/.android/adbkey.pub` dosyasını **Settings → Keys → ADB Keys**'e
+  makinenin `~/.android/adbkey.pub` dosyasını **Settings → Keys → ADB keys**'e
   ekleyin.
 - **iOS:** yukarıdaki gibi `appium:webDriverAgentUrl` ve `appium:useNewWDA:
   false` verin; Appium makinesi adrese ulaşabilmelidir.
 
 ### Sorun giderme
 
+Şu komut Node.js'i, adb'yi, Java'yı, Xcode'u, sürücüleriyle birlikte Appium'u ve
+bağlı cihazları kontrol eder, eksikleri yazar. Yalnızca Android cihaz kullanan
+bir Mac'te `xcodebuild` ve `idevice_id`, yalnızca iOS cihaz kullanan bir Mac'te
+`adb` ve `java` eksik olabilir:
+
+```bash
+bash ~/.mercury-farm/current/scripts/check-appium-setup.sh
+```
+
 | Belirti | Çözüm |
 |---|---|
 | `SSL`, `CERTIFICATE_VERIFY_FAILED`, `self signed certificate`, `PKIX path building failed` | `http://<MERCURY_DOMAIN>/appium` kullanın (port 80, SSL kapalı). |
 | `<MERCURY_DOMAIN>:4723`'e bağlanılamıyor | 4723 yalnızca Mercury Mac'inde açıktır. `http://<MERCURY_DOMAIN>/appium` kullanın. |
 | `404` / bilinmeyen route | Path `/` veya `/wd/hub` değil, `/appium` olmalıdır. |
-| **Could not start Appium Inspector** ya da Inspector sekmesinde oturum yok | `~/.mercury-farm/mercury appium` çalıştırın; Mac'te `curl http://127.0.0.1:4723/appium/status` ve `~/.mercury-farm/appium/appium.log`'a bakın. iOS'ta imzalama ekibi kayıtlı olmalıdır. |
+| **Could not start Appium Inspector** (*Appium Inspector başlatılamadı*) ya da Inspector sekmesinde oturum yok | `~/.mercury-farm/mercury appium` çalıştırın; Mac'te `curl http://127.0.0.1:4723/appium/status` ve `~/.mercury-farm/appium/appium.log`'a bakın. iOS'ta imzalama ekibi kayıtlı olmalıdır. |
 | Android: *The device rejected the ADB key of the Appium host* veya *… did not become ready: error: device offline* | `~/.mercury-farm/mercury update` çalıştırın (Mercury ardından kendi Mac'inin anahtarına kendisi güvenir); `mercury status` `Mercury Mac ADB key: trusted for Appium` göstermelidir. |
 | Android: *Neither ANDROID_HOME nor ANDROID_SDK_ROOT environment variable was exported* | `~/.mercury-farm/mercury appium` çalıştırın; Java 17 ve SDK'yı kurar. |
 | Android (Xiaomi, Redmi, POCO): *Cannot start the 'io.appium.settings' application* | Cihazda **Geliştirici seçenekleri → USB üzerinden yükle** ve **USB hata ayıklama (Güvenlik ayarları)** seçeneklerini açın. |
-| Android: oturum başlarken *Device was disconnected* (v0.20.3 öncesi Mercury) | Mercury'yi güncelleyin; sonra Mac'te `adb devices`'taki eski `HOST:PORT` kayıtları için `adb disconnect` çalıştırın. |
+| Android: oturum başlarken **Device was disconnected** (*Cihazın bağlantısı kesildi*), v0.20.3 öncesi Mercury | Mercury'yi güncelleyin; sonra Mac'te `adb devices`'taki eski `HOST:PORT` kayıtları için `adb disconnect` çalıştırın. |
 | iOS: XCUITest başka bir WDA derlemeye çalışıyor | `appium:webDriverAgentUrl` ve `appium:useNewWDA: false` verin. |
 | Oturum bir süre sonra kapanıyor | `appium:newCommandTimeout`'u artırın; ayırmadaki `timeout`'u kontrol edin. |

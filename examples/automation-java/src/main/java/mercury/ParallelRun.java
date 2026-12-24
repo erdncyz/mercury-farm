@@ -57,6 +57,11 @@ public class ParallelRun {
                     System.out.printf("[%s] remoteConnectUrl: %s%n", serial, remote);
 
                     if ("ios".equals(env("MERCURY_TYPE", ""))) {
+                        // Mercury returns HOST:PORT, Appium needs http:// in front of it.
+                        // Mercury HOST:PORT döndürür, Appium başında http:// ister.
+                        if (!remote.startsWith("http://") && !remote.startsWith("https://")) {
+                            remote = "http://" + remote;
+                        }
                         System.out.printf("[%s] Appium capability: appium:webDriverAgentUrl = %s%n", serial, remote);
                     }
                     else {

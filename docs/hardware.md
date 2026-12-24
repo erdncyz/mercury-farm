@@ -24,6 +24,10 @@ USB hub quality and the device agents (ADB, WebDriverAgent).
 iOS needs macOS and Xcode. An iOS 27+ native stream uses about three quarters
 of one CPU core per watched device while its screen moves.
 
+Keep the Mac awake: in **System Settings → Energy** (on a MacBook **Battery →
+Options**), turn on the switch that prevents automatic sleeping when the display is
+off. While the Mac sleeps, nobody can reach Mercury.
+
 ### USB hubs
 
 Cheap or passive hubs are the most common cause of devices dropping.
@@ -61,14 +65,19 @@ WebDriverAgent).
 | **Mac mini M2 Pro / M4 Pro** (önerilen) | 10–20 cihaz |
 | Mac mini M2 / M4 | yaklaşık 10 cihaza kadar |
 
-iOS, macOS ve Xcode gerektirir. iOS 27+ yerel akışı, ekranı hareket ederken
-izlenen cihaz başına bir işlemci çekirdeğinin yaklaşık dörtte üçünü kullanır.
+iOS cihazlar için macOS ve Xcode gerekir. iOS 27+ yerel akışı, ekranı hareket
+ederken izlenen cihaz başına bir işlemci çekirdeğinin yaklaşık dörtte üçünü
+kullanır.
+
+Mac uyumamalıdır: **Sistem Ayarları → Enerji** bölümünde (MacBook'ta **Pil →
+Seçenekler**) ekran kapalıyken otomatik uykuyu engelleyen ayarı açın. Mac uyurken
+Mercury'ye kimse ulaşamaz.
 
 ### USB hub
 
 Ucuz veya pasif hub'lar cihaz düşmelerinin en sık nedenidir.
 
-- Port başına en az 20 W veren **harici güçlü hub** kullanın.
+- Port başına en az 20 W veren **güç destekli (harici beslemeli) hub** kullanın.
 - Hub başına **en fazla 7–8 cihaz** bağlayın; 20 cihazı 3 hub'a dağıtın.
 - Hub'ları doğrudan Mac'e takın; **hub'ları birbirine zincirlemeyin**.
 - **Kısa veri kablosu (yaklaşık 0,5 m)** kullanın.

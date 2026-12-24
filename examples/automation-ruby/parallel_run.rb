@@ -3,8 +3,8 @@
 # then release the group once.
 #
 # Usage:
-#   export MERCURY_BASE_URL=https://YOUR_DOMAIN
-#   export MERCURY_TOKEN=...            # From UI > Settings > Keys > Access Tokens
+#   export MERCURY_BASE_URL=http://YOUR_DOMAIN
+#   export MERCURY_TOKEN=...            # From UI > Settings > Keys > Access tokens
 #   export MERCURY_TYPE=android         # android | ios
 #   export MERCURY_AMOUNT=2             # how many devices? (non-admins: max 2)
 #   # To pick specific devices instead:
@@ -19,8 +19,8 @@
 # thread'de bağlan/test koştur, sonunda grubu tek seferde bırak.
 #
 # Çalıştırma:
-#   export MERCURY_BASE_URL=https://YOUR_DOMAIN
-#   export MERCURY_TOKEN=...            # UI > Settings > Keys > Access Tokens
+#   export MERCURY_BASE_URL=http://YOUR_DOMAIN
+#   export MERCURY_TOKEN=...            # UI > Settings > Keys > Access tokens
 #   export MERCURY_TYPE=android         # android | ios
 #   export MERCURY_AMOUNT=2             # kaç cihaz? (admin değilsen en fazla 2)
 #   # Belirli cihazlar istersen:
@@ -38,8 +38,8 @@ run_name = ENV.fetch('MERCURY_RUN', "parallel-run-#{Time.now.strftime('%Y%m%d-%H
 
 reservation = client.reserve(
   run: run_name,                                  # Run name shown on Builds page / Builds sayfasında görünen isim
-  run_url: ENV['CI_JOB_URL'],                     # Optional: clickable link on Builds / Opsiyonel: Builds'de tıklanabilir link
-  project: ENV['MERCURY_PROJECT'],                # Optional: groups runs on Builds / Opsiyonel: Builds'de koşumları gruplar
+  run_url: ENV['CI_JOB_URL'],                     # Optional: "Open CI run" button on Builds / Opsiyonel: Builds'de "Open CI run" düğmesi
+  project: ENV['MERCURY_PROJECT'],                # Optional: shown next to the owner on Builds / Opsiyonel: Builds'de sahibinin yanında görünür
   timeout: Integer(ENV.fetch('MERCURY_TIMEOUT', '900')), # Seconds / Saniye
   amount: Integer(ENV.fetch('MERCURY_AMOUNT', '2')),
   type: requested_type,                           # android | ios
@@ -62,6 +62,9 @@ begin
       puts "[#{serial}] remoteConnectUrl: #{remote}"
 
       if type == 'ios'
+        # Mercury returns HOST:PORT, Appium needs http:// in front of it.
+        # Mercury HOST:PORT döndürür, Appium başında http:// ister.
+        remote = "http://#{remote}" unless remote.start_with?('http://', 'https://')
         # iOS: capability for each Appium session:
         #   'appium:webDriverAgentUrl' => remote
         # iOS: her cihaz için Appium session'ında:
@@ -97,8 +100,8 @@ begin
   end
   raise "#{errors.length} devices had errors / cihazda hata oluştu" unless errors.empty?
 ensure
-  # Group released in one call; $! reports PASSED/FAILED on Builds.
-  # Grup tek çağrıyla bırakılır; $! Builds'de PASSED/FAILED rozeti olur.
+  # Group released in one call; $! makes the run "Passed" or "Failed" on Builds.
+  # Grup tek çağrıyla bırakılır; $! ile koşum Builds'de "Passed" ya da "Failed" olur.
   client.release(group_id, result: $! ? 'failed' : 'passed')
   puts "Released group: #{group_id} / Grup bırakıldı: #{group_id}"
 end
