@@ -63,7 +63,8 @@ Mercury Device Farm is a **device farm** platform that enables remote control of
 | **Clipboard Access** | Read and write text on Android and iOS device clipboards |
 | **Shell Access** | Remote ADB/shell command execution |
 | **Logcat Streaming** | Real-time Android logcat output monitoring |
-| **Tizen TV Support** | Samsung Smart TV support |
+| **Tizen TV Support** | Open, inspect and install apps on Samsung TVs, no live screen |
+| **LG TV and Roku Support** | Remote keys, typing, pictures and apps over the network |
 | **VNC Support** | Device connection via VNC |
 
 ---
@@ -140,7 +141,8 @@ Mercury Device Farm is a **device farm** platform that enables remote control of
 | **JWT** | jws | 3.2.2 | Token-based authorization |
 | **Device Communication** | @u4/adbkit | 5.1.7 | Android ADB protocol |
 | **iOS Automation** | WebDriverAgent (Appium) | 16.15.3 | iOS device control |
-| **Tizen** | appium-sdb | 1.0.1-beta | Samsung Tizen support |
+| **Tizen** | chrome-remote-interface | 0.34.0 | Inspecting Samsung TV apps; Samsung's `sdb` tool reaches the TV |
+| **LG TV, Roku** | SSAP (WebSocket), ECP (HTTP) | — | Remote control; LG apps are installed over `ssh` |
 | **USB (iOS)** | @irdk/usbmux | 0.2.2 | iOS USB multiplexing |
 | **Screen Capture** | minicap-prebuilt | 1.1.2 | Android screen capture |
 | **Touch Input** | minitouch-prebuilt | 1.3.0 | Android touch simulation |
@@ -230,6 +232,7 @@ All services use the same Docker image (launched with different `command`), simp
 │ device          │ Android device worker process               │
 │ ios-device      │ iOS device worker process                   │
 │ tizen-device    │ Tizen TV device support                     │
+│ tv-device       │ LG TV and Roku worker process               │
 │ vnc-device      │ VNC device support                          │
 ├─────────────────┼───────────────────────────────────────────┤
 │                   INFRASTRUCTURE SERVICES                   │
@@ -332,12 +335,23 @@ The `channel` field determines the message's target channel (a device, user, or 
 
 #### Change Streams
 
-MongoDB's **Change Stream** feature is used to monitor collection changes in real time. Collections are created with `ChangeStreamPreAndPostImages` enabled:
+MongoDB's **Change Stream** feature is used to monitor device changes in real time. Collections are created with `ChangeStreamPreAndPostImages` enabled. The groups engine watches `devices`: when a device moves to another group, it corrects the device lists of both groups.
 
-- **GroupChangeHandler** → Listens to group changes, broadcasts via ZMQ
-- **UserChangeHandler** → Listens to user changes, broadcasts via ZMQ
+- **GroupChangeHandler** → Called by the models when a group changes. Gives devices to the group or back, broadcasts via ZMQ
+- **UserChangeHandler** → Called by the models when a user changes, broadcasts via ZMQ
 
-This allows database changes to be automatically propagated to all connected clients.
+Both do nothing in a unit that did not hand its sockets to `db.connect({push, pushdev, channelRouter})`. The API, the websocket and the groups engine do.
+
+#### Groups
+
+A device is in two groups at once:
+
+| Field of the device | Meaning |
+|---|---|
+| `group.origin`, `group.originName` | The group that the device belongs to: `Common`, or one of class *Bookable* or *Standard* |
+| `group.id`, `group.name`, `group.owner`, … | The group that has the device right now: a booking while it runs, otherwise the same group. Its users see and use the device |
+
+A group of any other class (*Once*, *Hourly*, *Daily*, …) is a booking with one or more time windows. The scheduler in the API (`lib/db/handlers/group/scheduler.js`) gives it its devices when a window begins, and gives them back when it ends. `migrate`, which runs at every update, puts devices back where they belong.
 
 #### Model Layer
 
@@ -730,6 +744,12 @@ Heartbeat Flow:
                                             User notification
 ```
 
+What happens next:
+
+- **The device is heard again:** `DevicePresentMessage` also goes to the device worker, which tells who uses the device and who has booked it. The open page goes on by itself.
+- **After 10 minutes:** the device is deleted from the database, unless somebody gave it a name, a place, a note, a port or a group of its own.
+- **A deleted device is heard again:** the Processor sends `DeleteDevice` to its worker. The worker ends, and the provider registers the device anew.
+
 ---
 
 ## 7. Infrastructure and Deployment
@@ -838,11 +858,13 @@ MongoDB → MongoSetup (RS init) → Migrate (schema)
 |---------|-----------|-------------|
 | `DeviceIntroductionMessage` | Device → Processor | New device registration |
 | `DeviceIosIntroductionMessage` | iOS Device → Processor | iOS device registration |
-| `DevicePresentMessage` | Reaper → Broadcast | Device present |
+| `DevicePresentMessage` | Reaper → Broadcast, Device | Device present; the device answers with its user and booking |
 | `DeviceAbsentMessage` | Reaper → Broadcast | Device absent |
 | `DeviceReadyMessage` | Device → Broadcast | Device ready for use |
 | `DeviceStatusMessage` | Device → Broadcast | Status update |
-| `DeviceHeartbeatMessage` | Device → Reaper | Heartbeat signal |
+| `DeviceHeartbeatMessage` | Device → Reaper | Heartbeat signal; the provider sends it for a device without a worker |
+| `DeleteDevice` | Reaper → Processor | Delete a device that is long gone |
+| `DeleteDevice` | Processor → Device | The database does not know this device; register again |
 
 ### User & Group Messages
 
@@ -944,6 +966,7 @@ mercury-farm/
 │   │   ├── ios-device/              # iOS device
 │   │   │   └── plugins/             # WDA, screen, info plugins
 │   │   ├── tizen-device/            # Tizen TV device
+│   │   ├── tv-device/               # LG TV and Roku
 │   │   ├── vnc-device/              # VNC device
 │   │   ├── provider/                # Android device provider
 │   │   │   └── ProcessManager       # Worker process management
@@ -1013,7 +1036,7 @@ mercury-farm/
 │   └── WebDriverAgent.xcodeproj/    # Xcode project
 │
 ├── vendor/                          # Third-party tools
-│   ├── minirev/                     # Screen reverse tool
+│   ├── MercuryForward/              # Opens ports on Android devices
 │   └── STFService/                  # Android service APK
 │
 ├── scripts/                         # Deployment scripts

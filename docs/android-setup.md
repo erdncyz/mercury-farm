@@ -26,9 +26,32 @@ with `brew install --cask android-platform-tools`).
 
 ### Step 2 — Prepare an Android TV (optional)
 
-**Settings → Device Preferences → About**, select **Build** seven times, then
-**Developer options → USB debugging**. Connect it with USB and accept the key
-prompt as above.
+1. **Settings → Device Preferences → About** (newer TVs: **Settings → System →
+   About**), select **Build** seven times, then turn on **Developer options →
+   USB debugging**.
+2. Connect it with USB and accept the key prompt as above. If the cable stays,
+   nothing else is needed.
+
+To use the TV **without a cable**, put it on the same network as the Mac:
+
+1. Look up the TV's IP address in its network settings and give it a fixed one
+   in your router.
+2. With the USB cable still attached, run `adb tcpip 5555`
+   (`adb -s SERIAL tcpip 5555` when other devices are connected), then remove
+   the cable.
+3. Add the address to `~/.mercury-farm/config/variables.env`; separate several
+   with commas:
+
+   ```bash
+   MERCURY_ADB_NETWORK_DEVICES=192.168.1.50:5555
+   ```
+
+4. Run `~/.mercury-farm/mercury up`. Mercury connects to the TV and connects
+   again whenever it comes back. If the TV asks for the key again, accept it.
+
+If the TV stops answering after a restart, repeat `adb tcpip 5555`. TVs with
+Android 13 or later can use **Developer options → Wireless debugging** instead:
+pair once on the Mac with `adb pair`; such a TV needs no address in the settings.
 
 ### Step 3 — Verify
 
@@ -50,7 +73,13 @@ network (TCP 5037).
 
 Click **Use** on the device. The screen streams over H.264/WebRTC; you can tap,
 swipe, type, use the hardware buttons and drop an `.apk` on **App Upload** to
-install it.
+install it. An Android TV gets the arrow and OK keys of its remote below the
+screen.
+
+While you use a device, Mercury's own keyboard is the selected one, because what
+you type reaches the device through it. Beside a physical keyboard, which every
+emulator has, Android would not show it; Mercury therefore turns on Android's
+setting to show the on-screen keyboard there as well.
 
 ### Connect from your own machine with ADB
 
@@ -65,6 +94,22 @@ adb devices
 If your account has ADB keys under **Settings → Keys → ADB Keys**, add your
 machine's `~/.android/adbkey.pub` there first; Mercury rejects keys it does not
 know.
+
+### Reach a service on your computer
+
+**Advanced → Port forwarding** on the control page lets an app on the device
+reach a service on your computer, for example an API you are working on. With
+device port `8080`, target host `192.168.1.20` and target port `3000`, the app
+opens `http://localhost:8080` and gets the answer of `192.168.1.20:3000`.
+
+- Enter the IP address of your computer as the target host. `localhost` means
+  your computer, too, but Mercury cannot know its address when it runs in
+  Docker Desktop on a Mac.
+- The Mercury server makes the connection, so it has to be able to reach the
+  target. If nothing answers there, the page says so. Mercury's own services,
+  such as its database, cannot be reached this way.
+- The device port has to be 1024 or higher. All ports are closed when you stop
+  using the device.
 
 ### Android with Appium
 
@@ -117,9 +162,32 @@ ADB sunucusuyla konuşur; bu yüzden Mac'te `adb` gerekir
 
 ### Adım 2 — Android TV hazırla (isteğe bağlı)
 
-**Ayarlar → Cihaz Tercihleri → Hakkında**, **Yapım**'ı yedi kez seçin, sonra
-**Geliştirici seçenekleri → USB hata ayıklama**'yı açın. USB ile bağlayıp
-anahtar sorusunu yukarıdaki gibi onaylayın.
+1. **Ayarlar → Cihaz Tercihleri → Hakkında** (yeni TV'lerde **Ayarlar → Sistem →
+   Hakkında**), **Yapım**'ı yedi kez seçin, sonra **Geliştirici seçenekleri →
+   USB hata ayıklama**'yı açın.
+2. USB ile bağlayıp anahtar sorusunu yukarıdaki gibi onaylayın. Kablo takılı
+   kalacaksa başka bir şey gerekmez.
+
+TV'yi **kablosuz** kullanmak için Mac ile aynı ağa bağlayın:
+
+1. TV'nin IP adresini ağ ayarlarından öğrenin ve yönlendiricinizde ona sabit bir
+   adres verin.
+2. USB kablosu hâlâ takılıyken `adb tcpip 5555` çalıştırın (başka cihazlar da
+   bağlıysa `adb -s SERİ_NO tcpip 5555`), sonra kabloyu çıkarın.
+3. Adresi `~/.mercury-farm/config/variables.env` dosyasına ekleyin; birden
+   fazlaysa virgülle ayırın:
+
+   ```bash
+   MERCURY_ADB_NETWORK_DEVICES=192.168.1.50:5555
+   ```
+
+4. `~/.mercury-farm/mercury up` çalıştırın. Mercury TV'ye bağlanır ve TV her geri
+   geldiğinde yeniden bağlanır. TV anahtarı yeniden sorarsa onaylayın.
+
+TV yeniden başladıktan sonra yanıt vermezse `adb tcpip 5555`'i yineleyin. Android
+13 ve üstü TV'lerde bunun yerine **Geliştirici seçenekleri → Kablosuz hata
+ayıklama** kullanılabilir: Mac'te bir kez `adb pair` ile eşleştirin; böyle bir
+TV'nin adresini ayarlara yazmak gerekmez.
 
 ### Adım 3 — Doğrula
 
@@ -141,7 +209,13 @@ sunucusuna ulaşamıyordur. **Güvenilir bir ağda**
 
 Cihazda **Use**'a tıklayın. Ekran H.264/WebRTC ile gelir; dokunabilir,
 kaydırabilir, yazabilir, donanım tuşlarını kullanabilir ve **App Upload**'a bir
-`.apk` bırakarak kurabilirsiniz.
+`.apk` bırakarak kurabilirsiniz. Android TV'de kumandanın yön ve OK tuşları
+ekranın altındadır.
+
+Cihazı kullanırken Mercury'nin kendi klavyesi seçilidir, çünkü yazdıklarınız cihaza
+onun üzerinden ulaşır. Fiziksel klavye varken Android bu klavyeyi göstermez;
+emülatörlerde hep fiziksel klavye vardır. Bu yüzden Mercury, Android'in ekran
+klavyesini o durumda da gösteren ayarını açar.
 
 ### Kendi makinenden ADB ile bağlan
 
@@ -156,6 +230,23 @@ adb devices
 Hesabınızda **Settings → Keys → ADB Keys** altında ADB anahtarı varsa önce
 makinenizin `~/.android/adbkey.pub` dosyasını oraya ekleyin; Mercury tanımadığı
 anahtarları reddeder.
+
+### Bilgisayarındaki bir servise eriş
+
+Kontrol sayfasındaki **Advanced → Port forwarding**, cihazdaki bir uygulamanın
+bilgisayarınızdaki bir servise, örneğin üzerinde çalıştığınız bir API'ye
+ulaşmasını sağlar. Cihaz portu `8080`, hedef host `192.168.1.20` ve hedef port
+`3000` ise uygulama `http://localhost:8080` adresini açar ve
+`192.168.1.20:3000`'in cevabını alır.
+
+- Hedef host olarak bilgisayarınızın IP adresini yazın. `localhost` da sizin
+  bilgisayarınız demektir, ama Mercury Mac'te Docker Desktop içinde çalışırken
+  onun adresini bilemez.
+- Bağlantıyı Mercury sunucusu kurar; bu yüzden hedefe ulaşabilmesi gerekir.
+  Hedeften yanıt gelmezse sayfa bunu yazar. Mercury'nin veritabanı gibi kendi
+  servislerine bu yolla ulaşılamaz.
+- Cihaz portu 1024 veya daha büyük olmalıdır. Cihazı bıraktığınızda bütün
+  portlar kapanır.
 
 ### Appium ile Android
 

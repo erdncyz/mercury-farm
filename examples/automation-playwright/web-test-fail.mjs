@@ -16,9 +16,10 @@ const runName = process.env.MERCURY_RUN ||
 
 try {
     await withAndroidPage(runName, async ({page}) => {
-        // Step 1: navigate / Adım 1: sayfaya git
-        await page.goto('https://example.com')
-        console.log('Page opened / Sayfa açıldı: https://example.com')
+        // Step 1: open a page. For your own app: await page.goto('https://YOUR_APP')
+        // Adım 1: bir sayfa aç. Kendi uygulaman için: await page.goto('https://YOUR_APP')
+        await page.setContent('<h1>Mercury</h1>')
+        console.log('Page opened / Sayfa açıldı')
 
         // Step 2: wait for an element that does not exist — INTENTIONAL FAILURE.
         // Adım 2: olmayan bir element bekle — KASITLI HATA.

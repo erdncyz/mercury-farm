@@ -12,8 +12,7 @@
 // ÇOKLU (PARALEL) KOŞUM — N cihazı tek grupta ayır, hepsini eşzamanlı sür
 // (Promise.all), sonunda grubu tek seferde bırak.
 // Tekli koşum için: single-run.mjs · iOS için Appium örneklerine bak.
-import {execFileSync} from 'node:child_process'
-import {MercuryClient, envSerials} from './mercury-client.mjs'
+import {MercuryClient, adbConnect, envSerials} from './mercury-client.mjs'
 
 const client = new MercuryClient()
 const serials = envSerials()
@@ -31,6 +30,7 @@ const {groupId, devices} = await client.reserve({
 
 console.log(`Group ${groupId} — ${devices.length} devices: ${devices.map(d => d.serial).join(', ')}`)
 
+let passed = false
 try {
     const results = await Promise.allSettled(devices.map(async device => {
         const remote = await client.useDevice(device.serial)
@@ -38,7 +38,7 @@ try {
 
         // adb must connect on the machine where Playwright runs.
         // adb, Playwright'ın çalıştığı makinede bağlanmalı.
-        execFileSync('adb', ['connect', remote], {stdio: 'inherit'})
+        await adbConnect(remote)
 
         // ---- TESTS FOR THIS DEVICE / BU CİHAZIN TESTLERİ --------------------
         await new Promise(r => setTimeout(r, Number(process.env.MERCURY_HOLD_SECONDS || 30) * 1000))
@@ -53,8 +53,9 @@ try {
     if (errors.length > 0) {
         throw new Error(`${errors.length} devices had errors / cihazda hata oluştu`)
     }
+    passed = true
 }
 finally {
-    await client.release(groupId) // one call frees the whole group / tek çağrı tüm grubu bırakır
+    await client.release(groupId, passed) // one call frees the whole group / tek çağrı tüm grubu bırakır
     console.log(`Released group / Grup bırakıldı: ${groupId}`)
 }

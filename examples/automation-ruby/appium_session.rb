@@ -18,22 +18,24 @@ end
 
 # EN: adb connect must run on the machine where the Appium SERVER runs.
 #     Local Appium (default)   -> connect here.
-#     Central Appium (remote)  -> run it on the Appium host over SSH when
+#     Mercury's Appium (http://FARM_HOST/appium) -> it connects by itself.
+#     Another central Appium   -> run it on the Appium host over SSH when
 #     MERCURY_ADB_SSH=user@host is set; otherwise assume the Appium host is
 #     already connected and only warn.
 # TR: adb connect, Appium SERVER'ın çalıştığı makinede koşmalı.
 #     Lokal Appium (varsayılan) -> burada bağlan.
-#     Merkezi Appium (uzak)      -> MERCURY_ADB_SSH=user@host verildiyse
+#     Mercury'nin Appium'u (http://FARM_HOST/appium) -> kendisi bağlanır.
+#     Başka bir merkezi Appium   -> MERCURY_ADB_SSH=user@host verildiyse
 #     komut SSH ile Appium hostunda çalışır; verilmediyse bağlantının
 #     Appium hostunda hazır olduğu varsayılır ve sadece uyarı basar.
 def mercury_android_adb_connect(remote, appium_url)
   appium_host = URI(appium_url).host
+  return if URI(appium_url).path.start_with?('/appium')
+
   if ['127.0.0.1', 'localhost', '::1'].include?(appium_host)
-    system('adb', 'connect', remote) || raise('adb connect failed / başarısız')
+    MercuryClient.adb_connect(remote)
   elsif !ENV['MERCURY_ADB_SSH'].to_s.empty?
-    ssh_target = ENV['MERCURY_ADB_SSH']
-    system('ssh', ssh_target, "adb connect #{remote}") ||
-      raise("ssh #{ssh_target} 'adb connect #{remote}' failed / başarısız")
+    MercuryClient.adb_connect(remote, via: ['ssh', ENV['MERCURY_ADB_SSH']])
   else
     warn "[warn] APPIUM_URL uzak (#{appium_host}): 'adb connect #{remote}' Appium hostunda çalışmış olmalı. " \
          'Otomatik yaptırmak için MERCURY_ADB_SSH=user@host tanımla / must already be connected on the Appium host.'

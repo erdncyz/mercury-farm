@@ -40,7 +40,7 @@ pbxproj="WebDriverAgent.xcodeproj/project.pbxproj"
 patch_file="$SCRIPT_DIR/wda-screen-points.patch"
 patch_hash=""
 # Only patch the release whose gesture implementation we tested.
-if [ "$version" = "17.6.0" ]; then
+if [ "$version" = "17.7.0" ]; then
   patch_hash="$(shasum -a 256 "$patch_file" | cut -d' ' -f1)"
 fi
 

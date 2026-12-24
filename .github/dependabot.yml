@@ -31,12 +31,6 @@ updates:
           - "minor"
           - "patch"
     ignore:
-      # protobufjs v6+ removed loadProtoFile/Builder API used by the Android
-      # STFService wire protocol (lib/units/device/resources/service.js and
-      # plugins/service.js). Bumping past v5 silently breaks every Android
-      # device worker (stuck in "Preparing"). Keep pinned like upstream STF.
-      - dependency-name: "protobufjs"
-        versions: [">=6.0.0"]
       # express 6+ must be a deliberate migration; the 4->5 bump broke every
       # auth unit at startup (bare '*' routes, res.send(status)).
       - dependency-name: "express"

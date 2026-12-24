@@ -12,8 +12,8 @@ PLIST_PATH="$HOME/Library/LaunchAgents/${LABEL}.plist"
 USER_UID="$(id -u)"
 
 APPIUM_VERSION="4.1.0"
-XCUITEST_DRIVER_VERSION="13.11.1"
-UIAUTOMATOR2_DRIVER_VERSION="10.8.8"
+XCUITEST_DRIVER_VERSION="13.13.1"
+UIAUTOMATOR2_DRIVER_VERSION="10.12.0"
 INSPECTOR_PLUGIN_VERSION="2026.12.1"
 
 if [ "$(id -u)" -eq 0 ]; then
@@ -41,12 +41,15 @@ cd "$APPIUM_HOME"
 [ -f package.json ] || printf '{\n  "private": true\n}\n' > package.json
 
 # Appium registers the drivers and plugins listed in APPIUM_HOME/package.json.
-# --install-links copies Mercury's plugin, so later workspace changes need a rerun.
+# install-links copies Mercury's plugin, so later workspace changes need a rerun. As a
+# setting of this folder it also holds for "appium driver update": the plugin would become
+# a link there, which does not find Appium's packages, and no Android session would start.
+printf 'install-links=true\n' > .npmrc
 # npm keeps a copied plugin whose version did not change; drop it so every
 # release installs its own plugin code.
 rm -rf "$APPIUM_HOME/node_modules/mercury-appium-plugin"
 echo "Installing Appium ${APPIUM_VERSION} into $APPIUM_HOME..."
-npm install --save-exact --no-audit --no-fund --install-links \
+npm install --save-exact --no-audit --no-fund \
   "appium@${APPIUM_VERSION}" \
   "appium-xcuitest-driver@${XCUITEST_DRIVER_VERSION}" \
   "appium-uiautomator2-driver@${UIAUTOMATOR2_DRIVER_VERSION}" \
@@ -83,6 +86,10 @@ cat > "$PLIST_PATH" <<PLIST
   <true/>
   <key>ThrottleInterval</key>
   <integer>5</integer>
+  <!-- Without a type launchd runs the job below every app (priority 20 instead of 31): on a busy
+       Mac tests then run into their time limits. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
   <key>StandardOutPath</key>
   <string>${APPIUM_HOME}/appium.log</string>
   <key>StandardErrorPath</key>

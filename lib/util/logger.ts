@@ -21,9 +21,10 @@ const rootPath = decodeURIComponent(rootUrl.pathname)
 // Stored logs should not reveal where Mercury is installed.
 const withoutRoot = (text: string): string => text.replaceAll(rootUrl.href, '').replaceAll(rootPath, '')
 
+// internalError() logs for the API code that calls it, so that is the place to show.
 const findOrigin = (): string | undefined => {
     const frame = new Error().stack?.split('\n').slice(1)
-        .find(line => !line.includes(loggerUrl) && !line.includes('node:'))
+        .find(line => !line.includes(loggerUrl) && !line.includes('node:') && !line.includes('internalError ('))
     return frame && withoutRoot(frame).match(/([^\s(]+:\d+):\d+\)?$/)?.[1]
 }
 
@@ -248,6 +249,11 @@ const globalLogger = new Logger()
 
 const consoleLogger = createLogger('console')
 console.log = consoleLogger.info.bind(consoleLogger)
-console.error = consoleLogger.error.bind(consoleLogger)
+console.error = (...args: any[]) => {
+    // Node.js reports its own warnings here. They are notes for developers, no errors of the farm.
+    const warning = /^\(node:\d+\) (?:\[\w+\] )?(\w*Warning): /.exec(String(args[0]))
+    const level = !warning ? 'error' : warning[1] === 'DeprecationWarning' ? 'debug' : 'warn'
+    consoleLogger[level](...args as [any])
+}
 
 export default globalLogger

@@ -1,7 +1,8 @@
 import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
-import {JoinGroupByAdbFingerprintMessage} from '../../../wire/wire.js'
+import {AdbKeySeenMessage, JoinGroupByAdbFingerprintMessage} from '../../../wire/wire.js'
 import wireutil from '../../../wire/util.js'
+import {writeAdbKey} from '../../../util/adb-key.js'
 import lifecycle from '../../../util/lifecycle.js'
 import adb from '../support/adb.js'
 import connector, {DEVICE_TYPE} from '../../base-device/support/connector.js'
@@ -13,11 +14,11 @@ import urlformat from '../../base-device/support/urlformat.js'
 import identity from './util/identity.js'
 import data from './util/data.js'
 import type TcpUsbServer from '@u4/adbkit/dist/adb/tcpusb/server.d.ts'
+import {Adb} from '@u4/adbkit'
 import {AdbKeysUpdatedMessage} from '../../../wire/wire.js'
 
-interface Key {
-    fingerprint: string
-    comment: string
+type Key = Awaited<ReturnType<typeof Adb.util.parsePublicKey>> & {
+    verify(digest: string, signature: string): boolean
 }
 
 // The Mercury Mac's own Appium server connects to reserved devices with the Mac's
@@ -44,6 +45,46 @@ export default syrup.serial()
         const trustedKeys = trustedAdbKeys(options.trustedAdbKeys)
         let reserved = false
         const isTrusted = (key: Key) => reserved && trustedKeys.has(String(key.fingerprint).toLowerCase())
+        const isRegistered = (key: Key) => registeredKeys.has(key.fingerprint) || isTrusted(key)
+
+        // The bridge accepts the first signature of these keys. It asks every other computer for its key
+        // and calls auth, but adb takes that for a refusal and reports "failed to authenticate" at first.
+        const knownKeys: Key[] = []
+        const seenKeys = new Map<string, Key>()
+        const updateKnownKeys = () => {
+            knownKeys.splice(0, knownKeys.length, ...[...seenKeys.values()].filter(isRegistered))
+        }
+
+        // The signature of another key makes verify throw. The bridge would end that connection
+        // instead of asking for its key, and turn away everybody whose key is not known yet.
+        const remember = (key: Key) => seenKeys.set(key.fingerprint, {
+            ...key,
+            verify(digest, signature) {
+                try {
+                    return key.verify(digest, signature)
+                }
+                catch {
+                    return false
+                }
+            }
+        })
+
+        const learn = (key: Key) => {
+            if (seenKeys.has(key.fingerprint)) {
+                return
+            }
+            remember(key)
+            updateKnownKeys()
+            if (registeredKeys.has(key.fingerprint)) {
+                push.send([
+                    wireutil.global,
+                    wireutil.pack(AdbKeySeenMessage, {
+                        fingerprint: key.fingerprint,
+                        publicKey: writeAdbKey(key)
+                    })
+                ])
+            }
+        }
 
         const notify = async(key: Key) => {
             try {
@@ -81,7 +122,8 @@ export default syrup.serial()
                 // Rejoining via AutoGroupMessage can replace the automation
                 // group or its authentication policy on an ADB reconnect.
                 const auth = async(key: Key) => {
-                    if (registeredKeys.has(key.fingerprint) || isTrusted(key)) {
+                    if (isRegistered(key)) {
+                        learn(key)
                         return
                     }
                     pendingKey = key
@@ -92,7 +134,7 @@ export default syrup.serial()
                 }
 
                 let listening = false
-                const server = adb.createTcpUsbBridge(plugin.serial, {auth})
+                const server = adb.createTcpUsbBridge(plugin.serial, {auth, knownPublicKeys: knownKeys})
                     .once('listening', () => {
                         listening = true
                         log.info(`Listening on port ${plugin.port}`)
@@ -150,11 +192,21 @@ export default syrup.serial()
             }
         })
 
-        group.on('join', (_, keys) => {
+        group.on('join', async(_, keys, publicKeys = []) => {
             reserved = true
             registeredKeys = new Set(keys)
             pendingKey = null
             plugin.auth = key => !registeredKeys.size || registeredKeys.has(key.fingerprint)
+            updateKnownKeys()
+            for (const text of publicKeys) {
+                try {
+                    remember(await Adb.util.parsePublicKey(text) as Key)
+                }
+                catch (err: any) {
+                    log.warn('Ignoring an ADB key that cannot be read: %s', err?.message)
+                }
+            }
+            updateKnownKeys()
         })
 
         group.on('autojoin', (id, joined) => {
@@ -166,6 +218,7 @@ export default syrup.serial()
                 registeredKeys = new Set([id])
                 pendingKey = null
                 plugin.auth = key => registeredKeys.has(key.fingerprint)
+                updateKnownKeys()
             }
         })
 
@@ -181,6 +234,7 @@ export default syrup.serial()
         group.on('leave', () => {
             reserved = false
             registeredKeys.clear()
+            updateKnownKeys()
             pendingKey = null
             connector.stop()
             plugin.auth = (key) => false

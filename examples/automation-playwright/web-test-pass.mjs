@@ -1,6 +1,6 @@
 // ============================================================================
-// PASSING EXAMPLE TEST — opens Chrome on the reserved device, navigates to
-// example.com, verifies the heading, exits 0. Run flips to "Finished" on Builds.
+// PASSING EXAMPLE TEST — opens a page in Chrome on the reserved device, presses its
+// button, verifies the heading, exits 0. Run flips to "Finished" on Builds.
 //
 // Usage:
 //   npm install
@@ -8,7 +8,7 @@
 //   node web-test-pass.mjs
 //
 // ============================================================================
-// BAŞARILI ÖRNEK TEST — ayrılan cihazda Chrome'u açar, example.com'a gider,
+// BAŞARILI ÖRNEK TEST — ayrılan cihazda Chrome'da bir sayfa açar, düğmesine basar,
 // başlığı doğrular, exit 0 ile biter. Builds'de "Finished" olur.
 import {withAndroidPage} from './android-session.mjs'
 
@@ -16,13 +16,18 @@ const runName = process.env.MERCURY_RUN ||
     `web-pass-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`
 
 await withAndroidPage(runName, async ({page}) => {
-    // Step 1: navigate / Adım 1: sayfaya git
-    await page.goto('https://example.com')
-    console.log('Page opened / Sayfa açıldı: https://example.com')
+    // Step 1: open a page. For your own app: await page.goto('https://YOUR_APP')
+    // Adım 1: bir sayfa aç. Kendi uygulaman için: await page.goto('https://YOUR_APP')
+    await page.setContent(`
+        <h1>Mercury</h1>
+        <button onclick="document.querySelector('h1').textContent = 'Pressed / Basıldı'">Press / Bas</button>
+    `)
+    console.log('Page opened / Sayfa açıldı')
 
-    // Step 2: verify the heading / Adım 2: başlığı doğrula
-    const heading = await page.textContent('h1', {timeout: 15000})
-    if (!heading?.includes('Example Domain')) {
+    // Step 2: press the button, verify the heading / Adım 2: düğmeye bas, başlığı doğrula
+    await page.click('button')
+    const heading = await page.textContent('h1')
+    if (heading !== 'Pressed / Basıldı') {
         throw new Error(`Unexpected heading / Beklenmeyen başlık: ${heading}`)
     }
     console.log(`Heading verified / Başlık doğrulandı: "${heading}"`)

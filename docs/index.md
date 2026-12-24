@@ -11,7 +11,7 @@
 | Guide | What is inside |
 |---|---|
 | [Installation](./getting-started.md) | Prerequisites, install, start, verify, log in, `mercury` commands |
-| [Sign-in methods](./authentication.md) | Mock login or your company LDAP directory, `mercury auth` |
+| [Sign-in methods](./authentication.md) | Mock login, your company LDAP directory or SAML single sign-on, `mercury auth` |
 | [Update and roll back](./update.md) | Update to the latest release, what it changes, install an exact version |
 | [Troubleshooting](./troubleshooting.md) | Error messages and fixes for Docker, iOS, Android, Appium and updates |
 
@@ -20,10 +20,12 @@
 | Guide | What is inside |
 |---|---|
 | [iOS devices](./ios-setup.md) | iOS 27+ vs. older devices, device preparation, WDA signing, tunnel, simulators, app install |
-| [Android devices](./android-setup.md) | USB debugging, Android TV, ADB keys, Android SDK for Appium |
+| [Apple TV](./apple-tv.md) | Pairing over the network, tvOS 27+ and older, remote and typing (experimental) |
+| [Android devices](./android-setup.md) | USB debugging, Android TV over USB or the network, ADB keys, Android SDK for Appium |
 | [Hardware and network](./hardware.md) | Mac models, USB hubs, cables, network |
 | [Screen streaming](./streaming.md) | How each device streams, quality settings, WebRTC ports |
-| [Smart TV (Tizen)](./smart-tv-tizen.md) | Samsung Tizen TVs |
+| [Samsung TV](./smart-tv-tizen.md) | Opening, inspecting and installing apps over the network, no live screen (experimental) |
+| [LG TV and Roku](./lg-roku.md) | Picture, remote, typing and apps over the network, developer mode for installing (experimental) |
 | [ESP32 touch](./esp32.md) | Optional ESP32 HID touch for iOS |
 
 ### Testing and automation
@@ -54,7 +56,7 @@
 | Rehber | İçerik |
 |---|---|
 | [Kurulum](./getting-started.md#türkçe) | Gereksinimler, kurulum, başlatma, doğrulama, giriş, `mercury` komutları |
-| [Giriş yöntemleri](./authentication.md#türkçe) | Mock giriş veya şirketinizin LDAP dizini, `mercury auth` |
+| [Giriş yöntemleri](./authentication.md#türkçe) | Mock giriş, şirketinizin LDAP dizini veya SAML ile tek oturum açma, `mercury auth` |
 | [Güncelleme ve geri dönüş](./update.md#türkçe) | En son sürüme güncelleme, neleri değiştirdiği, belirli sürümü kurma |
 | [Sorun giderme](./troubleshooting.md#türkçe) | Docker, iOS, Android, Appium ve güncelleme hataları ve çözümleri |
 
@@ -63,10 +65,12 @@
 | Rehber | İçerik |
 |---|---|
 | [iOS cihazlar](./ios-setup.md#türkçe) | iOS 27+ ve eski cihazlar, cihaz hazırlığı, WDA imzalama, tünel, simülatörler, uygulama yükleme |
-| [Android cihazlar](./android-setup.md#türkçe) | USB hata ayıklama, Android TV, ADB anahtarları, Appium için Android SDK |
+| [Apple TV](./apple-tv.md#türkçe) | Ağ üzerinden eşleştirme, tvOS 27+ ve eski sürümler, kumanda ve yazma (deneysel) |
+| [Android cihazlar](./android-setup.md#türkçe) | USB hata ayıklama, USB veya ağ üzerinden Android TV, ADB anahtarları, Appium için Android SDK |
 | [Donanım ve ağ](./hardware.md#türkçe) | Mac modelleri, USB hub'lar, kablolar, ağ |
 | [Görüntü akışı](./streaming.md#türkçe) | Cihazların yayın yöntemi, kalite ayarları, WebRTC portları |
-| [Smart TV (Tizen)](./smart-tv-tizen.md) | Samsung Tizen TV'ler |
+| [Samsung TV](./smart-tv-tizen.md#türkçe) | Ağ üzerinden uygulama açma, inceleme ve yükleme, canlı ekran yok (deneysel) |
+| [LG TV ve Roku](./lg-roku.md#türkçe) | Ağ üzerinden görüntü, kumanda, yazma ve uygulamalar, yükleme için geliştirici modu (deneysel) |
 | [ESP32 dokunma](./esp32.md) | iOS için isteğe bağlı ESP32 HID dokunma |
 
 ### Test ve otomasyon

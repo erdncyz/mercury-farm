@@ -9,8 +9,12 @@ interface Channel {
     timeout: number;
     alias?: string;
     lastActivity: number;
+    heldUntil: number;
     timer: NodeJS.Timeout | null;
 }
+
+/** A channel that stays until it is unregistered. */
+const NO_TIMEOUT = 1
 
 class ChannelManager extends EventEmitter {
     private channels: Record<string, Channel>
@@ -25,6 +29,7 @@ class ChannelManager extends EventEmitter {
             timeout: options.timeout,
             alias: options.alias,
             lastActivity: Date.now(),
+            heldUntil: 0,
             timer: null,
         }
 
@@ -64,9 +69,26 @@ class ChannelManager extends EventEmitter {
         }
     }
 
-    updateTimeout(id: string, timeout: number): void {
+    /** Keeps the channel for this long from now, however idle it is. 0 lets only its timeout count again. */
+    hold(id: string, duration: number): void {
         const channel = this.channels[id]
         if (channel) {
+            channel.heldUntil = Date.now() + duration
+            if (channel.timer) {
+                clearTimeout(channel.timer)
+            }
+            this.check(id)
+        }
+    }
+
+    /** For how long the channel is still held. */
+    getHold(id: string): number {
+        return Math.max(0, (this.channels[id]?.heldUntil || 0) - Date.now())
+    }
+
+    updateTimeout(id: string, timeout: number): void {
+        const channel = this.channels[id]
+        if (channel && channel.timeout !== NO_TIMEOUT) {
             channel.timeout += timeout
         }
     }
@@ -82,18 +104,21 @@ class ChannelManager extends EventEmitter {
             return
         }
 
-        const inactivePeriod = Date.now() - channel.lastActivity
+        if (channel.timeout === NO_TIMEOUT) {
+            return
+        }
 
-        if (inactivePeriod >= channel.timeout) {
+        const left = Math.max(channel.lastActivity + channel.timeout, channel.heldUntil) - Date.now()
+
+        if (left <= 0) {
             this.unregister(id)
             this.emit('timeout', id)
         }
-        else if (channel.timeout > 1) {
-            // 1 is infinity timeout
+        else {
             const max32Int = 2147483647 // prevent timeout > Int32
             channel.timer = setTimeout(
                 () => this.check(id),
-                Math.min(channel.timeout - inactivePeriod, max32Int)
+                Math.min(left, max32Int)
             )
         }
     }

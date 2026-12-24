@@ -352,8 +352,8 @@ paths:
             Unexpected Error:
               * 400: Bad Request => group is not transient
               * 401: Unauthorized => bad credentials
-              * 403: Forbidden => quota is reached
-              * 404: Not Found => unknown group or devices
+              * 403: Forbidden => quota is reached, or you may not change this group
+              * 404: Not Found => unknown group, or devices that its owner may not book
               * 500: Internal Server Error
               * 503: Service Unavailable => server too busy or a lock on a resource is pending
           content:
@@ -1147,7 +1147,7 @@ paths:
           description: |
             Unexpected Error:
               * 401: Unauthorized => bad credentials
-              * 403: Forbidden => user doesnt have admin privilege
+              * 403: Forbidden => user doesnt have admin privilege, or it is your own admin privilege
               * 500: Internal Server Error
           content:
             application/json:
@@ -1208,10 +1208,11 @@ paths:
             type: string
         - name: name
           in: query
-          description: User name
+          description: User name, not blank
           required: true
           schema:
             type: string
+            pattern: '\S'
       responses:
         "201":
           description: User information
@@ -3047,7 +3048,7 @@ paths:
       tags:
         - devices
       summary: Book a device for a specified duration
-      description: Books a device for the authenticated user for a given duration in minutes. During the booking period, other users cannot use the device.
+      description: Books a device for the authenticated user for a given duration in minutes. Until then the device stays with this user, also while nobody touches it, and other users cannot use it.
       operationId: bookDevice
       parameters:
         - name: serial
@@ -3067,10 +3068,10 @@ paths:
               type: object
               properties:
                 duration:
-                  type: integer
+                  type: number
                   minimum: 1
                   maximum: 1440
-                  description: Booking duration in minutes (max 24 hours)
+                  description: Booking duration in minutes (max 24 hours). Parts of a minute count too.
                   example: 60
       responses:
         "200":
@@ -3089,7 +3090,7 @@ paths:
                   bookedBy:
                     type: string
                   duration:
-                    type: integer
+                    type: number
                   bookedUntil:
                     type: string
                     format: date-time
@@ -3121,6 +3122,7 @@ paths:
               * 401: Unauthorized => bad credentials
               * 404: Not Found => unknown device
               * 500: Internal Server Error
+              * 504: Gateway Timeout => device is not responding
           content:
             application/json:
               schema:
@@ -3129,7 +3131,7 @@ paths:
       tags:
         - devices
       summary: Release a device booking
-      description: Releases the booking on a device. Only the user who booked the device can release it.
+      description: Releases the booking on a device. Only the user who booked the device can release it. A device that this user still has open stays with them.
       operationId: releaseBooking
       parameters:
         - name: serial
@@ -3164,6 +3166,7 @@ paths:
               * 401: Unauthorized => bad credentials
               * 404: Not Found => unknown device
               * 500: Internal Server Error
+              * 504: Gateway Timeout => device is not responding
           content:
             application/json:
               schema:
@@ -3342,7 +3345,7 @@ paths:
             type: string
         - name: type
           in: query
-          description: device type (android or ios)
+          description: device type (android, ios, tvos, webos or roku)
           schema:
             type: string
         - name: version
@@ -3407,7 +3410,7 @@ paths:
               - failed
       responses:
         "200":
-          description: Group created for run
+          description: The devices are free again
           content:
             application/json:
               schema:
@@ -3416,7 +3419,7 @@ paths:
           description: |
             Unexpected Error:
               * 401: Unauthorized => bad credentials
-              * 404: Not Found => unknown data
+              * 404: Not Found => unknown run, or all of the runs are over
               * 500: Internal Server Error
           content:
             application/json:
@@ -3428,7 +3431,7 @@ paths:
       tags:
         - autotests
       summary: Add devices for autotests group
-      description: Filter and add devices to autotests group
+      description: Filter and add devices to autotests group; amount or serials is required
       operationId: addDevices
       parameters:
         - name: id
@@ -3470,7 +3473,7 @@ paths:
             type: string
         - name: type
           in: query
-          description: device type (android or ios)
+          description: device type (android, ios, tvos, webos or roku)
           schema:
             type: string
         - name: version
@@ -3501,8 +3504,8 @@ paths:
     post:
       tags:
         - autotests
-      summary: install apk on device by serial
-      description: Installing apk to device from url
+      summary: Install an app on a device
+      description: Installs an app on a device that the caller uses or has reserved, and answers when the device is done
       operationId: installOnDevice
       parameters:
         - name: serial
@@ -3512,7 +3515,7 @@ paths:
           schema:
             type: string
       requestBody:
-        description: List of flags for adb install
+        description: Where the app is, and flags for adb install
         content:
           application/json:
             schema:
@@ -3523,14 +3526,15 @@ paths:
         required: true
       responses:
         "200":
-          description: Remote Connect User Device Request Status
+          description: The app is installed
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RemoteConnectUserDeviceResponse'
+                $ref: '#/components/schemas/DefaultResponse'
         default:
           description: |
             Unexpected Error:
+              * 400: Bad Request => no web address, or the device could not install the app
               * 401: Unauthorized => bad credentials
               * 403: Forbidden => device is not controlled by the user
               * 404: Not Found => unknown device
@@ -4568,6 +4572,10 @@ components:
           nullable: true
         status:
           type: integer
+        statusReason:
+          type: string
+          nullable: true
+          description: What somebody has to solve before an Apple device gets ready (unregistered, signing, developerMode, build, start, locked, untrusted or passcode)
         statusChangedAt:
           type: string
           format: date-time
@@ -4846,6 +4854,9 @@ components:
                 foldable:
                     type: boolean
                     description: A simulator with poses (iPhone Duo) that can be closed, partially opened or opened
+                tv:
+                    type: boolean
+                    description: A TV (Android TV, Google TV, Fire TV, Apple TV, Samsung TV, LG TV or Roku), driven with a remote
     ConflictsResponse:
       required:
       - conflicts
@@ -5018,6 +5029,9 @@ components:
                     type: string
                 title:
                     type: string
+                publicKey:
+                    type: string
+                    description: The key itself. Missing as long as Mercury knows only its fingerprint.
         settings:
           type: object
           properties:
@@ -5406,7 +5420,7 @@ components:
       type: object
       properties:
         name:
-          pattern: "^[0-9a-zA-Z-_./: ]{1,50}$"
+          pattern: '^(?=.*\S)[\p{L}\p{M}\p{N}\-_./: ]{1,50}$'
           type: string
           description: Group Name; default value => generated at runtime
         startTime:
@@ -5522,5 +5536,6 @@ components:
             type: string
         url:
           type: string
-      description: List of flags for adb install
+          description: Address of an upload to Mercury, or any http(s) address that the machine of the device can open
+      description: Where the app is, and flags for adb install
 x-original-swagger-version: "2.0"

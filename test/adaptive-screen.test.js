@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import test from 'node:test'
-import {StreamQuality, encoderOptions, fastest, monitorScreen} from '../lib/units/device/plugins/screen/adaptive.js'
+import {
+    AUTO_QUALITY, StreamQuality, encoderOptions, fastest, jpegQuality, monitorScreen, profiles
+} from '../lib/units/device/plugins/screen/adaptive.js'
 import Transport from '../lib/units/device/plugins/screen/webrtc.js'
 
 test('ignores spikes, reduces promptly, then climbs two tiers per stable window', () => {
@@ -36,6 +38,23 @@ test('packet loss and queued video independently constrain the stream', () => {
     assert.equal(low.maxSize, 480)
     assert.equal(low.nativeFrameRate, 10)
     assert.equal(encoderOptions(base, fastest).frameRate, 30)
+})
+
+test('the chosen quality changes size and bitrate, and a weak connection still lowers them', () => {
+    const base = {maxSize: 1280, bitrate: 1500000}
+    const chosen = (level, quality) => {
+        const {maxSize, bitrate} = encoderOptions(base, level, quality)
+        return [maxSize, bitrate]
+    }
+    assert.deepEqual(chosen(fastest), [1280, 1500000])
+    assert.deepEqual(chosen(fastest, AUTO_QUALITY), [1280, 1500000])
+    assert.deepEqual(chosen(fastest, 10), [800, 750000])
+    assert.deepEqual(chosen(fastest, 40), [1600, 3000000])
+    assert.deepEqual(chosen(fastest, 80), [2560, 6000000])
+    assert.deepEqual(chosen(1, 80), [640, 600000])
+
+    const jpeg = quality => [fastest, 0].map(level => jpegQuality(profiles[level], quality))
+    assert.deepEqual([AUTO_QUALITY, 10, 80].map(jpeg), [[45, 12], [10, 10], [80, 12]])
 })
 
 test('probes ignore unrelated heartbeat replies and stop on disconnect', t => {
@@ -118,6 +137,58 @@ test('a stalled replacement leaves the active stream running and late packets ar
     captures[1].emit('packet', {keyframe: true, data: Buffer.from('late')})
     assert.equal(transport.capture, captures[0])
     assert.equal(transport.lastConfig, null)
+    await transport.close()
+})
+
+test('a chosen quality starts a new encoder, and one that stays silent is given up', async t => {
+    t.mock.timers.enable({apis: ['setTimeout', 'Date']})
+    const captures = []
+    class Capture extends EventEmitter {
+        constructor(options) {
+            super()
+            this.options = options
+        }
+        async start() {
+            captures.push(this)
+            return {width: 640, height: 960}
+        }
+        stop() {
+            this.stopped = true
+        }
+        show() {
+            this.emit('packet', {config: true, data: Buffer.from('config')})
+            this.emit('packet', {keyframe: true, data: Buffer.from('frame')})
+        }
+    }
+    const transport = new Transport({serial: 'test'}, {H264Capture: Capture})
+    const ws = {}
+    transport.webSocketClients.set('a', ws)
+    transport.quality.set(ws, {level: fastest})
+
+    // A choice made before the first picture counts from the start.
+    transport.changeQuality(10)
+    await transport.ensureCapture()
+    assert.equal(captures[0].options.maxSize, 800)
+
+    transport.changeQuality(80)
+    await Promise.resolve()
+    assert.equal(captures[1].options.maxSize, 2560)
+    assert.equal(transport.capture, captures[0], 'the old picture stays until the new one is there')
+    captures[1].show()
+    assert.equal(transport.capture, captures[1])
+    assert.equal(captures[0].stopped, true)
+
+    transport.changeQuality(40)
+    await Promise.resolve()
+    assert.equal(captures[2].options.maxSize, 1600)
+    t.mock.timers.tick(4000)
+    for (let second = 0; second < 10; second++) {
+        t.mock.timers.tick(1000)
+        transport.adjustEncoder()
+        await Promise.resolve()
+    }
+    assert.equal(captures.length, 3)
+    assert.equal(transport.capture, captures[1])
     await transport.close()
 })
 

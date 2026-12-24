@@ -1,6 +1,6 @@
 # Mercury Playwright Automation Examples / Örnekleri
 
-Node.js 18+ · tek bağımlılık `playwright`. Rezervasyon istemcisi bağımlılıksızdır (global `fetch`).
+Node.js 20+ · tek bağımlılık `playwright`. Rezervasyon istemcisi bağımlılıksızdır (global `fetch`).
 Ruby eşleniği / Ruby counterpart: [examples/automation-ruby](../automation-ruby/README.md) ·
 Detaylı API dokümanı / Full API docs: [docs/automation-api.md](../../docs/automation-api.md)
 
@@ -17,7 +17,7 @@ Detaylı API dokümanı / Full API docs: [docs/automation-api.md](../../docs/aut
 | [single-run.mjs](./single-run.mjs) | **Tekli koşum** — 1 cihaz ayır, adb connect, test koştur, bırak |
 | [parallel-run.mjs](./parallel-run.mjs) | **Çoklu (paralel) koşum** — N cihazı tek grupta ayır, `Promise.all` ile paralel koştur |
 | [android-session.mjs](./android-session.mjs) | Örnek testler için yardımcı: ayır + Playwright'ı cihaza bağla + her durumda bırak |
-| [web-test-pass.mjs](./web-test-pass.mjs) | **✅ Başarılı senaryo** — cihazda Chrome aç, example.com'u doğrula, PASS |
+| [web-test-pass.mjs](./web-test-pass.mjs) | **✅ Başarılı senaryo** — cihazda Chrome'da sayfa aç, düğmesine bas, sonucu doğrula, PASS |
 | [web-test-fail.mjs](./web-test-fail.mjs) | **❌ Başarısız senaryo** — olmayan elementi bekler, exit 1; cihaz yine bırakılır |
 
 ## Hızlı başlangıç / Quick start
@@ -35,7 +35,7 @@ MERCURY_AMOUNT=2 node parallel-run.mjs        # çoklu koşum / parallel run
 ## Örnek test senaryoları / Example test scenarios
 
 ```bash
-node web-test-pass.mjs    # ✅ Chrome → example.com → başlığı doğrula → PASS (exit 0)
+node web-test-pass.mjs    # ✅ Chrome → sayfa → düğmeye bas → başlığı doğrula → PASS (exit 0)
 node web-test-fail.mjs    # ❌ olmayan element → timeout → FAIL (exit 1, cihaz yine bırakılır)
 ```
 

@@ -1,0 +1,148 @@
+<!doctype html>
+<!--
+  nginx.conf answers with this page while Mercury starts or is being updated and its services are away.
+  It has to work without them, so everything it needs is in this file.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mercury Device Farm</title>
+    <style>
+      /* The colors of ui/src/styles/tokens.css. */
+      :root {
+        --bg: #0a0c10;
+        --ring: #1e232d;
+        --text: #eef1f6;
+        --text-2: #a9b1be;
+        --accent: #3ee6c4;
+
+        color-scheme: dark;
+      }
+
+      :root[data-theme='light'] {
+        --bg: #f3f5f8;
+        --ring: #dde2ea;
+        --text: #0e1219;
+        --text-2: #434c5b;
+        --accent: #0c9d84;
+
+        color-scheme: light;
+      }
+
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        margin: 0;
+        font: 14px/1.5 system-ui, sans-serif;
+        color: var(--text-2);
+        background: var(--bg);
+      }
+
+      main {
+        max-width: 420px;
+        padding: 24px;
+        text-align: center;
+      }
+
+      .ring {
+        width: 34px;
+        height: 34px;
+        margin: 0 auto 20px;
+        border: 3px solid var(--ring);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 20px;
+        color: var(--text);
+      }
+
+      p {
+        margin: 0 0 12px;
+      }
+
+      code {
+        color: var(--text);
+        white-space: nowrap;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main role="status">
+      <div class="ring" aria-hidden="true"></div>
+      <h1 id="title">Mercury is starting…</h1>
+      <p id="text">This page opens by itself as soon as Mercury is ready.</p>
+      <p id="late" hidden>This takes longer than usual. On the computer that runs Mercury, <code>~/.mercury-farm/mercury status</code> shows which service is missing.</p>
+    </main>
+    <script>
+      const LOOK_EVERY_MS = 2000
+      const LATE_AFTER_MS = 120000
+      const TURKISH = {
+        title: 'Mercury başlıyor…',
+        text: 'Mercury hazır olunca bu sayfa kendiliğinden açılacak.',
+        late: 'Bu, her zamankinden uzun sürüyor. Hangi servisin eksik olduğunu, Mercury\'nin çalıştığı bilgisayarda <code>~/.mercury-farm/mercury status</code> gösterir.'
+      }
+
+      const element = id => document.getElementById(id)
+
+      const stored = key => {
+        try {
+          return localStorage.getItem(key)
+        }
+        catch {
+          return null
+        }
+      }
+
+      // The language and the theme somebody chose in Mercury.
+      const theme = stored('theme')
+      const isLight = theme === 'light' || (theme !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches)
+
+      document.documentElement.dataset.theme = isLight ? 'light' : 'dark'
+      if ((stored('i18nextLng') || navigator.language).startsWith('tr')) {
+        document.documentElement.lang = 'tr'
+        Object.entries(TURKISH).forEach(([id, text]) => {
+          element(id).innerHTML = text
+        })
+      }
+
+      // The three answers nginx gives itself for a service that is away.
+      const isUp = async address => {
+        try {
+          const {status} = await fetch(address, {cache: 'no-store', redirect: 'manual'})
+          return ![502, 503, 504].includes(status)
+        }
+        catch {
+          return false
+        }
+      }
+
+      // The page, its data and the sign-in come from three services, and they do not start at the same moment.
+      const look = async() => {
+        const up = await Promise.all(['/', '/api/', '/auth/'].map(isUp))
+        if (up.every(Boolean)) {
+          location.reload()
+        }
+        else {
+          setTimeout(look, LOOK_EVERY_MS)
+        }
+      }
+
+      setTimeout(look, LOOK_EVERY_MS)
+      setTimeout(() => {
+        element('late').hidden = false
+      }, LATE_AFTER_MS)
+    </script>
+  </body>
+</html>

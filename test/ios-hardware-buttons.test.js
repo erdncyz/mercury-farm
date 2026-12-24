@@ -10,6 +10,7 @@ function fakeService(events, {failPress = false} = {}) {
                 const id = ++opened
                 events.push(['open', serial, id])
                 return {
+                    sendButton: async({state}) => events.push(['connect', state, id]),
                     pressButton: async name => {
                         events.push(['press', name, id])
                         if (failPress) {
@@ -30,7 +31,8 @@ test('one warmed HID session serves every press', async() => {
     buttons.warm()
     await buttons.press('home')
     await buttons.press('home')
-    assert.deepEqual(events, [['open', 'udid', 1], ['press', 'home', 1], ['press', 'home', 1]])
+    // The library connects with the first message: a key let go, not a press that would be lost.
+    assert.deepEqual(events, [['open', 'udid', 1], ['connect', 'up', 1], ['press', 'home', 1], ['press', 'home', 1]])
     buttons.close()
     await new Promise(resolve => setImmediate(resolve))
     assert.deepEqual(events.at(-1), ['close', 1])

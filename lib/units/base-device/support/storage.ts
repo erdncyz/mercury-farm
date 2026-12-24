@@ -17,7 +17,8 @@ interface StorageOptions {
 }
 
 interface FileMetadata {
-    jwt: string
+    // The storage only accepts a known user, so every caller has to pass this on
+    jwt: string | undefined
     filename?: string
     contentType?: string
     [key: string]: any
@@ -38,6 +39,10 @@ interface UploadOptions {
     headers?: Record<string, string>
 }
 
+// How long an upload may stand still. nginx saves the whole body before it passes
+// it on, so a large file leaves the connection quiet for a while.
+const UPLOAD_IDLE_TIMEOUT = 2 * 60 * 1000
+
 function uploadFile(
     options: UploadOptions,
     stream: Readable,
@@ -55,6 +60,7 @@ function uploadFile(
             port: parsedUrl.port,
             path: parsedUrl.pathname + parsedUrl.search,
             method: 'POST',
+            timeout: UPLOAD_IDLE_TIMEOUT,
             headers: {
                 ...options.headers,
                 ...form.getHeaders()
@@ -75,10 +81,23 @@ function uploadFile(
                     body
                 })
             })
+
+            res.on('error', reject)
         })
 
-        req.on('error', (err) => {
-            reject(err)
+        req.on('error', (err: NodeJS.ErrnoException) => {
+            // A refused "localhost" fails on IPv4 and IPv6 at once, without a message
+            reject(err.message ? err : new Error('connect ' + err.code))
+        })
+
+        req.on('timeout', () => {
+            req.destroy(new Error('Storage upload stood still for too long'))
+        })
+
+        // The device can stop halfway through a file. Nobody listening to that
+        // would end the whole device process.
+        form.on('error', (err) => {
+            req.destroy(err)
         })
 
         form.pipe(req)
@@ -119,6 +138,9 @@ export default syrup.serial()
                     }
                     log.error('Upload to %s failed: %s', uploadUrl, err.stack)
                     throw err
+                } finally {
+                    // An upload that failed leaves its file or device connection open
+                    stream.destroy()
                 }
             },
 
@@ -126,19 +148,26 @@ export default syrup.serial()
                 plugin.store(type, createReadStream(path), meta),
 
             get: async (href: string, channel: string, jwt: string): Promise<Readable> => {
-                const apkUrl = url.resolve(options.storageUrl, href)
-                const res = await fetch(apkUrl, {
+                const address = new URL(href, options.storageUrl)
+
+                // An app can come from any server. The user's token is only for Mercury's own storage.
+                const own = address.origin === new URL(options.storageUrl).origin
+                const res = await fetch(address, own ? {
                     headers: {
                         channel,
                         Authorization: `Bearer ${jwt}`,
                         device: options.serial
                     }
+                } : {}).catch((err: any) => {
+                    // The error itself only says "fetch failed"
+                    throw Error(`Could not download file. ${err.cause?.message || err.cause?.code || err.message}`)
                 })
 
-                log.info('Reading %s returned: %s', apkUrl, res.status)
+                log.info('Reading %s returned: %s', address, res.status)
 
                 if (res.status >= 300) {
-                    throw Error(`Could not download file. Server returned status = ${res.status}, ${await res.text()}`)
+                    const text = (await res.text()).slice(0, 200)
+                    throw Error(`Could not download file. Server returned status = ${res.status}, ${text}`)
                 }
                 if (res.body === null) {
                     throw Error(`Could not download file. Server returned no body and status = ${res.status}`)

@@ -11,6 +11,7 @@ import srv from '../../util/srv.js'
 import * as zmqutil from '../../util/zmqutil.js'
 import UserModel from '../../db/models/user/index.js'
 import DeviceModel from '../../db/models/device/index.js'
+import GroupModel from '../../db/models/group/index.js'
 import BuildModel from '../../db/models/build/index.js'
 import UsageModel from '../../db/models/usage/index.js'
 import {
@@ -23,7 +24,6 @@ import {
     TransactionProgressMessage,
     TransactionDoneMessage,
     TransactionTreeMessage,
-    InstallResultMessage,
     DeviceLogcatEntryMessage,
     TemporarilyUnavailableMessage,
     UpdateRemoteConnectUrl,
@@ -35,11 +35,13 @@ import {
     DeviceStatusMessage,
     DeviceReadyMessage,
     JoinGroupByAdbFingerprintMessage,
+    AdbKeySeenMessage,
     JoinGroupByVncAuthResponseMessage,
     ConnectStartedMessage,
     ConnectStoppedMessage,
     JoinGroupMessage,
     LeaveGroupMessage,
+    DeviceBookedMessage,
     DeviceIdentityMessage,
     AirplaneModeEvent,
     BatteryEvent,
@@ -122,6 +124,10 @@ export default db.ensureConnectivity(async(options: Options) => {
         (channel: string, _: any, data: any) =>
             appDealer.send([channel, data])
 
+    // It hears nothing but what comes back from here. One that does not know that a device has said
+    // goodbye reports it lost half a minute later, when it may be back in use.
+    const tellReaper = (channel: string, data: any) => devDealer.send([channel, data])
+
     const router = new WireRouter()
         .on(UserChangeMessage, defaultWireHandler)
         .on(GroupChangeMessage, defaultWireHandler)
@@ -131,13 +137,13 @@ export default db.ensureConnectivity(async(options: Options) => {
         .on(TransactionProgressMessage, defaultWireHandler)
         .on(TransactionDoneMessage, defaultWireHandler)
         .on(TransactionTreeMessage, defaultWireHandler)
-        .on(InstallResultMessage, defaultWireHandler)
         .on(DeviceLogcatEntryMessage, defaultWireHandler)
         .on(TemporarilyUnavailableMessage, defaultWireHandler)
         .on(UpdateRemoteConnectUrl, defaultWireHandler)
         .on(InstalledApplications, defaultWireHandler)
         .on(DeviceIntroductionMessage, async (channel, message, data) => {
             await dbapi.saveDeviceInitialState(message.serial, message)
+            tellReaper(channel, data)
             devDealer.send([
                 message.provider!.channel,
                 wireutil.pack(DeviceRegisteredMessage, {serial: message.serial})
@@ -146,27 +152,38 @@ export default db.ensureConnectivity(async(options: Options) => {
         })
         .on(DeviceIosIntroductionMessage, async(channel, message, data) => {
             await dbapi.saveIosDeviceInitialState(options.publicIp, message)
+            tellReaper(channel, data)
             devDealer.send([
                 message.provider!.channel,
                 wireutil.pack(DeviceRegisteredMessage, {serial: message.serial})
             ])
         })
-        .on(InitializeIosDeviceState, (channel, message, data) => {
-            dbapi.initializeIosDeviceState(options.publicIp, message)
-        })
-        .on(DevicePresentMessage, async (channel, message, data) => {
-            record({serial: message.serial, tag: 'device', priority: 3, message: 'Device connected'})
-            await dbapi.setDevicePresent(message.serial)
+        .on(InitializeIosDeviceState, async (channel, message, data) => {
+            await dbapi.initializeIosDeviceState(options.publicIp, message)
             appDealer.send([channel, data])
         })
+        .on(DevicePresentMessage, async (channel, message, data) => {
+            const {matchedCount} = await dbapi.setDevicePresent(message.serial)
+            if (!matchedCount) {
+                // It was silent for so long that it was forgotten. Its worker ends when it hears this,
+                // and with the next one the device is introduced again.
+                devDealer.send([channel, wireutil.pack(DeleteDevice, {serial: message.serial})])
+                return
+            }
+            record({serial: message.serial, tag: 'device', priority: 3, message: 'Device connected'})
+            appDealer.send([channel, data])
+            // It may still have the user whose session ended here when it fell silent.
+            devDealer.send([channel, data])
+        })
         .on(DeviceAbsentMessage, async (channel, message, data) => {
+            tellReaper(channel, data)
             record({serial: message.serial, tag: 'device', priority: 5, message: 'Device disconnected'})
             await dbapi.setDeviceAbsent(message.serial)
             await UsageModel.finishUsageSession(message.serial, 'absent')
             appDealer.send([channel, data])
         })
         .on(DeviceStatusMessage, (channel, message, data) => {
-            dbapi.saveDeviceStatus(message.serial, message.status)
+            dbapi.saveDeviceStatus(message.serial, message.status, message.reason)
             appDealer.send([channel, data])
         })
         .on(DeviceReadyMessage, async (channel, message, data) => {
@@ -191,6 +208,13 @@ export default db.ensureConnectivity(async(options: Options) => {
                 ])
             } catch (err: any) {
                 log.error('Unable to lookup user by ADB fingerprint "%s": %s', message.fingerprint, err?.message)
+            }
+        })
+        .on(AdbKeySeenMessage, async (_, {fingerprint, publicKey}) => {
+            try {
+                await UserModel.completeUserAdbKey(fingerprint, publicKey)
+            } catch (err: any) {
+                log.error('Unable to store the ADB key of fingerprint "%s": %s', fingerprint, err?.message)
             }
         })
         .on(JoinGroupByVncAuthResponseMessage, async (channel, message) => {
@@ -252,6 +276,10 @@ export default db.ensureConnectivity(async(options: Options) => {
             await Promise.all([...buildIds].map(buildId => BuildModel.finishBuildIfInactive(buildId)))
             appDealer.send([channel, data])
         })
+        .on(DeviceBookedMessage, async (channel, message, data) => {
+            await dbapi.enhanceStatusChangedAt(message.serial, message.duration)
+            appDealer.send([channel, data])
+        })
         .on(DeviceGetIsInOrigin, async (channel, message) => {
             const device = await DeviceModel.loadDeviceBySerial(message.serial)
             const isInOrigin = device ? device.group.id === device.group.origin : false
@@ -296,9 +324,10 @@ export default db.ensureConnectivity(async(options: Options) => {
             dbapi.setDeviceReverseForwards(message.serial, message.forwards)
             appDealer.send([channel, data])
         })
-        .on(UpdateIosDevice, (channel, message, data) =>
-            dbapi.updateIosDevice(message)
-        )
+        .on(UpdateIosDevice, async(channel, message, data) => {
+            await dbapi.updateIosDevice(message)
+            appDealer.send([channel, data])
+        })
         .on(SdkIosVersion, (channel, message, data) => {
             dbapi.setDeviceIosVersion(message)
         })
@@ -329,7 +358,7 @@ export default db.ensureConnectivity(async(options: Options) => {
             }
         })
         .on(DeviceHeartbeatMessage, (channel, message, data) => {
-            devDealer.send([ channel, data ])
+            tellReaper(channel, data)
         })
         .on(GetDeadDevices, async(channel, message, data) => {
             const deadDevices = await DeviceModel.getDeadDevice(message.time)
@@ -338,8 +367,13 @@ export default db.ensureConnectivity(async(options: Options) => {
                 reply.okay('success', {deadDevices})
             ])
         })
-        .on(DeleteDevice, async(channel, message, data) => {
-            DeviceModel.deleteDevice(message.serial)
+        .on(DeleteDevice, async(channel, {serial}) => {
+            try {
+                await DeviceModel.deleteDevice(serial)
+                await GroupModel.removeOriginGroupDevice(await GroupModel.getRootGroup(), serial)
+            } catch (err: any) {
+                log.error('Could not remove the device %s: %s', serial, err?.message)
+            }
         })
         .handler();
 

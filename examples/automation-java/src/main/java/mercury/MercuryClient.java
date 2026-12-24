@@ -99,16 +99,16 @@ public class MercuryClient {
 
     /**
      * Release the group and all devices; run flips to "Finished" on Builds.
-     * Always call from a finally block!
+     * The outcome is its PASSED/FAILED badge there. Always call from a finally block!
      * <p>
-     * Grubu ve tüm cihazları bırakır; Builds'de koşum "Finished" olur.
-     * Her zaman finally bloğunda çağır!
+     * Grubu ve tüm cihazları bırakır; Builds'de koşum "Finished" olur, sonuç da
+     * PASSED/FAILED rozeti olarak görünür. Her zaman finally bloğunda çağır!
      */
-    public void release(String groupId) {
+    public void release(String groupId, boolean passed) {
         if (groupId == null) {
             return;
         }
-        request("DELETE", "/api/v1/autotests", Map.of("group", groupId), null);
+        request("DELETE", "/api/v1/autotests", Map.of("group", groupId, "result", passed ? "passed" : "failed"), null);
     }
 
     private JsonObject request(String method, String path, Map<String, String> params, JsonObject body) {

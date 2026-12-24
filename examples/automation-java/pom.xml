@@ -25,17 +25,19 @@
   </properties>
 
   <dependencies>
-    <!-- Appium Java client (includes Selenium) — only needed by the test scenarios -->
+    <!-- Appium Java client (includes the Selenium API) — only needed by the test scenarios.
+         For WebDriverWait in your own tests, add org.seleniumhq.selenium:selenium-support too.
+         Kendi testlerinizde WebDriverWait için org.seleniumhq.selenium:selenium-support da ekleyin. -->
     <dependency>
       <groupId>io.appium</groupId>
       <artifactId>java-client</artifactId>
-      <version>10.1.1</version>
+      <version>11.1.0</version>
     </dependency>
     <!-- JSON parsing for the Mercury REST client -->
     <dependency>
       <groupId>com.google.code.gson</groupId>
       <artifactId>gson</artifactId>
-      <version>2.11.0</version>
+      <version>2.15.0</version>
     </dependency>
   </dependencies>
 
@@ -44,7 +46,7 @@
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>exec-maven-plugin</artifactId>
-        <version>3.2.0</version>
+        <version>3.8.0</version>
       </plugin>
     </plugins>
   </build>

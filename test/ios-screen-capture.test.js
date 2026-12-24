@@ -172,6 +172,15 @@ test('an unsupported device uses MJPEG and never retries the native stream', asy
     again.stop()
 })
 
+test('a device below iOS 27 is not asked for a native stream', async() => {
+    const {native, av, mjpeg, captures} = fakes()
+    const capture = new IosScreenCapture({serial: 'udid-ios18', lacksNativeStream: true}, captures)
+    await capture.start()
+    assert.equal(capture.source, 'mjpeg')
+    capture.stop()
+    assert.deepEqual([native.started, av.started, mjpeg.started], [0, 0, 1])
+})
+
 test('a native stream that fails mid-session is replaced by MJPEG', async() => {
     const {native, mjpeg, captures} = fakes({nativeFailWith: null})
     const capture = new IosScreenCapture({serial: 'udid-native-runtime', captureMode: 'native'}, captures)

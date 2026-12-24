@@ -926,6 +926,10 @@ export interface DeviceStatusMessage {
      * @generated from protobuf field: required DeviceStatus status = 2
      */
     status: DeviceStatus;
+    /**
+     * @generated from protobuf field: optional string reason = 3
+     */
+    reason?: string; // what somebody has to solve before the device gets ready, such as unregistered
 }
 /**
  * @generated from protobuf message DeviceTypeMessage
@@ -1223,9 +1227,15 @@ export interface GroupMessage {
      */
     usage?: string;
     /**
+     * The fingerprints of the user's ADB keys, and the keys themselves as far as the farm has them.
+     *
      * @generated from protobuf field: repeated string keys = 5
      */
     keys: string[];
+    /**
+     * @generated from protobuf field: repeated string publicKeys = 6
+     */
+    publicKeys: string[];
 }
 /**
  * @generated from protobuf message AutoGroupMessage
@@ -1271,6 +1281,45 @@ export interface JoinGroupMessage {
     timeout?: number;
 }
 /**
+ * Books a device for its user: the session then stays, however idle it is, until the
+ * booking ends. On a device nobody uses it starts a session. 0 ends the booking.
+ *
+ * @generated from protobuf message BookDeviceMessage
+ */
+export interface BookDeviceMessage {
+    /**
+     * @generated from protobuf field: required OwnerMessage owner = 1
+     */
+    owner?: OwnerMessage;
+    /**
+     * @generated from protobuf field: required uint32 duration = 2
+     */
+    duration: number;
+    /**
+     * @generated from protobuf field: repeated string keys = 3
+     */
+    keys: string[];
+    /**
+     * @generated from protobuf field: repeated string publicKeys = 4
+     */
+    publicKeys: string[];
+}
+/**
+ * Tells the open pages for how long a device is booked from now on, 0 for no longer.
+ *
+ * @generated from protobuf message DeviceBookedMessage
+ */
+export interface DeviceBookedMessage {
+    /**
+     * @generated from protobuf field: required string serial = 1
+     */
+    serial: string;
+    /**
+     * @generated from protobuf field: required uint32 duration = 2
+     */
+    duration: number;
+}
+/**
  * @generated from protobuf message JoinGroupByAdbFingerprintMessage
  */
 export interface JoinGroupByAdbFingerprintMessage {
@@ -1312,6 +1361,21 @@ export interface JoinGroupByVncAuthResponseMessage {
  * @generated from protobuf message AdbKeysUpdatedMessage
  */
 export interface AdbKeysUpdatedMessage {
+}
+/**
+ * A user's key of which the farm may have only the fingerprint has just connected to a device.
+ *
+ * @generated from protobuf message AdbKeySeenMessage
+ */
+export interface AdbKeySeenMessage {
+    /**
+     * @generated from protobuf field: required string fingerprint = 1
+     */
+    fingerprint: string;
+    /**
+     * @generated from protobuf field: required string publicKey = 2
+     */
+    publicKey: string;
 }
 /**
  * @generated from protobuf message VncAuthResponsesUpdatedMessage
@@ -1889,6 +1953,10 @@ export interface StoreOpenMessage {
  * @generated from protobuf message ScreenCaptureMessage
  */
 export interface ScreenCaptureMessage {
+    /**
+     * @generated from protobuf field: optional string jwt = 1
+     */
+    jwt?: string;
 }
 /**
  * @generated from protobuf message ConnectStartMessage
@@ -2052,7 +2120,13 @@ export interface CapabilitiesMessage {
      *
      * @generated from protobuf field: optional bool foldable = 5
      */
-    foldable?: boolean; // TODO:
+    foldable?: boolean;
+    /**
+     * Android TV, Google TV, Fire TV, Apple TV, Samsung TV, LG TV and Roku: landscape, driven with a remote
+     *
+     * @generated from protobuf field: optional bool tv = 6
+     */
+    tv?: boolean; // TODO:
     // required bool hasKeyboard = 1;
     // hasLogs
     // hasMedia
@@ -5782,7 +5856,8 @@ class DeviceStatusMessage$Type extends MessageType<DeviceStatusMessage> {
     constructor() {
         super("DeviceStatusMessage", [
             { no: 1, name: "serial", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "status", kind: "enum", T: () => ["DeviceStatus", DeviceStatus] }
+            { no: 2, name: "status", kind: "enum", T: () => ["DeviceStatus", DeviceStatus] },
+            { no: 3, name: "reason", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<DeviceStatusMessage>): DeviceStatusMessage {
@@ -5804,6 +5879,9 @@ class DeviceStatusMessage$Type extends MessageType<DeviceStatusMessage> {
                 case /* required DeviceStatus status */ 2:
                     message.status = reader.int32();
                     break;
+                case /* optional string reason */ 3:
+                    message.reason = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -5822,6 +5900,9 @@ class DeviceStatusMessage$Type extends MessageType<DeviceStatusMessage> {
         /* required DeviceStatus status = 2; */
         if (message.status !== 0)
             writer.tag(2, WireType.Varint).int32(message.status);
+        /* optional string reason = 3; */
+        if (message.reason !== undefined)
+            writer.tag(3, WireType.LengthDelimited).string(message.reason);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6694,13 +6775,15 @@ class GroupMessage$Type extends MessageType<GroupMessage> {
             { no: 2, name: "timeout", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
             { no: 3, name: "requirements", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => DeviceRequirement },
             { no: 4, name: "usage", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "keys", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+            { no: 5, name: "keys", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "publicKeys", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<GroupMessage>): GroupMessage {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.requirements = [];
         message.keys = [];
+        message.publicKeys = [];
         if (value !== undefined)
             reflectionMergePartial<GroupMessage>(this, message, value);
         return message;
@@ -6724,6 +6807,9 @@ class GroupMessage$Type extends MessageType<GroupMessage> {
                     break;
                 case /* repeated string keys */ 5:
                     message.keys.push(reader.string());
+                    break;
+                case /* repeated string publicKeys */ 6:
+                    message.publicKeys.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6752,6 +6838,9 @@ class GroupMessage$Type extends MessageType<GroupMessage> {
         /* repeated string keys = 5; */
         for (let i = 0; i < message.keys.length; i++)
             writer.tag(5, WireType.LengthDelimited).string(message.keys[i]);
+        /* repeated string publicKeys = 6; */
+        for (let i = 0; i < message.publicKeys.length; i++)
+            writer.tag(6, WireType.LengthDelimited).string(message.publicKeys[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6932,6 +7021,131 @@ class JoinGroupMessage$Type extends MessageType<JoinGroupMessage> {
  */
 export const JoinGroupMessage = new JoinGroupMessage$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class BookDeviceMessage$Type extends MessageType<BookDeviceMessage> {
+    constructor() {
+        super("BookDeviceMessage", [
+            { no: 1, name: "owner", kind: "message", T: () => OwnerMessage },
+            { no: 2, name: "duration", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 3, name: "keys", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "publicKeys", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<BookDeviceMessage>): BookDeviceMessage {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.duration = 0;
+        message.keys = [];
+        message.publicKeys = [];
+        if (value !== undefined)
+            reflectionMergePartial<BookDeviceMessage>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: BookDeviceMessage): BookDeviceMessage {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* required OwnerMessage owner */ 1:
+                    message.owner = OwnerMessage.internalBinaryRead(reader, reader.uint32(), options, message.owner);
+                    break;
+                case /* required uint32 duration */ 2:
+                    message.duration = reader.uint32();
+                    break;
+                case /* repeated string keys */ 3:
+                    message.keys.push(reader.string());
+                    break;
+                case /* repeated string publicKeys */ 4:
+                    message.publicKeys.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: BookDeviceMessage, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* required OwnerMessage owner = 1; */
+        if (message.owner)
+            OwnerMessage.internalBinaryWrite(message.owner, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* required uint32 duration = 2; */
+        if (message.duration !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.duration);
+        /* repeated string keys = 3; */
+        for (let i = 0; i < message.keys.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.keys[i]);
+        /* repeated string publicKeys = 4; */
+        for (let i = 0; i < message.publicKeys.length; i++)
+            writer.tag(4, WireType.LengthDelimited).string(message.publicKeys[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message BookDeviceMessage
+ */
+export const BookDeviceMessage = new BookDeviceMessage$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DeviceBookedMessage$Type extends MessageType<DeviceBookedMessage> {
+    constructor() {
+        super("DeviceBookedMessage", [
+            { no: 1, name: "serial", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "duration", kind: "scalar", T: 13 /*ScalarType.UINT32*/ }
+        ]);
+    }
+    create(value?: PartialMessage<DeviceBookedMessage>): DeviceBookedMessage {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.serial = "";
+        message.duration = 0;
+        if (value !== undefined)
+            reflectionMergePartial<DeviceBookedMessage>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DeviceBookedMessage): DeviceBookedMessage {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* required string serial */ 1:
+                    message.serial = reader.string();
+                    break;
+                case /* required uint32 duration */ 2:
+                    message.duration = reader.uint32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DeviceBookedMessage, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* required string serial = 1; */
+        if (message.serial !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.serial);
+        /* required uint32 duration = 2; */
+        if (message.duration !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.duration);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message DeviceBookedMessage
+ */
+export const DeviceBookedMessage = new DeviceBookedMessage$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class JoinGroupByAdbFingerprintMessage$Type extends MessageType<JoinGroupByAdbFingerprintMessage> {
     constructor() {
         super("JoinGroupByAdbFingerprintMessage", [
@@ -7100,6 +7314,61 @@ class AdbKeysUpdatedMessage$Type extends MessageType<AdbKeysUpdatedMessage> {
  * @generated MessageType for protobuf message AdbKeysUpdatedMessage
  */
 export const AdbKeysUpdatedMessage = new AdbKeysUpdatedMessage$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AdbKeySeenMessage$Type extends MessageType<AdbKeySeenMessage> {
+    constructor() {
+        super("AdbKeySeenMessage", [
+            { no: 1, name: "fingerprint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "publicKey", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AdbKeySeenMessage>): AdbKeySeenMessage {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.fingerprint = "";
+        message.publicKey = "";
+        if (value !== undefined)
+            reflectionMergePartial<AdbKeySeenMessage>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AdbKeySeenMessage): AdbKeySeenMessage {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* required string fingerprint */ 1:
+                    message.fingerprint = reader.string();
+                    break;
+                case /* required string publicKey */ 2:
+                    message.publicKey = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AdbKeySeenMessage, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* required string fingerprint = 1; */
+        if (message.fingerprint !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.fingerprint);
+        /* required string publicKey = 2; */
+        if (message.publicKey !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.publicKey);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message AdbKeySeenMessage
+ */
+export const AdbKeySeenMessage = new AdbKeySeenMessage$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class VncAuthResponsesUpdatedMessage$Type extends MessageType<VncAuthResponsesUpdatedMessage> {
     constructor() {
@@ -9428,7 +9697,9 @@ export const StoreOpenMessage = new StoreOpenMessage$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ScreenCaptureMessage$Type extends MessageType<ScreenCaptureMessage> {
     constructor() {
-        super("ScreenCaptureMessage", []);
+        super("ScreenCaptureMessage", [
+            { no: 1, name: "jwt", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+        ]);
     }
     create(value?: PartialMessage<ScreenCaptureMessage>): ScreenCaptureMessage {
         const message = globalThis.Object.create((this.messagePrototype!));
@@ -9441,6 +9712,9 @@ class ScreenCaptureMessage$Type extends MessageType<ScreenCaptureMessage> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
+                case /* optional string jwt */ 1:
+                    message.jwt = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -9453,6 +9727,9 @@ class ScreenCaptureMessage$Type extends MessageType<ScreenCaptureMessage> {
         return message;
     }
     internalBinaryWrite(message: ScreenCaptureMessage, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* optional string jwt = 1; */
+        if (message.jwt !== undefined)
+            writer.tag(1, WireType.LengthDelimited).string(message.jwt);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -10227,7 +10504,8 @@ class CapabilitiesMessage$Type extends MessageType<CapabilitiesMessage> {
             { no: 2, name: "hasTouch", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 3, name: "hasCursor", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 4, name: "isSimulator", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 5, name: "foldable", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
+            { no: 5, name: "foldable", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "tv", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<CapabilitiesMessage>): CapabilitiesMessage {
@@ -10259,6 +10537,9 @@ class CapabilitiesMessage$Type extends MessageType<CapabilitiesMessage> {
                 case /* optional bool foldable */ 5:
                     message.foldable = reader.bool();
                     break;
+                case /* optional bool tv */ 6:
+                    message.tv = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -10286,6 +10567,9 @@ class CapabilitiesMessage$Type extends MessageType<CapabilitiesMessage> {
         /* optional bool foldable = 5; */
         if (message.foldable !== undefined)
             writer.tag(5, WireType.Varint).bool(message.foldable);
+        /* optional bool tv = 6; */
+        if (message.tv !== undefined)
+            writer.tag(6, WireType.Varint).bool(message.tv);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

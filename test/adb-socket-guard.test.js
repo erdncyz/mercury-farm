@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import {PassThrough} from 'node:stream'
 import test from 'node:test'
-import {Packet, Socket} from '@u4/adbkit'
+import {createClient, Packet, Socket} from '@u4/adbkit'
 import {guardAdbSocket} from '../lib/units/device/support/adb-socket-guard.js'
+import {freePort} from './fakes/ports.js'
 
 function remoteClient() {
     const conn = new PassThrough()
@@ -40,4 +41,13 @@ test('other handler failures are reported as socket errors', async() => {
     assert.equal(await socket._handle({command: Packet.A_CNXN, arg0: 0, arg1: 0}), false)
     assert.deepEqual(errors, ['token failed'])
     assert.equal(socket.ended, true)
+})
+
+test('an ADB server is started only on this computer', async() => {
+    const port = await freePort()
+    const connect = host => createClient({host, port, bin: '/no/such/adb', backend: 'native'}).connection()
+
+    await assert.rejects(connect('127.0.0.1'), {code: 'ENOENT', path: '/no/such/adb'})
+    // This address also leads here, but adbkit takes it for another computer.
+    await assert.rejects(connect('0.0.0.0'), {code: 'ECONNREFUSED'})
 })

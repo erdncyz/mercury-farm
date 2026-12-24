@@ -10,7 +10,6 @@ import wdaClientPlugin, {
     isPointerAction,
     nextQueuedGesture,
     QUEUED_TAP_MAX_AGE_MS,
-    toWdaKeyValue,
     wdaMjpegScaling,
     watchWdaMjpeg
 } from '../lib/units/ios-device/plugins/wda/client.js'
@@ -113,21 +112,23 @@ test('does not loop indefinitely when WDA session recovery fails', async() => {
     assert.equal(restartCalls, 1)
 })
 
-async function makeGestureClient(t, extendedInfo = {width: 1640, height: 2360, scale: 2}) {
+async function makeGestureClient(t, extendedInfo = {width: 1640, height: 2360, scale: 2}, options = {}) {
     const sockets = []
     const connect = t.mock.method(net.Socket.prototype, 'connect', function() {
         sockets.push(this)
         return this
     })
     const connectDb = t.mock.method(db, 'connect', async() => {})
+    const info = {extendedInfo, reportSize() {}}
     let client
     try {
         client = await wdaClientPlugin.invoke({
             serial: 'gesture-test',
             wdaHost: '127.0.0.1',
             wdaPort: 8100,
-            mjpegPort: 9100
-        }, {}, {send() {}}, {extendedInfo})
+            mjpegPort: 9100,
+            ...options
+        }, {}, {send() {}}, info)
     }
     finally {
         connect.mock.restore()
@@ -145,7 +146,7 @@ async function makeGestureClient(t, extendedInfo = {width: 1640, height: 2360, s
         requests.push(request)
         return {value: null}
     }
-    return {client, requests}
+    return {client, requests, info}
 }
 
 test('distinguishes both landscape directions when reconnecting to a rotated device', async(t) => {
@@ -237,7 +238,7 @@ test('maps swipe coordinates in both landscape orientations regardless of initia
     }
 })
 
-test('waits for an in-flight swipe and replays the latest queued swipe without overlapping requests', async(t) => {
+test('waits for an in-flight swipe and replays the queued swipes in order without overlapping requests', async(t) => {
     const {client} = await makeGestureClient(t)
     const requests = []
     let finishFirst
@@ -263,8 +264,34 @@ test('waits for an in-flight swipe and replays the latest queued swipe without o
 
     finishFirst({value: null})
     await firstSwipe
-    assert.equal(requests.length, 2)
-    assert.equal(requests[1].body.actions[0].actions[0].x, 246)
+    await new Promise(resolve => setImmediate(resolve))
+    // Each is a gesture of the user: the second does not replace the first.
+    assert.deepEqual(requests.slice(1).map(request => request.body.actions[0].actions[0].x), [164, 246])
+})
+
+test('keeps the last three swipes that wait and drops one that waited too long', async(t) => {
+    const {client} = await makeGestureClient(t)
+    const requests = []
+    let finishFirst
+    client.handleRequest = request => {
+        requests.push(request)
+        return requests.length === 1
+            ? new Promise(resolve => { finishFirst = resolve })
+            : Promise.resolve({value: null})
+    }
+    const swipe = fromX => client.swipe({fromX, fromY: 0.8, toX: fromX, toY: 0.2, duration: 0.2})
+    const firstSwipe = swipe(0.1)
+    for (const fromX of [0.2, 0.3, 0.4, 0.5]) {
+        swipe(fromX)
+    }
+    // The user has moved on from what they did more than three seconds ago.
+    client.pendingSwipes[0].queuedAt -= QUEUED_TAP_MAX_AGE_MS + 1
+
+    finishFirst({value: null})
+    await firstSwipe
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(requests.slice(1).map(request => request.body.actions[0].actions[0].x), [328, 410])
+    assert.equal(client.isGestureActive(), false)
 })
 
 test('does not turn the touch-up ending a swipe into a tap', async(t) => {
@@ -274,6 +301,20 @@ test('does not turn the touch-up ending a swipe into a tap', async(t) => {
     await client.touchUp()
 
     assert.equal(requests.length, 1)
+})
+
+test('a touch before the display was measured has it measured for the next one', async(t) => {
+    const {client, requests, info} = await makeGestureClient(t, {})
+    info.reportSize = () => setTimeout(() => Object.assign(info.extendedInfo, {width: 1170, height: 2532, scale: 3}))
+    const touch = async() => {
+        client.tap({x: 0.5, y: 0.5})
+        await client.touchUp()
+        await new Promise(resolve => setTimeout(resolve, 5))
+        return requests.splice(0).map(({body}) => body.actions[0].actions[0])
+    }
+    assert.deepEqual(await touch(), [])
+    const [{x, y}] = await touch()
+    assert.deepEqual([x, y], [195, 422])
 })
 
 test('keeps taps and double taps aligned with landscape swipe coordinates', async(t) => {
@@ -297,33 +338,310 @@ test('keeps Apple TV swipe rejection and directional button taps', async(t) => {
     await client.swipe({fromX: 0.1, fromY: 0.8, toX: 0.1, toY: 0.2, duration: 0.2})
     assert.equal(requests.length, 0)
 
-    client.tap({x: 0.1, y: 0.5})
+    for (const [x, y] of [[0.1, 0.5], [0.9, 0.5], [0.5, 0.9], [0.5, 0.1], [0.5, 0.5]]) {
+        client.tap({x, y})
+        await client.touchUp()
+    }
+    assert.ok(requests.every(request => request.uri.endsWith('/session/gesture-session/wda/pressButton')))
+    assert.deepEqual(requests.map(request => request.body.name), ['left', 'right', 'down', 'up', 'select'])
+
+    // Holding select opens the menu of an app or a poster.
+    client.tap({x: 0.5, y: 0.5})
+    client.tapStartAt -= 1500
     await client.touchUp()
-    assert.equal(requests[0].uri.endsWith('/wda/pressButton'), true)
-    assert.deepEqual(requests[0].body, {name: 'left'})
+    assert.deepEqual(requests.at(-1).body, {name: 'select', duration: 1})
 })
+
+const pressedKeys = request => request.body.actions[0].actions
+    .filter(action => action.type === 'keyDown')
+    .map(action => action.value)
 
 test('sends W3C arrow and escape keys to iPhone and iPad', async(t) => {
     const {client, requests} = await makeGestureClient(t)
     for (const key of ['a', 'dpad_left', 'dpad_up', 'dpad_right', 'dpad_down', 'escape', ' ']) {
         client.typeKey({value: [asciiparser(key)]})
     }
+    await client.typing
     assert.equal(requests.length, 1)
-    assert.deepEqual(
-        requests[0].body.actions[0].actions.filter(action => action.type === 'keyDown').map(action => action.value),
-        ['a', '\uE012', '\uE013', '\uE014', '\uE015', '\uE00C', ' ']
-    )
+    assert.deepEqual(pressedKeys(requests[0]), ['a', '\uE012', '\uE013', '\uE014', '\uE015', '\uE00C', ' '])
 })
 
-test('keeps Apple TV remote codes for arrow keys', async(t) => {
-    const {client, requests} = await makeGestureClient(t, {width: 1920, height: 1080, scale: 1})
-    client.deviceType = 'Apple TV'
-    assert.equal(toWdaKeyValue('\v', 'Apple TV'), '\v')
+test('sends the other special keys as W3C codes and never as their names', () => {
+    assert.deepEqual(
+        ['page_up', 'page_down', 'move_home', 'move_end', 'forward_del', 'f1', 'f12'].map(asciiparser),
+        ['\uE00E', '\uE00F', '\uE011', '\uE010', '\uE017', '\uE031', '\uE03C']
+    )
+    assert.deepEqual(['caps_lock', 'num_lock', 'insert', 'menu', 'home'].map(asciiparser), [null, null, null, null, null])
+})
+
+test('types a text character by character, because WebDriverAgent takes only the first of a value', async(t) => {
+    const {client, requests} = await makeGestureClient(t)
     client.typeKeyDelay = 1
-    client.typeKey({value: [asciiparser('dpad_left')]})
+    client.typeText('home \u011f\u{1F44D}\u{1F3FD}\n')
     await new Promise(resolve => setTimeout(resolve, 20))
+    await client.typing
+
     assert.equal(requests.length, 1)
-    assert.deepEqual(requests[0].body, {name: 'left'})
+    assert.deepEqual(pressedKeys(requests[0]), ['h', 'o', 'm', 'e', ' ', '\u011f', '\u{1F44D}\u{1F3FD}', '\r'])
+})
+
+test('sends a long text in parts, in order, and not to the next user', async(t) => {
+    const {client} = await makeGestureClient(t)
+    const requests = []
+    const finish = []
+    client.handleRequest = request => {
+        requests.push(request)
+        return new Promise(resolve => finish.push(resolve))
+    }
+    const settle = () => new Promise(resolve => setTimeout(resolve, 10))
+    client.typeText('x'.repeat(149) + ' ')
+    await settle()
+    assert.deepEqual(requests.map(request => pressedKeys(request).length), [60])
+
+    finish[0]({value: null})
+    await settle()
+    assert.deepEqual(requests.map(request => pressedKeys(request).length), [60, 60])
+
+    client.sessionId = 'session-of-the-next-user'
+    finish[1]({value: null})
+    await client.typing
+    assert.equal(requests.length, 2)
+})
+
+test('a rotation that iOS refuses leaves the orientation as it was', async(t) => {
+    const {client} = await makeGestureClient(t)
+    client.handleRequest = async() => {}
+    await assert.rejects(client.rotation({orientation: 'LANDSCAPE'}), /did not turn/)
+    assert.equal(client.orientation, 'PORTRAIT')
+    assert.equal(client.isRotating, false)
+
+    // Trying again is no repetition of a rotation that succeeded.
+    client.handleRequest = async() => ({value: null})
+    await client.rotation({orientation: 'LANDSCAPE'})
+    assert.equal(client.orientation, 'LANDSCAPE')
+})
+
+test('Home works on a screen that iOS refuses to turn back', async(t) => {
+    const {client} = await makeGestureClient(t)
+    client.orientation = 'LANDSCAPE'
+    const asked = []
+    client.handleRequest = async({uri}) => {
+        asked.push(uri.split('/').pop())
+        return asked.at(-1) === 'orientation' ? undefined : {value: null}
+    }
+    await client.homeBtn()
+    assert.deepEqual(asked.filter(name => name !== 'activeAppInfo'), ['homescreen', 'orientation'])
+})
+
+test('Home on a real iPhone presses the button and also leaves what iOS asks', async(t) => {
+    const {client} = await makeGestureClient(t)
+    client.osVersion = '26.6.1'
+    const steps = []
+    let isBroken = false
+    client.hardwareButtons.press = async name => {
+        steps.push(`press ${name}`)
+        if (isBroken) {
+            throw new Error('no tunnel')
+        }
+    }
+    client.handleRequest = async({uri}) => {
+        steps.push(uri.split('/').pop())
+        return {value: {bundleId: 'com.apple.mobilesafari'}}
+    }
+    await client.homeBtn()
+    assert.deepEqual(steps.splice(0), ['press home', 'homescreen'])
+
+    isBroken = true
+    await client.homeBtn()
+    assert.deepEqual(steps.filter(step => step !== 'activeAppInfo'), ['press home', 'homescreen'])
+})
+
+test('a press lasts as long as the finger stayed', async(t) => {
+    const {client, requests} = await makeGestureClient(t)
+    const press = async heldMs => {
+        client.tap({x: 0.5, y: 0.5})
+        client.tapStartAt -= heldMs
+        await client.touchUp()
+        const {uri, body} = requests.pop()
+        // The pointer gesture of a tap: /wda/touchAndHold stops the screen for as long as the press lasts.
+        assert.equal(uri.split('/').pop(), 'actions')
+        assert.equal(isPointerAction(body), true)
+        return body.actions[0].actions.find(({type}) => type === 'pause').duration
+    }
+    assert.equal(await press(120), 50)
+    assert.equal(await press(400), 50)
+    assert.equal(Math.round(await press(700) / 100), 7, 'opens the menu of an icon')
+    assert.equal(Math.round(await press(2200) / 100), 22, 'lets the icons be moved')
+    assert.equal(await press(60000), 3000)
+})
+
+test('what the user does during a press waits for it and then runs', async(t) => {
+    const {client} = await makeGestureClient(t)
+    const requests = []
+    let finishPress
+    client.handleRequest = request => {
+        requests.push(request)
+        return requests.length === 1
+            ? new Promise(resolve => { finishPress = resolve })
+            : Promise.resolve({value: null})
+    }
+    client.tap({x: 0.5, y: 0.5})
+    client.tapStartAt -= 1500
+    const press = client.touchUp()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(requests.length, 1)
+    assert.equal(client.isGestureActive(), true)
+
+    client.tap({x: 0.2, y: 0.8})
+    await client.swipe({fromX: 0.2, fromY: 0.8, toX: 0.2, toY: 0.2, duration: 0.12})
+    assert.equal(requests.length, 1)
+
+    finishPress({value: null})
+    await press
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(requests.length, 2)
+    assert.equal(requests[1].body.actions[0].actions.at(-2).type, 'pointerMove')
+    assert.equal(client.isGestureActive(), false)
+})
+
+test('Home also closes what the Home Screen itself has open', async(t) => {
+    const {client} = await makeGestureClient(t)
+    client.orientation = 'PORTRAIT'
+    let front = 'com.apple.Preferences'
+    const steps = []
+    client.handleRequest = async({uri, body}) => {
+        const command = uri.split('/').pop()
+        if (command === 'activeAppInfo') {
+            return {value: {bundleId: front}}
+        }
+        steps.push(body ? `${command} ${body.name}` : command)
+        if (command === 'pressButton') {
+            front = back.shift()
+        }
+        return {value: null}
+    }
+    let back = []
+    await client.homeBtn()
+    assert.deepEqual(steps.splice(0), ['homescreen'])
+
+    // SpringBoard shows the app switcher and App Library, Spotlight the search.
+    const [springBoard, search] = ['com.apple.springboard', 'com.apple.Spotlight']
+    for (const [open, ...then] of [[springBoard, springBoard], [springBoard, 'com.apple.Preferences'], [search, springBoard]]) {
+        front = open
+        back = then
+        await client.homeBtn()
+        assert.deepEqual(steps.splice(0), ['pressButton home', 'homescreen'])
+    }
+
+    // The app switcher was opened over the search.
+    front = springBoard
+    back = [search, springBoard]
+    await client.homeBtn()
+    assert.deepEqual(steps, ['pressButton home', 'pressButton home', 'homescreen'])
+})
+
+test('takes no service for the app in front', async(t) => {
+    const {client} = await makeGestureClient(t)
+    const home = 'com.apple.springboard'
+    const dock = 'com.apple.DocumentManager.DockFolderViewService'
+    const webPage = 'com.apple.SafariViewService'
+    let shown = []
+    client.handleRequest = async({uri}) => {
+        const apps = shown.map(bundleId => ({bundleId}))
+        return {value: uri.endsWith('/wda/apps/list') ? apps : apps[0]}
+    }
+
+    for (const [apps, front] of [
+        [['com.apple.Preferences', home], 'com.apple.Preferences'],
+        [[dock, home], home],
+        [[webPage, 'com.example.app', home], 'com.example.app'],
+        [[webPage], undefined],
+        [[], undefined]
+    ]) {
+        shown = apps
+        assert.equal(await client.activeApp(), front)
+    }
+})
+
+test('uses the clipboard with WebDriverAgent in front and brings the app back', async(t) => {
+    const runner = 'com.example.WebDriverAgentRunner.xctrunner'
+    const {client} = await makeGestureClient(t, undefined, {wdaRunnerBundleId: runner})
+    let front = 'com.apple.Preferences'
+    let clipboard = ''
+    let refuses = false
+    const steps = []
+    client.homeBtn = async() => steps.push(front = 'com.apple.springboard')
+    client.handleRequest = async({uri, body}) => {
+        const command = uri.split('/').pop()
+        if (command === 'activeAppInfo') {
+            return {value: {bundleId: front}}
+        }
+        if (command === 'activate') {
+            if (refuses) {
+                return
+            }
+            steps.push(front = body.bundleId)
+            return {value: null}
+        }
+        assert.equal(front, runner)
+        if (command === 'setPasteboard') {
+            clipboard = body.content
+            return {value: null}
+        }
+        return {value: clipboard}
+    }
+
+    // The second waits, or it would bring back WebDriverAgent.
+    const [, text] = await Promise.all([client.setClipBoard('\u011f \u{1F600}'), client.getClipBoard()])
+    assert.equal(text, '\u011f \u{1F600}')
+    assert.deepEqual(steps.splice(0), [runner, 'com.apple.Preferences', runner, 'com.apple.Preferences'])
+
+    front = 'com.apple.springboard'
+    await client.getClipBoard()
+    assert.deepEqual(steps.splice(0), [runner, 'com.apple.springboard'])
+
+    refuses = true
+    await assert.rejects(client.setClipBoard('x'), /could not come to the front/)
+    assert.equal(front, 'com.apple.springboard')
+})
+
+test('a phone is woken and asked for its lock without a session, which only a viewer starts', async(t) => {
+    const {client} = await makeGestureClient(t)
+    client.sessionId = null
+    const requests = []
+    let answer
+    client.handleRequest = async({method, uri}) => {
+        requests.push(`${method} ${new URL(uri).pathname}`)
+        return answer
+    }
+    await client.wake()
+    assert.equal(await client.isLocked(), null, 'WebDriverAgent does not answer')
+    answer = {value: true}
+    assert.equal(await client.isLocked(), true)
+    answer = {value: false}
+    assert.equal(await client.isLocked(), false)
+    assert.deepEqual(requests, ['POST /wda/unlock', ...Array(3).fill('GET /wda/locked')])
+})
+
+test('touch is repaired with a new session and without the gesture that never ended', async(t) => {
+    const {client, requests} = await makeGestureClient(t)
+    client.isSwiping = true
+    client.pendingTap = {params: {}, seconds: 0, queuedAt: 0}
+    let started = 0
+    client.startSession = async() => {
+        started += 1
+        client.sessionId = 'new-session'
+    }
+    await client.repair()
+
+    assert.deepEqual(requests.map(({method, uri}) => [method, new URL(uri).pathname]), [['DELETE', '/session/gesture-session']])
+    assert.equal(started, 1)
+    assert.deepEqual([client.sessionId, client.isSwiping, client.pendingTap], ['new-session', false, null])
+
+    client.startSession = async() => {
+        throw new Error('connect ECONNREFUSED')
+    }
+    await assert.rejects(client.repair(), /did not start a new session/)
 })
 
 test('requests the JSON tree without customActions', async(t) => {
@@ -671,6 +989,68 @@ test('manual input on the WDA path keeps the owner session alive', async() => {
     assert.equal(alive, 2)
 })
 
+test('the WDA path wakes a phone for whoever takes it, takes typed text, unlocks and repairs touch', async() => {
+    const {default: wdaPlugin} = await import('../lib/units/ios-device/plugins/wda/index.js')
+    const {default: wire} = await import('../lib/wire/index.js')
+    const {default: wireutil} = await import('../lib/wire/util.js')
+    const {Envelope, TransactionDoneMessage} = await import('../lib/wire/wire.js')
+    const {EventEmitter} = await import('node:events')
+    const sub = new EventEmitter()
+    const group = Object.assign(new EventEmitter(), {
+        used: false,
+        automation: false,
+        keepalive() {},
+        isAutomation: () => group.automation,
+        get: async() => {
+            if (!group.used) {
+                throw new Error('no group')
+            }
+        }
+    })
+    const options = {serial: 'iphone', deviceName: 'iPhone'}
+    const calls = []
+    const answers = []
+    const push = {send: ([channel, data]) => {
+        if (channel === 'tx.1') {
+            answers.push(TransactionDoneMessage.fromBinary(Envelope.fromBinary(data).message.value).success)
+        }
+    }}
+    const wda = await wdaPlugin.invoke(options, push, sub, {
+        wake: () => calls.push(['wake']),
+        typeKey: ({value}) => calls.push(['key', ...value]),
+        typeText: text => calls.push(['text', text]),
+        setLocked: locked => calls.push(['locked', locked]),
+        repair: async() => calls.push(['repair'])
+    }, group)
+    await wda.connect()
+    const send = async message => {
+        sub.emit('message', 'solo', wireutil.transaction('tx.1', message))
+        await new Promise(resolve => setTimeout(resolve, 10))
+        return calls.splice(0)
+    }
+
+    group.emit('join')
+    await new Promise(resolve => setTimeout(resolve, 100))
+    assert.deepEqual(calls, [], 'the page that opens with this starts its session first')
+    await new Promise(resolve => setTimeout(resolve, 600))
+    assert.deepEqual(calls.splice(0), [['wake']])
+    // The word, and not the Tab key.
+    assert.deepEqual(await send(new wire.TypeMessage('tab')), [['text', 'tab']])
+    assert.deepEqual(await send(new wire.KeyDownMessage('tab')), [['key', '\t']])
+    assert.deepEqual(await send(new wire.UnlockDeviceMessage()), [['locked', false]])
+
+    assert.deepEqual(await send(new wire.ProbeMessage()), [])
+    assert.deepEqual(answers, [])
+    group.used = true
+    assert.deepEqual(await send(new wire.ProbeMessage()), [['repair']])
+    options.automating = true
+    assert.deepEqual(await send(new wire.ProbeMessage()), [])
+    options.automating = false
+    group.automation = true
+    assert.deepEqual(await send(new wire.ProbeMessage()), [])
+    assert.deepEqual(answers, [true, false, false])
+})
+
 test('the screen capture is reopened once a WDA restart has succeeded', async t => {
     t.mock.method(net.Socket.prototype, 'connect', function() {
         return this
@@ -691,7 +1071,7 @@ test('the screen capture is reopened once a WDA restart has succeeded', async t 
         },
         reopenScreenCapture: () => calls.push('reopen')
     }
-    const client = await wdaClientPlugin.invoke(options, {}, {send() {}}, {extendedInfo: {}})
+    const client = await wdaClientPlugin.invoke(options, {}, {send() {}}, {extendedInfo: {}, reportSize() {}})
     client.startSession = async() => calls.push('session')
     await client.recoverScreenCapture('unexpected WDA exit')
     assert.deepEqual(calls.splice(0), ['restart', 'reopen', 'session'])

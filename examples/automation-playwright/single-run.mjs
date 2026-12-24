@@ -15,8 +15,7 @@
 // Not: Playwright yalnızca ANDROID cihazları sürer (adb üzerinden). iOS için
 // Appium örneklerine bak (automation-ruby / automation-java).
 // Çoklu/paralel koşum için: parallel-run.mjs
-import {execFileSync} from 'node:child_process'
-import {MercuryClient, envSerials} from './mercury-client.mjs'
+import {MercuryClient, adbConnect, envSerials} from './mercury-client.mjs'
 
 const client = new MercuryClient()
 const serials = envSerials()
@@ -35,13 +34,14 @@ const {groupId, devices} = await client.reserve({
 const device = devices[0]
 console.log(`Reserved / Ayrıldı: ${device.serial} (${device.model} / ${device.version}) — group=${groupId}`)
 
+let passed = false
 try {
     const remote = await client.useDevice(device.serial)
     console.log(`remoteConnectUrl: ${remote}`)
 
     // adb must connect on the machine where Playwright runs.
     // adb, Playwright'ın çalıştığı makinede bağlanmalı.
-    execFileSync('adb', ['connect', remote], {stdio: 'inherit'})
+    await adbConnect(remote)
 
     // ---- YOUR TESTS RUN HERE / TESTLERİN BURADA KOŞAR ----------------------
     // Drive Chrome on the device with Playwright's Android support — see
@@ -50,8 +50,9 @@ try {
     // web-test-pass.mjs dosyasına bak.
     await new Promise(r => setTimeout(r, Number(process.env.MERCURY_HOLD_SECONDS || 30) * 1000))
     // -------------------------------------------------------------------------
+    passed = true
 }
 finally {
-    await client.release(groupId) // always released / her durumda bırakılır
+    await client.release(groupId, passed) // always released / her durumda bırakılır
     console.log(`Released group / Grup bırakıldı: ${groupId}`)
 }

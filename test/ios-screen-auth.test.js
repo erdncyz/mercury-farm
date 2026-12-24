@@ -100,6 +100,17 @@ test('closing an automation viewer never stops Appium even after group release',
     assert.equal(leave()(), false)
 })
 
+test('closing the control page never stops the session of a running Inspector', () => {
+    const options = {automating: false}
+    const add = trackIosViewers({isAutomation: () => false}, {sessionId: 'shared'}, options)
+    const leaveBefore = add()
+    options.automating = true
+    assert.equal(leaveBefore()(), false)
+    const leaveAfter = add()
+    options.automating = false
+    assert.equal(leaveAfter()(), true, 'the page controls the device by itself again')
+})
+
 test('only the last manual viewer can stop the same session after async cleanup', () => {
     const client = {sessionId: 'manual'}
     const add = trackIosViewers({isAutomation: () => false}, client)

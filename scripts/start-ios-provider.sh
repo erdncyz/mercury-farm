@@ -142,11 +142,17 @@ if [ "$ALLOW_SIMULATORS" = "0" ]; then
   fi
 fi
 
+# Every shard sees the same network, so the first one takes the Apple TVs.
+if [ "$IOS_PROVIDER_SHARD" -gt 0 ]; then
+  IOS_APPLE_TVS=""
+fi
+
 echo "Starting Mercury iOS Provider..."
 echo "  Provider: ${IOS_PROVIDER_NAME}"
 echo "  Shard: ${IOS_PROVIDER_SHARD} (offset: ${SHARD_OFFSET})"
 echo "  Domain: ${MERCURY_DOMAIN}:${MERCURY_PORT}"
-echo "  Simulators: ${ALLOW_SIMULATORS} (Meta idb). Physical: RemoteXPC + Fast Input. WDA: automation only."
+echo "  Simulators: ${ALLOW_SIMULATORS} (Meta idb). iOS 27+: RemoteXPC + Fast Input. Older iOS and automation: WebDriverAgent."
+echo "  Apple TVs on the network: ${IOS_APPLE_TVS:-none}"
 echo "  WDA signing team: ${IOS_WDA_DEVELOPMENT_TEAM:-auto/not configured}"
 echo "  H.264/WebRTC: ${SCREEN_WEBRTC_ENABLED:-true} (${SCREEN_WEBRTC_BITRATE:-1500000} bps, max ${SCREEN_WEBRTC_MAX_SIZE:-1280}px)"
 echo "  WebRTC advertised IP: ${SCREEN_WEBRTC_PUBLIC_IP}"
@@ -182,6 +188,7 @@ ios_provider_args=(
   --screen-webrtc-port-max "${IOS_SCREEN_WEBRTC_PORT_MAX:-13200}"
   --screen-webrtc-timeout "${SCREEN_WEBRTC_TIMEOUT:-8000}"
   --screen-ping-interval 60000
+  --apple-tvs "${IOS_APPLE_TVS:-}"
   --screen-ws-url-pattern "wss://${MERCURY_DOMAIN}:${MERCURY_PORT}/d/${IOS_PROVIDER_NAME}/<%= publicPort %>/"
   --host 0.0.0.0
   --secret "$MERCURY_SECRET"

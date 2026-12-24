@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import EventEmitter from 'node:events'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import {PassThrough} from 'node:stream'
@@ -10,7 +11,7 @@ import {createRepeatFilter} from '../lib/units/ios-device/plugins/wda/repeat-fil
 
 const UDID = '00008110-000A1C2E3F45801E'
 
-function createHarness(root, {launchResults = [], wdaPath = null} = {}) {
+function createHarness(root, {launchResults = [], wdaPath = null, tv = false, statusUrl, buildError = '', bundleId} = {}) {
     const calls = []
     let lockCalls = 0
     const spawn = (command, args) => {
@@ -22,35 +23,51 @@ function createHarness(root, {launchResults = [], wdaPath = null} = {}) {
         proc.kill = () => setImmediate(() => {
             proc.signalCode = 'SIGKILL'
             proc.emit('exit', null, 'SIGKILL')
+            proc.emit('close', null, 'SIGKILL')
         })
-        const exit = code => setImmediate(() => {
+        const exit = (code, output) => setImmediate(() => {
             proc.exitCode = code
             proc.emit('exit', code, null)
+            // What tells the reason comes after the exit now and then.
+            setTimeout(() => {
+                output?.()
+                setImmediate(() => proc.emit('close', code, null))
+            }, output ? 20 : 0)
         })
-        if (args.includes('build-for-testing')) {
+        if (args.includes('build-for-testing') && buildError) {
+            calls.push({type: 'build', args})
+            proc.stderr.end()
+            exit(65, () => proc.stdout.end(`note: Building targets in dependency order\n${buildError}\n** TEST BUILD FAILED **\n`))
+        }
+        else if (args.includes('build-for-testing')) {
             calls.push({type: 'build', args})
             const products = path.join(args[args.indexOf('-derivedDataPath') + 1], 'Build', 'Products')
-            const platform = args.find(arg => arg.startsWith('platform=')).includes('Simulator') ?
-                'iphonesimulator' :
-                'iphoneos'
-            fs.mkdirSync(path.join(products, `Debug-${platform}`, 'WebDriverAgentRunner-Runner.app'), {recursive: true})
-            fs.writeFileSync(path.join(products, `WebDriverAgentRunner_${platform}27.2-arm64.xctestrun`), 'plist')
+            const scheme = args[args.indexOf('-scheme') + 1]
+            const platform = (tv ? 'appletv' : 'iphone') +
+                (args.find(arg => arg.startsWith('platform=')).includes('Simulator') ? 'simulator' : 'os')
+            const app = path.join(products, `Debug-${platform}`, `${scheme}-Runner.app`)
+            fs.mkdirSync(app, {recursive: true})
+            if (bundleId) {
+                fs.writeFileSync(path.join(app, 'Info.plist'), `${bundleId}\n`)
+            }
+            fs.writeFileSync(path.join(products, `${scheme}_${platform}27.2-arm64.xctestrun`), 'plist')
             exit(0)
         }
         else {
             calls.push({type: 'launch', args, proc})
-            if ((launchResults.shift() ?? 'ok') === 'ok') {
+            const result = launchResults.shift() ?? 'ok'
+            if (result === 'ok') {
                 setImmediate(() => proc.stdout.write('ServerURLHere->http://127.0.0.1:8100<-ServerURLHere\n'))
             }
-            else {
-                exit(65)
+            else if (result !== 'silent') {
+                exit(65, () => proc.stderr.write(`Testing failed:\n\t${result}\n** TEST EXECUTE FAILED **\n`))
             }
         }
         return proc
     }
     const execFile = async(command, args) => {
         calls.push({type: 'exec', command, args})
-        return {stdout: ''}
+        return {stdout: args[0] === '-extract' ? fs.readFileSync(args.at(-1), 'utf8') : ''}
     }
     const service = (xcodeVersion = 'Xcode 27.2') => new WDAService(wdaPath, {
         spawn,
@@ -60,9 +77,13 @@ function createHarness(root, {launchResults = [], wdaPath = null} = {}) {
             return async() => {}
         },
         derivedDataRoot: root,
-        xcodeVersion
+        xcodeVersion,
+        tv,
+        statusUrl
     })
-    return {calls, service, lockCalls: () => lockCalls}
+    // The mark of the last launch, which its WebDriverAgent repeats in /status
+    const launchId = () => calls.filter(c => c.command === 'plutil' && c.args[1].endsWith('.UPGRADE_TIMESTAMP')).at(-1)?.args[3]
+    return {calls, service, launchId, lockCalls: () => lockCalls}
 }
 
 const tempRoot = t => {
@@ -85,6 +106,30 @@ test('WDA is built once and later starts reuse the cached build', async(t) => {
     assert.deepEqual(launches[0].args.slice(-2), ['-collect-test-diagnostics', 'never'])
     const xctestrun = launches[1].args[launches[1].args.indexOf('-xctestrun') + 1]
     assert.ok(fs.existsSync(xctestrun))
+})
+
+test('names the WebDriverAgent app as it is signed', t => {
+    const names = ['IOS_WDA_DEVELOPMENT_TEAM', 'IOS_WDA_BUNDLE_ID']
+    const before = names.map(name => process.env[name])
+    const set = values => names.forEach((name, i) => {
+        if (values[i]) {
+            process.env[name] = values[i]
+        }
+        else {
+            delete process.env[name]
+        }
+    })
+    t.after(() => set(before))
+    const {service} = createHarness(tempRoot(t))
+    const runner = (...values) => {
+        set(values)
+        return service().runnerBundleId
+    }
+    assert.equal(runner(), 'com.facebook.WebDriverAgentRunner.xctrunner')
+    assert.equal(runner('ABCDE12345'), 'com.mercury.WebDriverAgentRunner.ABCDE12345.xctrunner')
+    assert.equal(runner('ABCDE12345', 'com.example.wda'), 'com.example.wda.xctrunner')
+    // Without a team nothing is signed, and the project keeps its own name.
+    assert.equal(runner('', 'com.example.wda'), 'com.facebook.WebDriverAgentRunner.xctrunner')
 })
 
 test('a cached WDA build starts without waiting for the build lock', async(t) => {
@@ -151,6 +196,112 @@ test('a fresh WDA build that fails to launch is not rebuilt again', async(t) => 
 
     await assert.rejects(service().start(UDID), /exited before its server started/)
     assert.equal(calls.filter(c => c.type === 'build').length, 1)
+})
+
+test('the runner that is started has the name of the app that was built', async(t) => {
+    const bundleId = 'com.mercury.WebDriverAgentRunner.BBBBBBBBBB.xctrunner'
+    const {calls, service} = createHarness(tempRoot(t), {bundleId})
+    const plutil = action => calls.filter(c => c.command === 'plutil' && c.args[0] === action).map(c => c.args)
+
+    await service().start(UDID)
+    await service().start(UDID)
+
+    const [[,,, infoPlist], ...others] = plutil('-extract')
+    assert.deepEqual(others, [])
+    assert.ok(infoPlist.endsWith('Debug-iphoneos/WebDriverAgentRunner-Runner.app/Info.plist'))
+    const [[, key,, name, xctestrun], ...more] = plutil('-replace')
+    assert.deepEqual(more, [])
+    assert.equal(key, 'WebDriverAgentRunner.TestHostBundleIdentifier')
+    assert.equal(name, bundleId)
+    // Named before the file counts as complete, for the device that starts from the cache right then
+    assert.equal(fs.existsSync(xctestrun), false)
+})
+
+test('a start that fails says what somebody has to do, and when it is worth another try', async(t) => {
+    const runner = 'com.mercury.WebDriverAgentRunner.AAAAAAAAAA.xctrunner'
+    const failed = reason => 'WebDriverAgentRunner-Runner encountered an error (Failed to install or launch the test ' +
+        `runner. (Underlying Error: The application failed to launch. ${reason}))`
+    const failures = [
+        ['locked', 15000, failed(`Unable to launch ${runner} because the device was not, or could not be, unlocked.`)],
+        ['locked', 15000, 'Unlock Phone to Continue'],
+        ['untrusted', 60000, failed(`Unable to launch ${runner} because it has an invalid code signature, inadequate ` +
+            'entitlements or its profile has not been explicitly trusted by the user.')],
+        ['start', 15000, failed(`The requested application ${runner} is not installed. Provide a valid bundle identifier.`)]
+    ]
+    for (const [problem, retryAfterMs, result] of failures) {
+        const {calls, service} = createHarness(tempRoot(t), {launchResults: ['ok', result, result]})
+        const wda = service()
+        await wda.start(UDID)
+        const error = await wda.start(UDID).then(() => null, reason => reason)
+        assert.equal(error?.problem, problem, result)
+        assert.equal(error.retryAfterMs, retryAfterMs)
+        assert.equal(error.forUser, problem !== 'start')
+        // Another build does not unlock a phone.
+        assert.equal(calls.filter(c => c.type === 'build').length, problem === 'locked' ? 1 : 2)
+    }
+})
+
+test('a failed build says what somebody has to do, and when it is worth another try', async(t) => {
+    const project = '/runtime/WebDriverAgent/WebDriverAgent.xcodeproj'
+    const target = '(in target \'WebDriverAgentRunner\' from project \'WebDriverAgent\')'
+    const failures = {
+        unregistered: [
+            `${project}: error: Device "Phone" isn't registered in your developer account. The device must be registered in ` +
+                `order to be included in a provisioning profile. ${target}`,
+            `${project}: error: Provisioning profile "iOS Team Provisioning Profile: *" doesn't include the currently ` +
+                `selected device "Phone" (identifier ${UDID}). ${target}`
+        ],
+        signing: [
+            `${project}: error: Signing for "WebDriverAgentRunner" requires a development team. Select a development team in ` +
+                `the Signing & Capabilities editor. ${target}`,
+            `${project}: error: No profiles for 'com.mercury.WebDriverAgentRunner.AAAAAAAAAA.xctrunner' were found: Xcode ` +
+                `couldn't find any iOS App Development provisioning profiles matching it. ${target}`
+        ],
+        developerMode: [
+            `\t\t{ platform:iOS, arch:arm64, id:${UDID}, name:Phone, error:Developer Mode disabled To use Phone for ` +
+                'development, enable Developer Mode in Settings > Privacy & Security. }'
+        ],
+        build: ['xcodebuild: error: Unable to find a device matching the provided destination specifier:']
+    }
+    for (const [problem, outputs] of Object.entries(failures)) {
+        for (const buildError of outputs) {
+            const {calls, service} = createHarness(tempRoot(t), {buildError})
+            const error = await service().start(UDID).then(() => null, reason => reason)
+            assert.equal(error?.problem, problem, buildError)
+            assert.equal(error.forUser, true)
+            assert.equal(error.retryAfterMs, problem === 'build' ? 15000 : 60000)
+            assert.equal(calls.filter(c => c.type === 'build').length, 1)
+        }
+    }
+})
+
+test('a new device is registered with the signing team only on request, and a simulator never', async(t) => {
+    const flag = '-allowProvisioningDeviceRegistration'
+    const before = process.env.IOS_WDA_REGISTER_DEVICES
+    t.after(() => before === undefined ? delete process.env.IOS_WDA_REGISTER_DEVICES : process.env.IOS_WDA_REGISTER_DEVICES = before)
+    const registers = async(value, ...ports) => {
+        process.env.IOS_WDA_REGISTER_DEVICES = value
+        const {calls, service} = createHarness(tempRoot(t))
+        await service().start(UDID, ...ports)
+        return calls.find(c => c.type === 'build').args.includes(flag)
+    }
+    assert.equal(await registers(''), false)
+    assert.equal(await registers('0'), false)
+    assert.equal(await registers('1'), true)
+    assert.equal(await registers('1', 8101, 9101), false)
+})
+
+test('a phone that lets the start wait may ask for its passcode, a simulator does not', async(t) => {
+    const troubles = []
+    const start = async(...ports) => {
+        const wda = createHarness(tempRoot(t), {launchResults: ['silent']}).service()
+        Object.assign(wda, {passcodeHintMs: 10, launchTimeoutMs: 60, onTrouble: ({problem}) => troubles.push(problem)})
+        return wda.start(UDID, ...ports).then(() => null, error => error)
+    }
+    assert.equal((await start()).problem, 'passcode')
+    assert.deepEqual(troubles, ['passcode'])
+    assert.equal((await start(8101, 9101)).problem, undefined)
+    assert.deepEqual(troubles, ['passcode'])
 })
 
 test('simulator ports are written into the per-device xctestrun', async(t) => {
@@ -256,4 +407,69 @@ test('a failed WDA restart does not block the next one', async(t) => {
     await wda.start(UDID)
     await assert.rejects(wda.restart(UDID), /exited before its server started/)
     await wda.restart(UDID)
+})
+
+async function statusServer(t, answer) {
+    const server = http.createServer((req, res) => {
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({value: {ready: true, build: {upgradedAt: answer()}}}))
+    })
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    t.after(() => {
+        server.close()
+        server.closeAllConnections()
+    })
+    return `http://127.0.0.1:${server.address().port}/status`
+}
+
+const fast = (service, limits) => Object.assign(service, {statusIntervalMs: 5, ...limits})
+
+test('an Apple TV gets the tvOS runner, which counts as started once it answers', async(t) => {
+    let answers = 0
+    // The runner of the launch before answers first.
+    const statusUrl = await statusServer(t, () => ++answers < 3 ? 'earlier launch' : harness.launchId())
+    const harness = createHarness(tempRoot(t), {tv: true, statusUrl})
+    const {calls, service} = harness
+
+    await fast(service()).start(UDID)
+
+    assert.equal(answers, 3)
+    const build = calls.find(c => c.type === 'build').args
+    assert.equal(build[build.indexOf('-scheme') + 1], 'WebDriverAgentRunner_tvOS')
+    assert.ok(build.includes(`platform=tvOS,id=${UDID}`))
+    const plutil = calls.filter(c => c.command === 'plutil').map(c => c.args[1])
+    assert.deepEqual(plutil, ['WebDriverAgentRunner_tvOS.EnvironmentVariables.UPGRADE_TIMESTAMP'])
+})
+
+test('a tvOS runner that answers is started even if xcodebuild does not say so', async(t) => {
+    const statusUrl = await statusServer(t, () => harness.launchId())
+    const harness = createHarness(tempRoot(t), {tv: true, statusUrl, launchResults: ['silent']})
+    await fast(harness.service()).start('SIM-UDID', 8101, 9101)
+
+    const build = harness.calls.find(c => c.type === 'build').args
+    assert.ok(build.includes('platform=tvOS Simulator,id=SIM-UDID'))
+    assert.deepEqual(harness.calls.filter(c => c.command === 'plutil').map(c => c.args[1].split('.').at(-1)),
+        ['USE_PORT', 'MJPEG_SERVER_PORT', 'UPGRADE_TIMESTAMP'])
+})
+
+test('an unreachable Apple TV fails with the reason and without a useless rebuild', async(t) => {
+    const root = tempRoot(t)
+    let answer = () => harness.launchId()
+    const statusUrl = await statusServer(t, () => answer())
+    const harness = createHarness(root, {tv: true, statusUrl})
+    await fast(harness.service()).start(UDID)
+
+    answer = () => 'another TV'
+    // Long enough for one answer, also while all the other tests are running.
+    await assert.rejects(fast(harness.service(), {reachTimeoutMs: 1000}).start(UDID),
+        /Another WebDriverAgent answers at the address/)
+
+    const unreachable = createHarness(root, {tv: true, statusUrl: 'http://127.0.0.1:9/status'})
+    await assert.rejects(fast(unreachable.service(), {reachTimeoutMs: 100}).start(UDID),
+        /this Mac cannot reach it over the network/)
+
+    assert.deepEqual([...harness.calls, ...unreachable.calls].filter(c => c.type !== 'exec').map(c => c.type),
+        ['build', 'launch', 'launch', 'launch'])
+    assert.ok([...harness.calls, ...unreachable.calls].filter(c => c.type === 'launch').slice(1)
+        .every(c => c.proc.signalCode === 'SIGKILL'))
 })

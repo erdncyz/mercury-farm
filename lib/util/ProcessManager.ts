@@ -33,6 +33,8 @@ export class ResourcePool<T> {
 
 export type ProcessState = 'waiting' | 'starting' | 'running'
 
+const RESTART_DELAY_MS = 2000
+
 export interface HealthCheckConfig {
     startupTimeoutMs: number
 }
@@ -47,6 +49,12 @@ export interface ProcessCallbacks<TContext = {}, TResources = any> {
 
     // Called before process cleanup
     onCleanup?: (id: string, context: TContext) => void | Promise<void>
+
+    // Called for everything that a process says before it is ready
+    onMessage?: (id: string, context: TContext, message: any) => void
+
+    // How long a process that ended waits for its next start, in milliseconds
+    restartDelay?: (id: string, context: TContext) => number | undefined
 
     // Factory function to spawn the actual child process
     spawn: (id: string, context: TContext, resources: TResources[]) => ChildProcess | Promise<ChildProcess>
@@ -182,6 +190,9 @@ export class ProcessManager<TContext = any, TResources = any> {
             let childProcess: ChildProcess | null = null
             let isResolved = false
 
+            // It was stopped, removed or started again meanwhile.
+            const isOver = () => this.processes.get(id) !== process || process.generation !== generation || process.expectedStop
+
             const resolveOnce = (value: boolean) => {
                 if (!isResolved) {
                     isResolved = true
@@ -201,7 +212,7 @@ export class ProcessManager<TContext = any, TResources = any> {
                 this.log.error('Process "%s" error: %s', id, err.message)
                 cleanup()
 
-                if (this.processes.get(id) !== process || process.generation !== generation || process.expectedStop) {
+                if (isOver()) {
                     resolveOnce(false)
                     return
                 }
@@ -212,50 +223,44 @@ export class ProcessManager<TContext = any, TResources = any> {
                 }
 
                 // Check if process still exists (might have been removed)
-                if (this.processes.get(id) !== process || process.generation !== generation || process.expectedStop) {
+                if (isOver()) {
                     resolveOnce(false)
                     return
                 }
 
-                // Handle exit errors with restart logic
                 if (err instanceof procutil.ExitError) {
                     this.log.error('Process "%s" died with code %s', id, err.code)
-                    this.log.info('Restarting process "%s" in 2 seconds', id)
-
-                    await new Promise(r => setTimeout(r, 2000))
-
-                    if (this.processes.get(id) !== process || process.generation !== generation || process.expectedStop) {
-                        this.log.info('Restart of process "%s" cancelled (process removed)', id)
-                        resolveOnce(false)
-                        return
-                    }
-
-                    // Restart the process
-                    this.start(id, true).then(resolveOnce)
-                    return
                 }
 
-                resolveOnce(false)
+                // Also when there was no child at all: after a crash nobody else tries again.
+                const delay = this.callbacks.restartDelay?.(id, process.context) ?? RESTART_DELAY_MS
+                this.log.info('Restarting process "%s" in %s seconds', id, delay / 1000)
+                await new Promise(r => setTimeout(r, delay))
+
+                if (isOver()) {
+                    this.log.info('Restart of process "%s" cancelled (process removed)', id)
+                    resolveOnce(false)
+                    return
+                }
+                this.start(id, true).then(resolveOnce)
             }
 
                 const handleReady = async () => {
-                    const currentProcess = this.processes.get(id)
-                    if (!currentProcess) {
+                    if (isOver()) {
                         resolveOnce(false)
                         return
                     }
 
-                if (currentProcess.timer) {
-                    clearTimeout(currentProcess.timer)
-                    currentProcess.timer = undefined
+                if (process.timer) {
+                    clearTimeout(process.timer)
+                    process.timer = undefined
                 }
 
-                    currentProcess.state = 'running'
-                    currentProcess.expectedStop = false
+                    process.state = 'running'
                     this.log.info('Process "%s" is now running', id)
 
                 if (this.callbacks.onReady) {
-                    await this.callbacks.onReady(id, currentProcess.context)
+                    await this.callbacks.onReady(id, process.context)
                 }
 
                 resolveOnce(true)
@@ -265,9 +270,8 @@ export class ProcessManager<TContext = any, TResources = any> {
                 // Spawn the child process
                 childProcess = await this.callbacks.spawn(id, process.context, [...process.resources])
 
-                // The process may have been stopped, removed or restarted while spawn() was pending.
                 // No terminate handler was installed for this child yet, so kill it here.
-                if (this.processes.get(id) !== process || process.generation !== generation || process.expectedStop) {
+                if (isOver()) {
                     this.log.warn('Process "%s" was stopped or replaced while spawning, killing the new child', id)
                     const staleChild = childProcess
                     childProcess = null
@@ -283,7 +287,7 @@ export class ProcessManager<TContext = any, TResources = any> {
                 childProcess.on('exit', (code?: number, signal?: string) => {
                     cleanup()
 
-                    if (this.processes.get(id) !== process || process.generation !== generation || process.expectedStop) {
+                    if (isOver()) {
                         resolveOnce(false)
                         return
                     }
@@ -296,13 +300,6 @@ export class ProcessManager<TContext = any, TResources = any> {
                     }
 
                     if (code === 0) {
-                        const currentProcess = this.processes.get(id)
-                        if (currentProcess?.expectedStop) {
-                            this.log.info('Process "%s" stopped cleanly', id)
-                            resolveOnce(true)
-                            return
-                        }
-
                         this.log.warn('Process "%s" exited cleanly without stop request, restarting', id)
                         handleError(new procutil.ExitError(code))
                     } else {
@@ -314,10 +311,12 @@ export class ProcessManager<TContext = any, TResources = any> {
                     handleError(err)
                 })
 
-                const messageHandler = (message: string) => {
+                const messageHandler = (message: any) => {
                     if (message === 'ready') {
                         handleReady()
                         childProcess?.removeListener('message', messageHandler)
+                    } else if (this.callbacks.onMessage) {
+                        this.callbacks.onMessage(id, process.context, message)
                     } else {
                         this.log.warn('Unknown message from process "%s": "%s"', id, message)
                     }
@@ -325,16 +324,18 @@ export class ProcessManager<TContext = any, TResources = any> {
 
                 childProcess.on('message', messageHandler)
 
-                // Store kill function for later
+                // Store kill function for later. A stop and the next start can wait for the same end.
                 const originalChildProcess = childProcess
-                this.updateTerminateHandler(id, async () => {
+                let ended: Promise<void> | undefined
+                const end = async() => {
                     cleanup()
                     if (originalChildProcess.exitCode !== null || originalChildProcess.signalCode !== null) {
                         return
                     }
                     this.log.info('Gracefully killing process "%s"', id)
                     await procutil.gracefullyKill(originalChildProcess, this.killTimeout)
-                })
+                }
+                this.updateTerminateHandler(id, () => ended ??= end())
             } catch (err: any) {
                 this.log.error('Failed to spawn process "%s": %s', id, err.message)
                 await handleError(err)
@@ -354,7 +355,7 @@ export class ProcessManager<TContext = any, TResources = any> {
         }
     }
 
-    // Stop a process
+    // Stop a process. It counts as waiting at once: its next start waits for the end of this one.
     async stop(id: string): Promise<void> {
         const process = this.processes.get(id)
         if (!process) {
@@ -364,12 +365,13 @@ export class ProcessManager<TContext = any, TResources = any> {
 
         this.log.info('Stopping process "%s"', id)
         process.expectedStop = true
+        this.setState(id, 'waiting')
 
-        await this.callbacks.onCleanup?.(id, process.context)
-
-        // Call the terminate handler if available
+        // The next start may have a child of its own by the end of the cleanup.
         // We don't expose the property via TypeScript API, so we access a "non-existent" property.
-        await (process as any).terminateHandler?.()
+        const {terminateHandler} = process as any
+        await this.callbacks.onCleanup?.(id, process.context)
+        await terminateHandler?.()
     }
 
     // Remove a process and release its resources
@@ -415,6 +417,12 @@ export class ProcessManager<TContext = any, TResources = any> {
     // Check if a process exists
     has(id: string): boolean {
         return this.processes.has(id)
+    }
+
+    // Whether a process runs or starts. One that failed and waits for its next start counts as well.
+    isActive(id: string): boolean {
+        const process = this.processes.get(id)
+        return !!process?.generation && !process.expectedStop
     }
 
     // Update process state
@@ -517,5 +525,12 @@ export class ProcessManager<TContext = any, TResources = any> {
 
     get ids(): string[] {
         return Array.from(this.processes.keys())
+    }
+
+    // The ones that wait for a worker. Those that were stopped do not.
+    get idsWithoutWorker(): string[] {
+        return Array.from(this.processes.values())
+            .filter(({state, expectedStop}) => state !== 'running' && !expectedStop)
+            .map(({id}) => id)
     }
 }

@@ -106,6 +106,14 @@ test('shows the method without printing the password', () => {
   assert.doesNotMatch(result.stdout, /top-secret/)
 })
 
+test('says that anyone can sign in only for mock', () => {
+  const show = contents => run(makeConfig(contents).config, []).stdout
+
+  assert.match(show('AUTH_MODE=mock\n'), /any name and email/)
+  assert.match(show('MERCURY_DOMAIN=localhost\n'), /any name and email/)
+  assert.equal(show("AUTH_MODE='saml2'\n"), 'Sign-in method: saml2\n')
+})
+
 test('writes through the release symlink to the shared config file', () => {
   const {root, config} = makeConfig()
   const link = path.join(root, 'release-variables.env')

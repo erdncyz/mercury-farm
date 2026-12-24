@@ -1,0 +1,39 @@
+diff --git a/fastinput/Sources/fastinput_main.m b/fastinput/Sources/fastinput_main.m
+index f6a4ea4..fbd2567 100644
+--- a/fastinput/Sources/fastinput_main.m
++++ b/fastinput/Sources/fastinput_main.m
+@@ -59,6 +59,12 @@ service connection (touch) and one HID button connection open for a phone and
+ 
+ static const char *kDigitizerFeature = "com.apple.coredevice.feature.remote.hid.digitizer";
+ 
++/* Mercury: how long the phone is left alone after each connection. A connection gives the phone a
++   virtual touchscreen, which its input service registers about 0.1 s later. Opening the next connection
++   keeps the phone's HID service busy, the touchscreen is then registered without its properties, and
++   iOS ignores every touch sent through it ("digitizer event from unsupported service"). */
++static const useconds_t kRegisterTime = 700 * 1000;
++
+ static _Atomic int g_digitizer_lost = 0;
+ static _Atomic int g_touch_lost = 0;
+ static _Atomic int g_button_lost = 0;
+@@ -240,10 +246,18 @@ int main(int argc, const char *argv[]) {
+         uint64_t sid = 0, kid = 0;
+         discover_services(touch, &sid, &kid);
+         if (sid == 0) fatal(EXIT_SOCKET_, "no touchscreen service found");
+-        /* The button socket is optional: a failure only makes `button` answer err 7. */
+-        xpc_remote_connection_t button = open_remote(conn, device, kButtonFeature, &g_button_lost, &code, &button_fd);
+-        /* Optional too: a failure only makes `edge` answer err 7. */
++        usleep(kRegisterTime);
++        /* Mercury: it presses buttons over a connection of its own, so `button` and `hid` answer err 7. */
++        xpc_remote_connection_t button = NULL;
++        /* Optional: a failure only makes `edge` answer err 7. */
+         xpc_remote_connection_t digitizer = open_remote(conn, device, kDigitizerFeature, &g_digitizer_lost, &code, &digitizer_fd);
++        if (digitizer) {
++            /* The phone serves its HID connections one after the other: it answers the first one again
++               once the services of this one exist. */
++            usleep(50 * 1000);
++            keyboard_barrier(touch);
++            usleep(kRegisterTime);
++        }
+         printf("ready 0x%llx\n", (unsigned long long)sid);
+ 
+         char *line = NULL;

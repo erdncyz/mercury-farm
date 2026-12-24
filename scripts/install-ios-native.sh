@@ -3,6 +3,15 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${MERCURY_HOME:-$HOME/.mercury-farm}/native"
+# The touch helper is built from a reviewed commit plus Mercury's own change to it.
+fastinput_commit=f7fa98000010508542c916ca75b735cf0561eccd
+fastinput_patch="$root/lib/units/ios-device/plugins/native/fastinput-helper.patch"
+fastinput_source="$fastinput_commit $(shasum -a 256 < "$fastinput_patch" | cut -d ' ' -f 1)"
+if [[ "${1:-all}" == fastinput-current ]]; then
+  # Says whether the installed helper was built from that source; builds nothing.
+  [[ -x "$out/fastinput-helper" && "$(cat "$out/fastinput-helper.source" 2>/dev/null)" == "$fastinput_source" ]]
+  exit
+fi
 tmp="$(mktemp -d /tmp/mercury-native.XXXXXXXX)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$out"
@@ -13,12 +22,16 @@ checkout() {
 }
 case "${1:-all}" in
   all|idb|fastinput) ;;
-  *) echo "Usage: $0 [all|idb|fastinput]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [all|idb|fastinput|fastinput-current]" >&2; exit 2 ;;
 esac
 if [[ "${1:-all}" != idb ]]; then
-  checkout dhp gitemre/device-hub-pro f7fa98000010508542c916ca75b735cf0561eccd
+  checkout dhp gitemre/device-hub-pro "$fastinput_commit"
+  git -C "$tmp/dhp" apply "$fastinput_patch"
   (cd "$tmp/dhp" && bash fastinput/build.sh "$tmp/bin")
   install -m 755 "$tmp/bin/fastinput-helper" "$out/fastinput-helper"
+  echo "$fastinput_source" > "$out/fastinput-helper.source"
+  # A helper that is still running is the old build. Mercury starts the new one by itself.
+  pkill -f "^$out/fastinput-helper " || true
   install -m 644 "$tmp/dhp/LICENSE" "$out/dhp.LICENSE"
   install -m 644 "$tmp/dhp/fastinput/LICENSE" "$out/ipb.LICENSE"
 fi

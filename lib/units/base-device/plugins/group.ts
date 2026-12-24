@@ -3,6 +3,9 @@ import logger from '../../../util/logger.js'
 import {
     AutomationAliveMessage,
     AutoGroupMessage,
+    BookDeviceMessage,
+    DeviceBookedMessage,
+    DevicePresentMessage,
     DeviceStatusChange,
     GroupMessage,
     JoinGroupMessage,
@@ -29,10 +32,11 @@ interface GroupState {
 }
 
 type ADBKey = string
+type ADBPublicKey = string
 type Joined = boolean
 
 interface GroupEvents {
-    join: [GroupState, ADBKey[]]
+    join: [GroupState, ADBKey[], ADBPublicKey[]]
     leave: [GroupState | null]
     autojoin: [ADBKey, Joined]
 }
@@ -49,6 +53,7 @@ export default syrup.serial()
         const plugin = new class GroupManager extends EventEmitter<GroupEvents> {
             private currentGroup: GroupState | null = null
             private currentUsage: string | null = null
+            private onlyBooked = false // The session began with a booking, and nobody opened the device since.
             private aliveTimer: ReturnType<typeof setInterval> | null = null
 
             // Lets the server keep the automation run active for as long as this
@@ -108,7 +113,39 @@ export default syrup.serial()
 
             isAutomation = () => this.currentUsage === 'automation'
 
-            join = async(newGroup: GroupState, timeout: number, usage: string, keys: string[]) => {
+            // Without a booking the device goes back to the others after a few idle minutes.
+            book = async(owner: GroupState, duration: number, keys: ADBKey[], publicKeys: ADBPublicKey[] = []) => {
+                if (!this.currentGroup && duration) {
+                    await this.join(owner, undefined, undefined, keys, publicKeys)
+                    this.onlyBooked = true
+                }
+
+                if (!this.currentGroup) {
+                    return null
+                }
+
+                if (this.currentGroup.email !== owner.email) {
+                    throw new grouputil.AlreadyGroupedError()
+                }
+
+                if (!duration && this.onlyBooked) {
+                    return this.leave('ungroup_request')
+                }
+
+                log.info('Booked for %s ms', duration)
+                channels.hold(this.currentGroup.group, duration)
+                this.tellBooking(duration)
+
+                return this.currentGroup
+            }
+
+            join = async(
+                newGroup: GroupState,
+                timeout: number | undefined,
+                usage: string | undefined,
+                keys: ADBKey[],
+                publicKeys: ADBPublicKey[] = []
+            ) => {
                 try {
                     if (!newGroup?.group) {
                         throw new Error(`New group is not valid: ${JSON.stringify(newGroup)}`)
@@ -119,6 +156,8 @@ export default syrup.serial()
                             log.error(`Cannot join group ${JSON.stringify(newGroup)} since this device is in group ${JSON.stringify(this.currentGroup)}`)
                             throw new grouputil.AlreadyGroupedError()
                         }
+
+                        this.onlyBooked = false
 
                         if (usage) {
                             this.currentUsage = usage
@@ -154,17 +193,9 @@ export default syrup.serial()
                     })
 
                     sub.subscribe(this.currentGroup.group)
-                    plugin.emit('join', this.currentGroup, keys)
+                    plugin.emit('join', this.currentGroup, keys, publicKeys)
 
-                    push.send([
-                        wireutil.global,
-                        wireutil.pack(JoinGroupMessage, {
-                            serial: options.serial,
-                            owner: this.currentGroup,
-                            usage,
-                            timeout
-                        })
-                    ])
+                    this.tellUser(timeout)
                     this.syncAutomationAlive()
 
                     return this.currentGroup
@@ -178,6 +209,41 @@ export default syrup.serial()
                     }
                     return this.currentGroup
                 }
+            }
+
+            private tellUser = (timeout?: number) => {
+                push.send([
+                    wireutil.global,
+                    wireutil.pack(JoinGroupMessage, {
+                        serial: options.serial,
+                        owner: this.currentGroup!,
+                        usage: this.currentUsage || undefined,
+                        timeout
+                    })
+                ])
+            }
+
+            // The farm ends the session of a device that it has not heard of for a while. Here it has
+            // gone on: without this the device would look free, and turn everybody away.
+            tellSession = () => {
+                if (!this.currentGroup) {
+                    return
+                }
+
+                const {email, group} = this.currentGroup
+                const booked = channels.getHold(group)
+                log.info('Still owned by "%s" after a break in the connection', email)
+                this.tellUser(booked ? undefined : channels.getTimeout(group) || undefined)
+                if (booked) {
+                    this.tellBooking(booked)
+                }
+            }
+
+            private tellBooking = (duration: number) => {
+                push.send([
+                    wireutil.global,
+                    wireutil.pack(DeviceBookedMessage, {serial: options.serial, duration})
+                ])
             }
 
             leave = async(reason: string) => {
@@ -203,6 +269,7 @@ export default syrup.serial()
 
                 this.currentGroup = null
                 this.currentUsage = null
+                this.onlyBooked = false
                 plugin.emit('leave', this.currentGroup)
                 return this.currentGroup
             }
@@ -238,7 +305,7 @@ export default syrup.serial()
                         return
                     }
 
-                    await plugin.join(message.owner!, message.timeout!, message.usage!, message.keys)
+                    await plugin.join(message.owner!, message.timeout!, message.usage!, message.keys, message.publicKeys)
                     push.send([
                         channel,
                         reply.okay()
@@ -252,6 +319,28 @@ export default syrup.serial()
                             reply.fail(err.message)
                         ])
                     }
+                }
+            })
+            .on(DevicePresentMessage, (channel, {serial}) => {
+                if (serial === options.serial) {
+                    plugin.tellSession()
+                }
+            })
+            .on(BookDeviceMessage, async(channel, message) => {
+                const reply = wireutil.reply(options.serial)
+                try {
+                    const group = await plugin.book(message.owner!, message.duration!, message.keys, message.publicKeys)
+                    push.send([
+                        channel,
+                        reply.okay(group ? 'in use' : 'free')
+                    ])
+                }
+                catch (err: any) {
+                    log.error('Failed processing BookDeviceMessage: %s', err?.message)
+                    push.send([
+                        channel,
+                        reply.fail(err?.message)
+                    ])
                 }
             })
             .on(AutoGroupMessage, async(channel, message) => {
