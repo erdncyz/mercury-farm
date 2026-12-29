@@ -8,7 +8,7 @@ import test from 'node:test'
 import {setImmediate, setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
-import {keystrokes, layoutOf} from '../lib/units/ios-device/plugins/native/keyboard-layout.js'
+import {keystrokes, layoutOf, readKeyboard} from '../lib/units/ios-device/plugins/native/keyboard-layout.js'
 import {TvControl} from '../lib/units/ios-device/plugins/native/tv-control.js'
 import {TvDevice} from '../lib/units/ios-device/plugins/native/tv-device.js'
 import NativeCaptureProcess from '../lib/units/ios-device/plugins/screen/native-capture-process.js'
@@ -57,6 +57,29 @@ test('the layout follows the keyboard language of the TV', () => {
     assert.equal(layoutOf('de_DE'), null)
     assert.equal(layoutOf('undefined'), null)
     assert.equal(layoutOf(''), null)
+})
+
+test('a device on which nobody has changed the keyboards types with that of its language', async() => {
+    const read = async(settings, lost) => {
+        const asked = []
+        const keyboard = await readKeyboard({
+            getValue: async key => {
+                asked.push(key)
+                if (!settings[key]) {
+                    throw new Error(lost || `Lockdown GetValue failed for key "${key}": MissingValue`)
+                }
+                return settings[key]
+            },
+            close: () => asked.push('closed')
+        }).catch(error => error.message)
+        return [keyboard, ...asked]
+    }
+    assert.deepEqual(await read({Keyboard: 'en_US@sw=QWERTY', Language: 'tr-TR'}), ['en_US@sw=QWERTY', 'Keyboard', 'closed'])
+    assert.deepEqual(await read({Language: 'tr-TR'}), ['tr-TR', 'Keyboard', 'Language', 'closed'])
+    assert.equal(layoutOf('tr-TR'), 'tr')
+    assert.equal(layoutOf('en-TR'), 'us')
+    // A phone that is gone gives no second answer either.
+    assert.deepEqual(await read({Language: 'tr-TR'}, 'timeout'), ['timeout', 'Keyboard', 'closed'])
 })
 
 // Stands in for appium-ios-remotexpc: records what reaches the TV, one list per connection.

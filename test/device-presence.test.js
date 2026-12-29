@@ -118,8 +118,27 @@ test('a phone is introduced again when its worker has ended', async() => {
     try {
         const {serial, provider} = await farm.next(wire.DeviceIntroductionMessage)
         await farm.send(provider.channel, wire.DeviceRegisteredMessage, {serial})
-        await farm.next(wire.DeviceLogMessage, ({message}) => message.startsWith('Device worker failed'))
+        await farm.next(wire.DeviceLogMessage, ({message}) => message === 'Device worker failed: Exit code "1"')
         assert.equal((await farm.next(wire.DeviceIntroductionMessage)).serial, 'phone')
+    }
+    finally {
+        await farm.stop()
+        await adb.close()
+    }
+})
+
+test('the worker of a phone that was unplugged is not reported as failed, nor started again', async() => {
+    const {adb, farm} = await provide({phone: 'device'})
+    try {
+        const {serial, provider} = await farm.next(wire.DeviceIntroductionMessage)
+        await farm.send(provider.channel, wire.DeviceRegisteredMessage, {serial})
+        adb.devices.delete('phone')
+        assert.equal((await farm.next(wire.DeviceAbsentMessage)).serial, 'phone')
+        farm.received.length = 0
+        await sleep(2500)
+        assert.deepEqual(farm.received, [])
+        assert.match(farm.log(), /worker of "phone" has ended because the device is not connected any more/)
+        assert.doesNotMatch(farm.log(), / ERR\/|Restarting process/)
     }
     finally {
         await farm.stop()

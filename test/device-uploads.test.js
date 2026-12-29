@@ -17,6 +17,7 @@ import apkUnit from '../lib/units/storage/plugins/apk/index.js'
 import imageUnit from '../lib/units/storage/plugins/image/index.js'
 import storageUnit from '../lib/units/storage/temp.js'
 import websocketUnit from '../lib/units/websocket/index.js'
+import download from '../lib/util/download.js'
 import * as jwtutil from '../lib/util/jwtutil.js'
 import {WireRouter} from '../lib/wire/router.js'
 import {freePort} from './fakes/ports.js'
@@ -210,6 +211,45 @@ test('a device process can fetch an app that was uploaded for installing', async
     const {path: file, cleanup} = await storage.download(href, 'android', token)
     assert.deepEqual(fs.readFileSync(file), bigFile)
     await cleanup()
+})
+
+test('reading the manifest of an app leaves no copy behind, and an upload that is gone is no error', async() => {
+    const manifestOf = async href => {
+        const kept = fs.readdirSync(folder)
+        const res = await fetch(new URL(`${href}/manifest`, units.nginx), {headers: {Authorization: `Bearer ${token}`}})
+        const body = await res.json()
+        // The answer goes out before the copy is removed.
+        for (let turn = 0; turn < 100 && fs.readdirSync(folder).length > kept.length; turn++) {
+            await new Promise(resolve => setTimeout(resolve, 10))
+        }
+        assert.deepEqual(fs.readdirSync(folder), kept)
+        return [res.status, body.success, body.manifest?.package]
+    }
+    const upload = async content => {
+        const form = new FormData()
+        form.append('file', new Blob([content]), 'app.apk')
+        const res = await fetch(new URL('/s/upload/apk', units.nginx), {
+            method: 'POST', body: form, headers: {Authorization: `Bearer ${token}`}
+        })
+        return (await res.json()).resources.file.href
+    }
+    const app = fs.readFileSync(new URL('../vendor/STFService/STFService.apk', import.meta.url))
+    assert.deepEqual(await manifestOf(await upload(app)), [200, true, 'jp.co.cyberagent.stf'])
+    assert.deepEqual(await manifestOf(await upload(bigFile)), [400, false, undefined])
+    // Ten minutes after its last use the storage has removed it.
+    assert.deepEqual(await manifestOf('/s/apk/00000000-0000-4000-8000-000000000000/app.apk'), [404, false, undefined])
+})
+
+test('a download that breaks off fails and leaves nothing behind', async t => {
+    const server = await start(() => http.createServer((req, res) => {
+        res.writeHead(200, {'Content-Length': bigFile.length}).write('half of the app')
+        setTimeout(() => res.destroy(), 20)
+    }).listen(0, '127.0.0.1'))
+    const dir = fs.mkdtempSync(path.join(folder, 'broken-'))
+    t.after(() => fs.rmSync(dir, {recursive: true}))
+    await assert.rejects(download(server, {dir}), /before the whole file/)
+    await assert.rejects(download('http://127.0.0.1:1/', {dir}), /ECONNREFUSED/)
+    assert.deepEqual(fs.readdirSync(dir), [])
 })
 
 for (const [name, event, channel] of captures) {

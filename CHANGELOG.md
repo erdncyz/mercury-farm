@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.28.2] — 2026-12-29
+
+### Fixed / Düzeltildi
+
+- The screen of an iPhone or iPad with iOS 27 stays smooth when somebody has used an iOS simulator on the same Mac. Every viewer who left a simulator kept the video encoder of the Mac busy from then on. After three of them, an iPhone 17 Pro lost almost a quarter of its pictures.
+- Aynı Mac'te biri iOS simülatörü kullandıktan sonra da iOS 27'li iPhone ve iPad'lerin ekranı akıcı kalıyor. Simülatörden ayrılan her izleyici, Mac'in video kodlayıcısını o andan sonra boşuna meşgul ediyordu. Üç izleyiciden sonra bir iPhone 17 Pro, karelerinin neredeyse dörtte birini kaybediyordu.
+- Text comes out right on an iPhone or iPad whose keyboards nobody has changed in its settings. Such a device does not name its keyboard, and Mercury typed as on an American one: on a Turkish iPad `i` became `ı` and `.` became `ç`.
+- Klavye ayarı hiç değiştirilmemiş iPhone ve iPad'lerde yazılar doğru çıkıyor. Böyle bir cihaz klavyesinin adını vermiyor, Mercury de Amerikan klavyesindeymiş gibi yazıyordu: Türkçe bir iPad'de `i` yerine `ı`, `.` yerine `ç` çıkıyordu.
+- An Android app with several icons, such as one for each season, opens after its installation. Mercury always started the first entry of the app. When the app keeps that one switched off, the page said that the activity does not exist.
+- Her mevsim için ayrı simgesi olanlar gibi birden fazla simgeli Android uygulamaları da kurulumdan sonra açılıyor. Mercury hep uygulamanın ilk girişini başlatıyordu. Uygulama o girişi kapalı tutuyorsa sayfada etkinliğin bulunmadığı yazıyordu.
+- The server no longer keeps a copy of every Android app that is installed from the page. The page also asked for the app again whenever somebody came back to its window, which left another copy each time: more than 800 MB in one day on a farm. A download that breaks off no longer counts as a complete file.
+- Sunucu, sayfadan kurulan her Android uygulamasının bir kopyasını saklamıyor artık. Sayfa da penceresine her dönüldüğünde uygulamayı yeniden istiyor, her seferinde bir kopya daha kalıyordu: bir farm'da bir günde 800 MB'tan fazla. Yarıda kesilen bir indirme de artık tam dosya sayılmıyor.
+- When an Android phone is unplugged, the log says just that. Before, it showed several errors that did not name the cause, and Mercury tried to start the phone again although it was gone.
+- Bir Android telefonun kablosu çekildiğinde log'da yalnızca bu yazıyor. Önceden nedeni söylemeyen birkaç hata görünüyor, Mercury de artık bağlı olmayan telefonu yeniden başlatmaya çalışıyordu.
+
 ## [0.28.1] — 2026-12-24
 
 ### Changed / Değişti

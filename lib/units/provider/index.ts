@@ -129,7 +129,16 @@ export default async (options: Options): Promise<void> => {
         onReady: (id) => {
             log.info('Device process "%s" is ready', id)
         },
-        onError: (id, context, error) => {
+        onError: async(id, context, error) => {
+            if (error.name === 'ExitError') {
+                // Without its phone a worker cannot go on. ADB knows already whether somebody has unplugged it,
+                // and the listeners below then take the worker away.
+                await tracker.refresh()
+                if (tracker.getDevice(id)?.type !== 'device') {
+                    log.warn('The worker of "%s" has ended because the device is not connected any more', id)
+                    return
+                }
+            }
             log.error('Device process "%s" error: %s', id, error.message)
             push.send([wireutil.global, wireutil.pack(DeviceLogMessage, {
                 serial: id, timestamp: Date.now() / 1000, pid: process.pid,
@@ -312,8 +321,8 @@ export default async (options: Options): Promise<void> => {
                 tellStatus(device)
                 return
             }
-            log.error('Failed to start device process [%s]', device.serial)
             if (!isOver()) {
+                log.error('Failed to start device process [%s]', device.serial)
                 await pause('start')
             }
         }

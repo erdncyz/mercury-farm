@@ -209,7 +209,6 @@ export class ProcessManager<TContext = any, TResources = any> {
             }
 
             const handleError = async (err: any) => {
-                this.log.error('Process "%s" error: %s', id, err.message)
                 cleanup()
 
                 if (isOver()) {
@@ -228,9 +227,7 @@ export class ProcessManager<TContext = any, TResources = any> {
                     return
                 }
 
-                if (err instanceof procutil.ExitError) {
-                    this.log.error('Process "%s" died with code %s', id, err.code)
-                }
+                this.log.error('Process "%s" error: %s', id, err.message)
 
                 // Also when there was no child at all: after a crash nobody else tries again.
                 const delay = this.callbacks.restartDelay?.(id, process.context) ?? RESTART_DELAY_MS
