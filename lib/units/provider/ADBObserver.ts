@@ -57,7 +57,7 @@ class ADBObserver extends EventEmitter<ADBEvents> {
     private readonly ending = new AbortController()
 
     private shouldContinuePolling: boolean = false
-    private isPolling: boolean = false
+    private polling: Promise<void> | null = null
     private isDestroyed: boolean = false
 
     constructor(options?: {intervalMs?: number; healthCheckIntervalMs?: number; host?: string; port?: number}) {
@@ -89,7 +89,7 @@ class ADBObserver extends EventEmitter<ADBEvents> {
         this.shouldContinuePolling = true
 
         // Initial poll
-        this.pollDevices()
+        this.refresh()
 
         this.scheduleNextPoll()
         this.scheduleNextHealthCheck()
@@ -140,14 +140,21 @@ class ADBObserver extends EventEmitter<ADBEvents> {
     }
 
     /**
+     * Poll ADB devices now instead of at the next turn. The events for changes are out when it ends.
+     */
+    refresh(): Promise<void> {
+        return this.polling ??= this.pollDevices().finally(() => {
+            this.polling = null
+        })
+    }
+
+    /**
      * Poll ADB devices and emit events for changes
      */
     private async pollDevices(): Promise<void> {
-        if (this.isPolling || this.isDestroyed) {
+        if (this.isDestroyed) {
             return
         }
-
-        this.isPolling = true
 
         try {
             const currentDevices = await this.getADBDevices()
@@ -184,9 +191,6 @@ class ADBObserver extends EventEmitter<ADBEvents> {
         catch (error: any) {
             this.emitError(error)
         }
-        finally {
-            this.isPolling = false
-        }
     }
 
     /**
@@ -198,7 +202,7 @@ class ADBObserver extends EventEmitter<ADBEvents> {
         }
 
         this.pollTimeout = setTimeout(async() => {
-            await this.pollDevices()
+            await this.refresh()
 
             if (this.shouldContinuePolling && !this.isDestroyed) {
                 this.scheduleNextPoll()

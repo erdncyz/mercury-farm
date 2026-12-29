@@ -5,12 +5,13 @@ import {mkdir, mkdtemp, readFile, rm, symlink, writeFile} from 'node:fs/promises
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
+import {setImmediate} from 'node:timers/promises'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 import sharp from 'sharp'
 import clipboard from '../lib/units/ios-device/plugins/clipboard.js'
 import devicelog from '../lib/units/ios-device/plugins/devicelog.js'
 import {ManualControl} from '../lib/units/ios-device/plugins/native/control.js'
-import {Idb} from '../lib/units/ios-device/plugins/native/idb.js'
+import {Idb, IdbCapture} from '../lib/units/ios-device/plugins/native/idb.js'
 import simulator, {moveHinge} from '../lib/units/ios-device/plugins/simulator.js'
 import {isLandscapeVideo} from '../lib/units/ios-device/plugins/util/h264-size.js'
 import {SimulatorFiles} from '../lib/units/ios-device/plugins/util/simulator-files.js'
@@ -267,7 +268,8 @@ test('half open, the hinge has arrived once it stands still near its angle', asy
     assert.deepEqual(asked, [{angle: 180, confirm: true}])
 })
 
-test('nothing of the companion stays behind, even when it ends after its worker', async t => {
+/** A simulator behind the stand-in for idb_companion. */
+const withCompanion = async t => {
     const folder = await mkdtemp(join(tmpdir(), 'mercury-idb-test-'))
     const {IOS_IDB_COMPANION: before} = process.env
     t.after(async() => {
@@ -279,6 +281,11 @@ test('nothing of the companion stays behind, even when it ends after its worker'
     await writeFile(companion, `#!/bin/sh\nexec '${process.execPath}' '${fake}' "$@"\n`, {mode: 0o755})
     const idb = new Idb(SERIAL)
     t.after(() => idb.close())
+    return idb
+}
+
+test('nothing of the companion stays behind, even when it ends after its worker', async t => {
+    const idb = await withCompanion(t)
     assert.deepEqual(await idb.display(), {width: 1206, height: 2622, scale: 3, rotation: 0, asleep: false})
     const {dir, child} = idb
     assert.ok(existsSync(dir))
@@ -286,6 +293,71 @@ test('nothing of the companion stays behind, even when it ends after its worker'
     assert.ok(!existsSync(dir))
     assert.equal(child.exitCode, null)
     await once(child, 'close')
+})
+
+test('idb stops encoding with every viewer that leaves the screen of a simulator', async t => {
+    const idb = await withCompanion(t)
+    const encoding = async() => Number((await idb.describe()).target.name)
+    const watch = () => new IdbCapture({idb, serial: SERIAL, nativeFrameRate: 60, nativeBitrate: 4000000})
+    const leave = async capture => {
+        const {call} = capture
+        capture.stop()
+        const [{code}] = await once(call, 'status')
+        assert.equal(code, 0, 'the call ended and was not cancelled')
+    }
+    const first = watch()
+    const second = watch()
+    assert.deepEqual(await first.start(), {
+        name: SERIAL, source: 'idb', width: 1206, height: 2622, scale: 3, rotation: 0, asleep: false
+    })
+    await second.start()
+    assert.equal(await encoding(), 2)
+    await leave(first)
+    assert.equal(await encoding(), 1)
+    await leave(second)
+    assert.equal(await encoding(), 0)
+
+    // Left before the first picture was there.
+    const early = watch()
+    const started = assert.rejects(early.start(), /cancelled/)
+    while (!early.call) {
+        await setImmediate()
+    }
+    await leave(early)
+    await started
+    assert.equal(await encoding(), 0)
+})
+
+test('a video idb does not end is cancelled after a while, and one that has failed is left alone', async t => {
+    const sent = []
+    const call = Object.assign(new EventEmitter(), {
+        write: message => sent.push(Object.keys(message)[0]), end: () => {}, cancel: () => sent.push('cancel')
+    })
+    const watch = async() => {
+        const idb = {connect: async() => ({videoStream: () => call}), display: async() => ({width: 1206, height: 2622})}
+        const capture = new IdbCapture({idb, serial: SERIAL})
+        const started = capture.start()
+        await setImmediate()
+        call.emit('data', {payload: {data: Buffer.from(UPRIGHT + '0000000165888400', 'hex')}})
+        await started
+        return capture
+    }
+    t.mock.timers.enable({apis: ['setTimeout']})
+    const deaf = await watch()
+    deaf.stop()
+    deaf.stop()
+    t.mock.timers.tick(4999)
+    assert.deepEqual(sent, ['start', 'stop'])
+    t.mock.timers.tick(1)
+    assert.deepEqual(sent.splice(0), ['start', 'stop', 'cancel'])
+    call.removeAllListeners()
+
+    const broken = await watch()
+    const failed = once(broken, 'error')
+    call.emit('error', new Error('Connection dropped'))
+    assert.match((await failed)[0].message, /Connection dropped/)
+    t.mock.timers.tick(5000)
+    assert.deepEqual(sent, ['start'])
 })
 
 test('the screenshot of an app in landscape is not lying on its side', async() => {

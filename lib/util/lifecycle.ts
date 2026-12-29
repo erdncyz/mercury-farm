@@ -55,7 +55,7 @@ export default new (class Lifecycle {
     }
 
     fatal(err?: Error | string): never {
-        log.fatal(`Shutting down due to fatal error ${err || ''}`)
+        log.fatal(err ? `Shutting down due to fatal error: ${err}` : 'Shutting down due to fatal error')
         this.ending = true;
         process.exit(1);
     }

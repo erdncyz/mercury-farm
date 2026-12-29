@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import DbClient from '../lib/db/index.js'
 import {setDeviceConnectivity, setDevicePhoneState} from '../lib/db/models/all/model.js'
+import readProperties from '../lib/units/device/support/properties.js'
 import devutil from '../lib/util/devutil.js'
 import wireutil from '../lib/wire/util.js'
 import {DeviceIdentityMessage, DeviceDisplayMessage, Envelope} from '../lib/wire/wire.js'
@@ -24,6 +25,14 @@ test('the carrier is the name of every SIM, and nothing without one', async() =>
     assert.equal(await operatorOf({...identity, 'gsm.sim.operator.alpha': ',', 'gsm.operator.alpha': 'Turkcell,'}), 'Turkcell')
     assert.equal(await operatorOf({...identity, 'gsm.sim.operator.alpha': ','}), '')
     assert.equal(await operatorOf(identity), '')
+})
+
+test('a phone that says nothing about itself is not started, and the reason names the cause', async() => {
+    const read = properties => readProperties.invoke({serial: 'device-1'}, {
+        getDevice: () => ({getProperties: async() => properties, shell: async() => Promise.reject(new Error('closed'))})
+    })
+    await assert.rejects(async() => read({}), /may have been unplugged/)
+    assert.equal((await read({'ro.build.version.sdk': '36'})).ram, -1)
 })
 
 test('the network type and the phone state do not erase each other', async() => {

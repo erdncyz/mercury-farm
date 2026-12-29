@@ -153,7 +153,8 @@ test('an Android app without its manifest is refused', async() => {
     }
 })
 
-test('the page hears why an Android app was not installed, or not opened', async t => {
+/** A phone that installs every app. `run` installs one after a change to the phone and returns what the page hears. */
+const startInstaller = async t => {
     const dir = await mkdtemp(join(tmpdir(), 'mercury-install-'))
     t.after(() => rm(dir, {recursive: true}))
     const path = join(dir, 'app.apk')
@@ -170,27 +171,57 @@ test('the page hears why an Android app was not installed, or not opened', async
     await install.invoke({serial: 'phone-1'}, {getDevice: () => phone}, router, {
         send: message => answers.receive(message)
     }, {download: async() => ({path, cleanup: async() => removed++})}, {tv: false})
-    const run = async changes => {
+    const run = async(changes, launcherActivities = [{name: '.Main'}]) => {
         const original = {...phone}
         Object.assign(phone, changes)
         const {success, text, body} = await ask(router, answers, InstallMessage, {
             href: '/app.apk', launch: true, installFlags: [], isApi: false, jwt: '',
-            manifest: JSON.stringify({package: 'com.example', application: {launcherActivities: [{name: '.Main'}]}})
+            manifest: JSON.stringify({package: 'com.example', application: {launcherActivities}})
         })
         Object.assign(phone, original)
         return [success, text, body]
     }
-    const broken = message => async() => {
-        throw new Error(message)
-    }
+    return {run, removed: () => removed}
+}
 
+const broken = message => async() => {
+    throw new Error(message)
+}
+
+test('the page hears why an Android app was not installed, or not opened', async t => {
+    const {run, removed} = await startInstaller(t)
     assert.deepEqual(await run(), [true, 'Installed successfully', undefined])
     assert.deepEqual(await run({startActivity: broken('Permission Denial')}), [true, 'Installed successfully', {launchError: 'Permission Denial'}])
     assert.deepEqual(await run({push: broken('No space left on device')}), [false, 'No space left on device', undefined])
     assert.deepEqual(await run({shell: async() => new PassThrough().end('Failure [INSTALL_FAILED_OLDER_SDK]\n')}),
         [false, 'Failure [INSTALL_FAILED_OLDER_SDK]', undefined])
     // Each time the downloaded file is gone from the provider.
-    assert.equal(removed, 4)
+    assert.equal(removed(), 4)
+})
+
+test('an app with an icon for every season opens with the one that is switched on', async t => {
+    const {run} = await startInstaller(t)
+    const icons = [{name: '.Winter', enabled: false}, {name: '.Default'}]
+    const open = async(isOn, otherwise = 'Activity class {com.example/com.example.Icon} does not exist.') => {
+        const tried = []
+        const [, , body] = await run({startActivity: async({component}) => {
+            tried.push(component)
+            if (!isOn(component)) {
+                throw new Error(otherwise)
+            }
+        }}, icons)
+        return [...tried, body?.launchError]
+    }
+
+    assert.deepEqual(await open(name => name === 'com.example/.Default'), ['com.example/.Default', undefined])
+    // The app has changed its icon earlier, and the phone has kept that through the update.
+    assert.deepEqual(await open(name => name === 'com.example/.Winter'), ['com.example/.Default', 'com.example/.Winter', undefined])
+    assert.deepEqual(warnings, [])
+    assert.deepEqual(await open(() => false), ['com.example/.Default', 'com.example/.Winter',
+        'Activity class {com.example/com.example.Icon} does not exist.'])
+    // It is the right one, so another one would only hide the reason.
+    assert.deepEqual(await open(() => false, 'Permission Denial'), ['com.example/.Default', 'Permission Denial'])
+    assert.equal(warnings.length, 2)
 })
 
 test('a VNC device is taken although the database does not answer', async t => {

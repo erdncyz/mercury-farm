@@ -1,3 +1,4 @@
+import {rm} from 'node:fs/promises'
 import http from 'http'
 import https from 'https'
 import url from 'url'
@@ -97,21 +98,34 @@ export default function(options: ApkPluginOptions): void {
 
         log.info(`Downloading apk from ${downloadUrl}`)
 
+        let copy = ''
         try {
             const file = await download(downloadUrl, {
                 dir: options.cacheDir
             }, req.headers)
 
-            log.info('Got apk from %s in %s', downloadUrl, file.path)
+            copy = file.path
+            log.info('Got apk from %s in %s', downloadUrl, copy)
             const data = await manifest(file)
 
             res.status(200).json({
                 success: true,
                 manifest: data
             })
-        } catch (err) {
-            log.error('Unable to read manifest of "%s": %s', req.params.id, err)
-            res.status(400).json({success: false})
+        } catch (err: any) {
+            // The storage keeps an upload for ten minutes after its last use.
+            const isGone = err?.statusCode === 404
+            if (isGone) {
+                log.warn('The app "%s" is not in the storage any more', req.params.id)
+            } else {
+                log.error('Unable to read manifest of "%s": %s', req.params.id, err)
+            }
+            res.status(isGone ? 404 : 400).json({success: false})
+        } finally {
+            // Only this answer needed it, and an app can have hundreds of megabytes.
+            if (copy) {
+                await rm(copy, {force: true})
+            }
         }
     })
 

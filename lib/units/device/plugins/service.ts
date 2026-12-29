@@ -597,8 +597,7 @@ export default syrup.serial()
 
             socket.on('error', (err: any) => {
                 if (agent.socket === socket) {
-                    log.fatal('Agent connection had an error: %s', err.message)
-                    lifecycle.fatal()
+                    lifecycle.fatal(`Agent connection had an error: ${err.message}`)
                 }
             })
 
@@ -682,8 +681,7 @@ export default syrup.serial()
                 log.important('%s relaunched in %sms', name, Date.now() - startTime)
             }
             catch (err: any) {
-                log.fatal('%s connection could not be relaunched: %s', name, err?.message)
-                lifecycle.fatal()
+                lifecycle.fatal(`${name} connection could not be relaunched: ${err?.message}`)
             }
         }
 

@@ -79,16 +79,14 @@ test('a device that goes offline while its worker waits for the next start gets 
     await bench.send(provider.channel, wire.DeviceRegisteredMessage, {serial: PHONE})
 
     // Without a real phone the worker fails again and again, with a pause of two seconds before each start.
-    // ADB says in such a pause that the phone is offline.
+    // The first time that ADB is asked in such a pause, the phone is offline.
     beforeList = async() => {
         const failures = count('Restarting process')
-        while (count('Restarting process') === failures) {
-            await sleep(20)
+        if (failures && failures === count('Spawning device process')) {
+            adb.devices.set(PHONE, 'offline')
         }
     }
-    adb.devices.set(PHONE, 'offline')
     await bench.next(wire.DeviceAbsentMessage)
-    beforeList = async() => {}
 
     const workers = count('Spawning device process')
     await sleep(2500)
